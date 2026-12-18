@@ -68,16 +68,9 @@ void AGridfallGameMode::SpawnBot(EGridfallTeam Team)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AGridfallBotController* Bot = GetWorld()->SpawnActor<AGridfallBotController>(AGridfallBotController::StaticClass(), FTransform::Identity, Params);
-	if (!Bot)
+	if (Bot)
 	{
-		return;
-	}
-
-	if (AGridfallPlayerState* BotState = Bot->GetPlayerState<AGridfallPlayerState>())
-	{
-		BotState->SetIsABot(true);
-		BotState->SetPlayerName(TEXT("Bot"));
-		BotState->SetupForMatch(Team);
+		Bot->SetupBot(Team);
 	}
 }
 

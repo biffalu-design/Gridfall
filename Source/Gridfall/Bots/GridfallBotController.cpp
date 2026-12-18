@@ -12,7 +12,25 @@
 
 AGridfallBotController::AGridfallBotController()
 {
-	bWantsPlayerState = true;
+}
+
+void AGridfallBotController::SetupBot(EGridfallTeam Team)
+{
+	if (!HasAuthority() || BotState)
+	{
+		return;
+	}
+
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	BotState = GetWorld()->SpawnActor<AGridfallPlayerState>(AGridfallPlayerState::StaticClass(), FTransform::Identity, Params);
+	if (BotState)
+	{
+		BotState->SetIsABot(true);
+		BotState->SetPlayerName(TEXT("Bot"));
+		BotState->SetupForMatch(Team);
+	}
 }
 
 void AGridfallBotController::BeginPlay()
@@ -28,7 +46,7 @@ void AGridfallBotController::BeginPlay()
 void AGridfallBotController::Think()
 {
 	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
-	AGridfallPlayerState* Me = GetPlayerState<AGridfallPlayerState>();
+	AGridfallPlayerState* Me = BotState;
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
 	if (!GameMode || !Me || !GameMode->GetArena() || (MatchState && MatchState->IsMatchOver()))
 	{

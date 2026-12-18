@@ -2,7 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Controller.h"
+#include "Core/GridfallTypes.h"
 #include "GridfallBotController.generated.h"
+
+class AGridfallPlayerState;
 
 /**
  * A computer player. It has its own player state, energy and decks, and
@@ -17,6 +20,11 @@ class GRIDFALL_API AGridfallBotController : public AController
 public:
 	AGridfallBotController();
 
+	/** Server only. Creates this bot's player state and joins it to a team. */
+	void SetupBot(EGridfallTeam Team);
+
+	AGridfallPlayerState* GetBotState() const { return BotState; }
+
 	/** Seconds between decisions. */
 	UPROPERTY(EditAnywhere, Category = "Bot")
 	float ThinkInterval = 1.5f;
@@ -28,4 +36,7 @@ private:
 	void Think();
 
 	FTimerHandle ThinkTimer;
+
+	UPROPERTY()
+	TObjectPtr<AGridfallPlayerState> BotState;
 };
