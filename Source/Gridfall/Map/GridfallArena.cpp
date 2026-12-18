@@ -278,7 +278,7 @@ FLinearColor AGridfallArena::GetTerrainPaint(const FVector2D& Point, float Slope
 	// Base floors: across the whole width at each end of the map.
 	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
 	const bool bInsideX = FMath::Abs(Point.X) < MapSize.X * 0.5f - 200.f;
-	const float Base = bInsideX ? FMath::SmoothStep(-100.f, 200.f, FMath::Abs(Point.Y) - FloorFront + Wobble * 0.5f) *
+	const float Base = bInsideX ? FMath::SmoothStep(-100.f, 200.f, static_cast<float>(FMath::Abs(Point.Y)) - FloorFront + Wobble * 0.5f) *
 		(FMath::Abs(Point.Y) < MapSize.Y * 0.5f - 100.f ? 1.f : 0.f) : 0.f;
 
 	// Rock on steep slopes (mesa sides, mountains), with a little noise so it isn't a clean line.
@@ -367,16 +367,16 @@ void AGridfallArena::BuildTerrain()
 		return;
 	}
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainBase, this);
-	const TCHAR* const Layers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base") };
+	const TCHAR* const TerrainLayers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base") };
 	// Plain colors used when a layer's texture is missing.
 	const FLinearColor FallbackColors[] =
 	{
 		FLinearColor(0.62f, 0.48f, 0.32f), FLinearColor(0.45f, 0.38f, 0.30f),
 		FLinearColor(0.48f, 0.36f, 0.27f), FLinearColor(0.40f, 0.40f, 0.40f),
 	};
-	for (int32 LayerIndex = 0; LayerIndex < UE_ARRAY_COUNT(Layers); ++LayerIndex)
+	for (int32 LayerIndex = 0; LayerIndex < UE_ARRAY_COUNT(TerrainLayers); ++LayerIndex)
 	{
-		const FString Layer = Layers[LayerIndex];
+		const FString Layer = TerrainLayers[LayerIndex];
 		const TArray<const FGridfallEnvironmentSpec*> Specs = GridfallContent::GetEnvironment(TEXT("Terrain") + Layer);
 		UTexture* Albedo = Specs.Num() > 0 ? Cast<UTexture>(Specs[0]->Asset.TryLoad()) : nullptr;
 		if (!Albedo)
