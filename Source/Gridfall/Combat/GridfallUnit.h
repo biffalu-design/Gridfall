@@ -7,6 +7,8 @@
 
 class AGridfallPlayerState;
 class UPrimitiveComponent;
+class UStaticMeshComponent;
+struct FGridfallShot;
 
 /** Server-side state of one extra ability (from an upgrade). */
 struct FGridfallAbilityState
@@ -62,6 +64,13 @@ public:
 	AGridfallPlayerState* GetOwnerState() const { return OwnerState.Get(); }
 
 	virtual bool IsCloaked() const override { return bCloaked; }
+	virtual float GetEvasion() const override { return bHasSpec ? Spec.Evasion / 100.f : 0.f; }
+
+	/**
+	 * Server only. If an enemy Shield Drone's dome covers where Shot lands but not
+	 * where it was fired from, the dome soaks it up: the shot stops at the dome's edge.
+	 */
+	static void InterceptWithDomes(UWorld* World, FGridfallShot& Shot);
 	virtual float GetSightRange() const override { return bHasSpec ? Spec.Sight : 0.f; }
 	virtual void AwardExperience(float Amount) override;
 
@@ -112,6 +121,18 @@ protected:
 	float GetAttackSpeedMultiplier() const;
 
 	void Attack(AGridfallCombatant* Victim);
+
+	/** Seconds until the next attack: the normal interval, or Burst's short gaps and long reload. */
+	float NextAttackCooldown();
+
+	/** Server: Shield Drone dome recharge and the Transporter's protective shell, every frame. */
+	void TickAuras(float DeltaSeconds);
+
+	/** Shows or hides the Shield Drone's dome on this machine. */
+	void UpdateDomeVisual();
+
+	UFUNCTION()
+	void OnRep_DomeUp();
 	void FirePiercingShot(AGridfallCombatant* Victim, float Damage);
 
 	/** Returns true if the ability took over this frame (so the normal move/attack is skipped). */
@@ -159,4 +180,29 @@ protected:
 	bool bDiving = false;
 
 	FVector KnockbackVelocity = FVector::ZeroVector;
+
+	// Burst: shots fired so far in the current burst.
+	int32 BurstShotsFired = 0;
+
+	// DomeShield (Shield Drone).
+	UPROPERTY(ReplicatedUsing = OnRep_DomeUp)
+	bool bDomeUp = false;
+	float DomeHealth = 0.f;
+	float DomeRechargeLeft = 0.f;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> DomeMesh;
+
+	// Deploy (Bunker): 0 = on the move, 1 = setting up, 2 = deployed (stays put).
+	UPROPERTY(Replicated)
+	uint8 DeployState = 0;
+	float DeployTimeLeft = 0.f;
+
+	// Transport (Transporter).
+	bool bUnloaded = false;
+	float ShellPulseTimer = 0.f;
+	float ShellVisualTimer = 0.f;
+
+	// Protection from a nearby Transporter's shell (any unit).
+	float ShellTimeLeft = 0.f;
+	float ShellReduction = 0.f;
 };

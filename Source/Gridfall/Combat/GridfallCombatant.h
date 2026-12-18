@@ -61,6 +61,9 @@ public:
 	/** Cloaked combatants can't be targeted. */
 	virtual bool IsCloaked() const { return false; }
 
+	/** Chance (0 to 1) that a projectile aimed at it misses anyway (Units.csv Evasion). */
+	virtual float GetEvasion() const { return 0.f; }
+
 	/** Server only. Called on the attacker or healer with the amount it did. */
 	virtual void AwardExperience(float Amount) {}
 

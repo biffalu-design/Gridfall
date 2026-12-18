@@ -7,6 +7,11 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerState.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Combat/GridfallEffects.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -22,6 +27,13 @@ namespace
 	// Extra room units like to keep around each other, so fights spread out instead of clumping.
 	constexpr float PersonalSpace = 150.f;
 	constexpr float KnockbackDecay = 6.f;
+
+	/** Living Shield Drones, so shots can check their domes without searching every actor. */
+	TArray<TWeakObjectPtr<AGridfallUnit>>& DomeUnits()
+	{
+		static TArray<TWeakObjectPtr<AGridfallUnit>> List;
+		return List;
+	}
 }
 
 AGridfallUnit::AGridfallUnit()
@@ -35,6 +47,8 @@ void AGridfallUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGridfallUnit, UnitType);
 	DOREPLIFETIME(AGridfallUnit, bCloaked);
+	DOREPLIFETIME(AGridfallUnit, bDomeUp);
+	DOREPLIFETIME(AGridfallUnit, DeployState);
 }
 
 void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner, int32 InSquadMember)
@@ -63,6 +77,13 @@ void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPow
 		SetTeamAndDefenses(InTeam, Spec.MaxHealth * PowerScale, Spec.MaxArmor * PowerScale, Spec.MaxShield * PowerScale);
 		ResetAbilityState();
 		SyncExtraAbilityState(true);
+
+		if (Spec.Ability == EGridfallAbility::DomeShield)
+		{
+			DomeHealth = GridfallContent::GetAbilitySetting(Spec, TEXT("Capacity"), 600.f) * PowerScale;
+			bDomeUp = true;
+			DomeUnits().AddUnique(this);
+		}
 		// Stagger abilities so a wave doesn't fire them all at once.
 		AbilityCooldown = FMath::FRandRange(0.3f, 1.f) * Spec.AbilityCooldown;
 	}
@@ -120,6 +141,165 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 void AGridfallUnit::OnRep_UnitType()
 {
 	ApplySpec();
+}
+
+void AGridfallUnit::OnRep_DomeUp()
+{
+	UpdateDomeVisual();
+}
+
+void AGridfallUnit::UpdateDomeVisual()
+{
+	if (!bHasSpec || Spec.Ability != EGridfallAbility::DomeShield || GetNetMode() == NM_DedicatedServer || !HasActorBegunPlay())
+	{
+		return;
+	}
+	if (!DomeMesh)
+	{
+		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallGlow.M_GridfallGlow"),
+			nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Sphere || !Glow)
+		{
+			return;
+		}
+		DomeMesh = NewObject<UStaticMeshComponent>(this, TEXT("Dome"));
+		DomeMesh->SetupAttachment(GetRootComponent());
+		DomeMesh->SetStaticMesh(Sphere);
+		DomeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DomeMesh->SetCastShadow(false);
+		DomeMesh->SetCanEverAffectNavigation(false);
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Glow, this);
+		Material->SetVectorParameterValue(TEXT("Color"), GridfallTeams::GetTeamColor(Team));
+		Material->SetScalarParameterValue(TEXT("Strength"), 0.35f);
+		DomeMesh->SetMaterial(0, Material);
+		// A flattened half-sphere: the engine sphere is 100 across, centred on the ground.
+		const float Radius = GridfallContent::GetAbilitySetting(Spec, TEXT("Radius"), 650.f);
+		DomeMesh->SetRelativeScale3D(FVector(Radius / 50.f, Radius / 50.f, Radius * 0.6f / 50.f));
+		DomeMesh->RegisterComponent();
+	}
+	DomeMesh->SetVisibility(bDomeUp && IsAlive());
+}
+
+void AGridfallUnit::InterceptWithDomes(UWorld* World, FGridfallShot& Shot)
+{
+	if (!World || World->GetNetMode() == NM_Client || Shot.Damage <= 0.f)
+	{
+		return;
+	}
+	TArray<TWeakObjectPtr<AGridfallUnit>>& Domes = DomeUnits();
+	Domes.RemoveAll([](const TWeakObjectPtr<AGridfallUnit>& Unit) { return !Unit.IsValid() || !Unit->IsAlive(); });
+	for (const TWeakObjectPtr<AGridfallUnit>& Weak : Domes)
+	{
+		AGridfallUnit* Dome = Weak.Get();
+		if (!Dome || Dome->GetWorld() != World || !Dome->bDomeUp || Dome->Team == Shot.Team)
+		{
+			continue;
+		}
+		const float Radius = GridfallContent::GetAbilitySetting(Dome->Spec, TEXT("Radius"), 650.f);
+		const FVector Center = Dome->GetActorLocation();
+		const FVector From = Shot.From;
+		const FVector To = Shot.To;
+		if (FVector::Dist2D(To, Center) > Radius || FVector::Dist2D(From, Center) <= Radius)
+		{
+			continue; // lands outside the dome, or was fired from inside it
+		}
+
+		// Where the shot crosses the dome's edge (from outside in).
+		float Outside = 0.f;
+		float Inside = 1.f;
+		for (int32 Step = 0; Step < 16; ++Step)
+		{
+			const float Mid = (Outside + Inside) * 0.5f;
+			if (FVector::Dist2D(From + (To - From) * Mid, Center) > Radius)
+			{
+				Outside = Mid;
+			}
+			else
+			{
+				Inside = Mid;
+			}
+		}
+		const FVector Entry = From + (To - From) * Inside;
+
+		Dome->DomeHealth -= Shot.Damage;
+		Shot.To = Entry;
+		Shot.Target = nullptr;
+		Shot.Damage = 0.f;
+		Shot.SplashRadius = 0.f;
+		Shot.Knockback = 0.f;
+		if (Dome->DomeHealth <= 0.f)
+		{
+			// Broken: down until it recharges.
+			Dome->bDomeUp = false;
+			Dome->DomeRechargeLeft = GridfallContent::GetAbilitySetting(Dome->Spec, TEXT("Recharge"), 15.f);
+			Dome->UpdateDomeVisual();
+			Dome->MulticastShowPulse(Center + FVector(0.f, 0.f, 20.f), Radius, GridfallTeams::GetTeamColor(Dome->Team));
+		}
+		return;
+	}
+}
+
+float AGridfallUnit::NextAttackCooldown()
+{
+	const float SpeedMultiplier = GetAttackSpeedMultiplier();
+	if (Spec.Ability != EGridfallAbility::Burst)
+	{
+		return Spec.AttackInterval / SpeedMultiplier;
+	}
+	// Burst: Shots quick shots ShotDelay apart, then a long Reload.
+	const int32 Shots = FMath::Max(1, FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Shots"), 4.f)));
+	++BurstShotsFired;
+	if (BurstShotsFired >= Shots)
+	{
+		BurstShotsFired = 0;
+		return GridfallContent::GetAbilitySetting(Spec, TEXT("Reload"), 10.f) / SpeedMultiplier;
+	}
+	return FMath::Max(0.05f, GridfallContent::GetAbilitySetting(Spec, TEXT("ShotDelay"), 0.3f));
+}
+
+void AGridfallUnit::TickAuras(float DeltaSeconds)
+{
+	ShellTimeLeft -= DeltaSeconds;
+
+	// Shield Drone: a broken dome comes back after Recharge seconds.
+	if (Spec.Ability == EGridfallAbility::DomeShield && !bDomeUp)
+	{
+		DomeRechargeLeft -= DeltaSeconds;
+		if (DomeRechargeLeft <= 0.f)
+		{
+			DomeHealth = GridfallContent::GetAbilitySetting(Spec, TEXT("Capacity"), 600.f) * PowerScale;
+			bDomeUp = true;
+			UpdateDomeVisual();
+		}
+	}
+
+	// Transporter: its armored shell shields allies close by (they take less damage).
+	if (Spec.Ability == EGridfallAbility::Transport)
+	{
+		const float Radius = GridfallContent::GetAbilitySetting(Spec, TEXT("ShellRadius"), 600.f);
+		ShellPulseTimer -= DeltaSeconds;
+		if (ShellPulseTimer <= 0.f)
+		{
+			ShellPulseTimer = 0.5f;
+			const float Reduction = FMath::Clamp(GridfallContent::GetAbilitySetting(Spec, TEXT("ShellReduction"), 30.f) / 100.f, 0.f, 0.9f);
+			for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+			{
+				AGridfallUnit* Ally = *It;
+				if (Ally != this && Ally->IsAlive() && Ally->Team == Team && FVector::Dist2D(Ally->GetActorLocation(), GetActorLocation()) <= Radius)
+				{
+					Ally->ShellTimeLeft = 0.75f;
+					Ally->ShellReduction = Reduction;
+				}
+			}
+		}
+		ShellVisualTimer -= DeltaSeconds;
+		if (ShellVisualTimer <= 0.f)
+		{
+			ShellVisualTimer = 4.f;
+			MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 15.f), Radius, GridfallTeams::GetTeamColor(Team) * 0.5f);
+		}
+	}
 }
 
 bool AGridfallUnit::ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade)
@@ -371,7 +551,7 @@ void AGridfallUnit::ApplySpec()
 
 void AGridfallUnit::ApplyKnockback(const FVector& Velocity)
 {
-	if (HasAuthority() && !bIsFlying)
+	if (HasAuthority() && !bIsFlying && DeployState == 0)
 	{
 		KnockbackVelocity += Velocity;
 	}
@@ -384,6 +564,10 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 	if (bCloaked || bHiddenByCloak)
 	{
 		UpdateCloakVisibility();
+	}
+	if (bHasSpec && Spec.Ability == EGridfallAbility::DomeShield)
+	{
+		UpdateDomeVisual(); // builds the dome once, then just shows or hides it
 	}
 
 	if (!HasAuthority() || !IsAlive() || !bHasSpec)
@@ -471,6 +655,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	{
 		State.Cooldown -= DeltaSeconds;
 	}
+	TickAuras(DeltaSeconds);
 
 	// Knockback slides the unit and fades out.
 	if (!KnockbackVelocity.IsNearlyZero(5.f))
@@ -480,6 +665,18 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 		return; // staggered while being knocked back
 	}
 	KnockbackVelocity = FVector::ZeroVector;
+
+	// Deploy (Bunker): while setting up it does nothing else.
+	if (DeployState == 1)
+	{
+		DeployTimeLeft -= DeltaSeconds;
+		if (DeployTimeLeft <= 0.f)
+		{
+			DeployState = 2;
+			MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 20.f), CollisionRadius * 3.f, GridfallTeams::GetTeamColor(Team));
+		}
+		return;
+	}
 
 	// Don't switch targets mid-charge or mid-dive.
 	const bool bCommitted = bCharging || bDiving;
@@ -503,7 +700,10 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	{
 		bCharging = false;
 		bDiving = false;
-		MarchAlongLane(DeltaSeconds);
+		if (DeployState == 0)
+		{
+			MarchAlongLane(DeltaSeconds); // a deployed Bunker stays put
+		}
 		return;
 	}
 
@@ -523,7 +723,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 
 	// Units with a HoldRange keep walking (and shooting) until they're that close, then hold.
 	const float StopDistance = Spec.HoldRange > 0.f ? FMath::Min(Spec.HoldRange, Spec.Range) : Spec.Range;
-	if (EdgeDistance > StopDistance)
+	if (EdgeDistance > StopDistance && DeployState == 0)
 	{
 		FVector Direction = ToTarget.GetSafeNormal() + ComputeSeparation();
 		Direction.Z = 0.f;
@@ -532,7 +732,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	}
 	if (EdgeDistance <= Spec.Range && AttackCooldown <= 0.f)
 	{
-		AttackCooldown = Spec.AttackInterval / GetAttackSpeedMultiplier();
+		AttackCooldown = NextAttackCooldown();
 		Attack(CurrentTarget);
 	}
 }
@@ -577,18 +777,24 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 		return;
 	}
 
-	FGridfallShot Shot;
-	Shot.From = GetAimPoint();
-	Shot.To = Victim->GetAimPoint();
-	Shot.Target = Victim;
-	Shot.Speed = Spec.ProjectileSpeed;
-	Shot.Damage = Amount;
-	Shot.SplashRadius = Spec.SplashRadius;
-	Shot.Team = Team;
-	Shot.Style = EGridfallShotStyle::Bullet;
-	Shot.Instigator = this;
-	GridfallCombat::ResolveAccuracy(Shot, this, Victim, Spec.Accuracy, Spec.Range);
-	MulticastFireProjectile(Shot);
+	// A deployed Bunker fires from several cannons at once.
+	const int32 Barrels = Spec.Ability == EGridfallAbility::Deploy
+		? FMath::Clamp(FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Barrels"), 1.f)), 1, 6) : 1;
+	for (int32 Barrel = 0; Barrel < Barrels; ++Barrel)
+	{
+		FGridfallShot Shot;
+		Shot.From = GetAimPoint() + FVector(0.f, (Barrel - (Barrels - 1) * 0.5f) * 40.f, 0.f);
+		Shot.To = Victim->GetAimPoint();
+		Shot.Target = Victim;
+		Shot.Speed = Spec.ProjectileSpeed;
+		Shot.Damage = Amount;
+		Shot.SplashRadius = Spec.SplashRadius;
+		Shot.Team = Team;
+		Shot.Style = EGridfallShotStyle::Bullet;
+		Shot.Instigator = this;
+		GridfallCombat::ResolveAccuracy(Shot, this, Victim, Spec.Accuracy, Spec.Range);
+		MulticastFireProjectile(Shot);
+	}
 }
 
 void AGridfallUnit::FirePiercingShot(AGridfallCombatant* Victim, float Damage)
@@ -788,6 +994,58 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 		}
 		return false;
 
+	case EGridfallAbility::Deploy:
+		// Walks out until an enemy is close, then sets up (SetupTime seconds) and never moves again.
+		if (DeployState == 0 && EdgeDistance <= GridfallContent::GetAbilitySetting(Spec, TEXT("DeployRange"), Spec.Range + 300.f))
+		{
+			DeployState = 1;
+			DeployTimeLeft = GridfallContent::GetAbilitySetting(Spec, TEXT("SetupTime"), 60.f);
+			MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 20.f), CollisionRadius * 2.f, FLinearColor(1.f, 0.8f, 0.3f));
+			return true;
+		}
+		// Deployed: lobs grenades on a cooldown, as well as firing its cannons.
+		if (DeployState == 2 && AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() &&
+			EdgeDistance <= GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeRange"), Spec.Range))
+		{
+			AbilityCooldown = GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeCooldown"), 6.f);
+
+			FGridfallShot Shot;
+			Shot.From = GetAimPoint();
+			Shot.To = CurrentTarget->GetActorLocation();
+			Shot.Target = nullptr;
+			Shot.Speed = 1300.f;
+			Shot.Damage = GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeDamage"), 60.f) * PowerScale;
+			Shot.SplashRadius = GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeRadius"), 180.f);
+			Shot.Knockback = 250.f;
+			Shot.Team = Team;
+			Shot.bAbility = true;
+			Shot.Style = EGridfallShotStyle::Grenade;
+			Shot.Instigator = this;
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.Range);
+			MulticastFireProjectile(Shot);
+		}
+		return false;
+
+	case EGridfallAbility::Transport:
+		// Unloads its squads once, when it reaches the fighting.
+		if (!bUnloaded && EdgeDistance <= GridfallContent::GetAbilitySetting(Spec, TEXT("UnloadRange"), 1400.f))
+		{
+			bUnloaded = true;
+			const FString CargoName = GridfallContent::GetSettingText(Spec.AbilitySettings, TEXT("Unit"));
+			const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+			const int32 CargoType = Units.IndexOfByPredicate([&CargoName](const FGridfallUnitSpec& Unit) { return Unit.Name.Equals(CargoName, ESearchCase::IgnoreCase); });
+			if (CargoType != INDEX_NONE)
+			{
+				const int32 Squads = FMath::Clamp(FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Squads"), 2.f)), 1, 6);
+				MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 15.f), CollisionRadius * 2.f, GridfallTeams::GetTeamColor(Team));
+				for (int32 Squad = 0; Squad < Squads; ++Squad)
+				{
+					SpawnSquad(GetWorld(), Team, CargoType, PowerScale, OwnerState.Get(), GetActorLocation(), CollisionRadius + 60.f + Squad * 140.f, Lane);
+				}
+			}
+		}
+		return false;
+
 	default:
 		return false;
 	}
@@ -881,7 +1139,13 @@ void AGridfallUnit::FindTarget()
 		}
 
 		// Prefer enemies in front of you over ones off to the side, so everyone doesn't converge on one spot.
-		const float Score = Distance + 0.5f * static_cast<float>(FMath::Abs(Other->GetActorLocation().X - MyLocation.X));
+		float Score = Distance + 0.5f * static_cast<float>(FMath::Abs(Other->GetActorLocation().X - MyLocation.X));
+		// TargetPriority "armored": armored enemy units count as much closer.
+		if (Spec.TargetPriority == TEXT("armored") && Other->IsA<AGridfallUnit>() &&
+			Other->GetMaxArmor() >= GridfallContent::GetRule(TEXT("ArmoredThreshold"), 8.f))
+		{
+			Score -= 2000.f;
+		}
 		if (Distance < Spec.AggroRange && Score < BestScore)
 		{
 			Best = Other;
@@ -970,5 +1234,10 @@ float AGridfallUnit::GetAttackSpeedMultiplier() const
 float AGridfallUnit::ModifyIncomingDamage(float Amount) const
 {
 	const AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
-	return GameMode ? Amount * GameMode->GetDamageTakenMultiplier(Team, UnitType) : Amount;
+	float Result = GameMode ? Amount * GameMode->GetDamageTakenMultiplier(Team, UnitType) : Amount;
+	if (ShellTimeLeft > 0.f)
+	{
+		Result *= 1.f - ShellReduction; // sheltered by a Transporter's shell
+	}
+	return Result;
 }

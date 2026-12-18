@@ -1,9 +1,16 @@
 Name,Description,Model,Unit,SpawnInterval,Health,Armor,Shield,Width,Height,TurretDamage,TurretInterval,TurretRange,TurretProjectileSpeed,TurretSplashRadius,TurretAirOnly,TurretAccuracy,Sight,Notes
-Assembly Bay,Spawns The Trio.,AssemblyBay,The Trio,12,800,15,0,400,250,,,,,,,,1200,
-Enforcer Foundry,Spawns Enforcers.,ServoWorks,Enforcer,20,1000,15,0,500,300,,,,,,,,1200,
-Drone Nest,Spawns Wasp Drones.,DroneNest,Wasp Drone,16,700,15,0,400,380,,,,,,,,1200,
-Rail Forge,Spawns Railgunners.,RailForge,Railgunner,24,900,15,0,450,420,,,,,,,,1200,
-Repair Spire,Spawns Medic Bots.,RepairSpire,Medic Bot,22,700,15,0,300,520,,,,,,,,1200,
+Assembly Bay,Spawns The Trio.,AssemblyBay,The Trio,12,800,15,0,400,300,,,,,,,,1200,
+Enforcer Foundry,Spawns Enforcers.,ServoWorks,Enforcer,20,1000,15,0,400,300,,,,,,,,1200,
+Drone Factory,Spawns a Suicide Drone every 30 seconds.,DroneNest,Suicide Drone,30,700,15,0,400,300,,,,,,,,1200,Kyle: one drone every 30 s.
+Motor Pool,Spawns Wheels.,,Wheels,18,700,15,0,400,300,,,,,,,,1200,
+Rocket Works,Spawns Rocket Launchers.,RailForge,Rocket Launcher,24,800,15,0,400,300,,,,,,,,1200,
 Flak Pylon,Turret that shoots down flyers.,FlakPylon,,0,900,15,0,250,450,25,0.6,1800,3500,180,yes,70,2000,
-Elite Barracks,Spawns Elites.,,Elite,28,800,15,0,350,300,,,,,,,,1200,
-Motor Pool,Spawns Wheels.,,Wheels,18,700,15,0,400,250,,,,,,,,1200,
+Assassin Den,Spawns Assassins.,,Assassin,28,800,15,0,400,300,,,,,,,,1200,Was Elite Barracks.
+Assault Garage,Spawns Assault Trucks.,ServoWorks,Assault Truck,30,1000,15,0,400,300,,,,,,,,1200,
+Bunker Works,"Spawns Bunkers, which deploy out on the field.",AssemblyBay,Bunker,60,1100,15,0,400,300,,,,,,,,1200,
+Rocket Copter Pad,Spawns Rocket Copters.,DroneNest,Rocket Copter,32,800,15,0,400,300,,,,,,,,1200,
+Gunner Copter Pad,Spawns Gunner Copters.,DroneNest,Gunner Copter,28,800,15,0,400,300,,,,,,,,1200,
+Artillery Depot,Spawns Artillery Trucks.,RailForge,Artillery Truck,50,1000,15,0,400,300,,,,,,,,1200,
+Shield Lab,Spawns Shield Drones.,RepairSpire,Shield Drone,45,900,15,0,400,300,,,,,,,,1200,
+Tank Factory,Spawns Tanks.,ServoWorks,Tank,45,1400,15,0,400,300,,,,,,,,1200,
+Transport Hangar,"Spawns Transporters, which carry two Trio squads to the front.",AssemblyBay,Transporter,70,1500,15,0,400,300,,,,,,,,1200,

@@ -4,6 +4,7 @@
 #include "Combat/GridfallCore.h"
 #include "EngineUtils.h"
 #include "Core/GridfallContent.h"
+#include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
@@ -258,6 +259,22 @@ void AGridfallHUD::DrawActionButtons()
 				bAvailable = Me->GetEnergy() >= ExpeditionCost;
 			}
 		}
+		else if (Button == ButtonUnlockTier)
+		{
+			const int32 Cost = AGridfallGameMode::GetTierUnlockCost(Me);
+			if (Cost < 0)
+			{
+				Title = FString::Printf(TEXT("Tier %d unlocked"), Me->GetUnlockedTier());
+				Detail = TEXT("Every tier is unlocked");
+				bAvailable = false;
+			}
+			else
+			{
+				Title = FString::Printf(TEXT("Unlock Tier %d"), Me->GetUnlockedTier() + 1);
+				Detail = FString::Printf(TEXT("%d energy: draw tier %d cards"), Cost, Me->GetUnlockedTier() + 1);
+				bAvailable = Me->GetEnergy() >= Cost;
+			}
+		}
 		else
 		{
 			const int32 Level = MyCore ? MyCore->GetCoreLevel() : 1;
@@ -447,7 +464,10 @@ void AGridfallHUD::DrawCards()
 		DrawText(FString::Printf(TEXT("%d"), Index + 1), FLinearColor(0.5f, 0.5f, 0.5f), X, Y, Font);
 		Y += 30.f;
 		Y += DrawWrappedText(Card->Name, TextColor, X, Y, Size.X - 2.f * CardPadding, TitleFont, 1.f);
-		DrawText(GridfallContent::GetCardTypeName(Card->Type), FLinearColor(0.7f, 0.7f, 0.75f), X, Y + 2.f, Font);
+		const FString TypeLine = Card->Type == EGridfallCardType::Building
+			? FString::Printf(TEXT("%s  -  Tier %d"), *GridfallContent::GetCardTypeName(Card->Type), Card->Tier)
+			: GridfallContent::GetCardTypeName(Card->Type);
+		DrawText(TypeLine, FLinearColor(0.7f, 0.7f, 0.75f), X, Y + 2.f, Font);
 		Y += 30.f;
 		DrawWrappedText(Card->Description, TextColor, X, Y, Size.X - 2.f * CardPadding, Font, 1.f);
 	}

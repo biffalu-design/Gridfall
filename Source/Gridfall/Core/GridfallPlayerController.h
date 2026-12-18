@@ -64,6 +64,9 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerUpgradeCore();
 
+	UFUNCTION(Server, Reliable)
+	void ServerUnlockTier();
+
 private:
 	void HandleLeftClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;

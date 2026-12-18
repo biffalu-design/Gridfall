@@ -23,3 +23,7 @@ RiverMoveSpeed,0.5,Ground units move at this fraction of their speed while wadin
 MudMoveSpeed,0.6,Ground units move at this fraction of their speed in mud.
 LaneSpread,1600,"How far to either side of a lane's centre line squads march (each squad picks its own line), so fights spread across the lane."
 RoadWidth,1300,Width of the broken old road painted down the middle of each lane (map look only).
+Tier2UnlockCost,250,Energy to unlock tier 2 cards (they can't be drawn until then). Button at the bottom left.
+Tier3UnlockCost,450,Energy to unlock tier 3 (after tier 2).
+Tier4UnlockCost,700,Energy to unlock tier 4 (after tier 3).
+ArmoredThreshold,8,"Units with at least this much armor count as armored (TargetPriority Armored, e.g. Rocket Launcher)."

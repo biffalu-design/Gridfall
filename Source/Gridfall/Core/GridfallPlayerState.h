@@ -35,6 +35,12 @@ public:
 
 	bool IsUnitCard(int32 CardId) const;
 
+	/** Highest card tier this player can draw (starts at 1; unlock more with energy). */
+	int32 GetUnlockedTier() const { return UnlockedTier; }
+
+	/** Server only. Raises the unlocked tier by one and fills the hand back up. */
+	void UnlockNextTier();
+
 	/** Server only. Units of this type earned XP; may level up and add a Level Up card to the hand. */
 	void AddUnitXP(int32 UnitType, float Amount);
 
@@ -81,6 +87,11 @@ private:
 
 	UPROPERTY(Replicated)
 	float Energy = 0.f;
+
+	UPROPERTY(Replicated)
+	int32 UnlockedTier = 1;
+
+	bool CanDraw(int32 CardId) const;
 
 	UPROPERTY(Replicated)
 	float EnergyIncome = 0.f;

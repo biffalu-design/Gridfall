@@ -24,6 +24,7 @@ void AGridfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AGridfallPlayerState, EnergyIncome);
 	DOREPLIFETIME_CONDITION(AGridfallPlayerState, Hand, COND_OwnerOnly);
 	DOREPLIFETIME(AGridfallPlayerState, UnitDeckCount);
+	DOREPLIFETIME(AGridfallPlayerState, UnlockedTier);
 	DOREPLIFETIME(AGridfallPlayerState, ResourceDeckCount);
 	DOREPLIFETIME_CONDITION(AGridfallPlayerState, bNextDrawIsUnit, COND_OwnerOnly);
 	DOREPLIFETIME(AGridfallPlayerState, UnitXP);
@@ -52,6 +53,7 @@ void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 	UnitLevels.Init(0, UnitCount);
 	OwnedUpgrades.Reset();
 
+	UnlockedTier = 1;
 	Hand.Reset();
 	bNextDrawIsUnit = true;
 	for (int32 Index = 0; Index < GridfallContent::HandSize; ++Index)
@@ -74,6 +76,23 @@ void AGridfallPlayerState::SpendEnergy(float Amount)
 void AGridfallPlayerState::AddEnergy(float Amount)
 {
 	Energy = FMath::Min(Energy + Amount, GridfallContent::MaxEnergy);
+}
+
+bool AGridfallPlayerState::CanDraw(int32 CardId) const
+{
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	return !Card || Card->Tier <= UnlockedTier;
+}
+
+void AGridfallPlayerState::UnlockNextTier()
+{
+	++UnlockedTier;
+	// Higher-tier cards can be drawn from now on; top the hand back up.
+	for (int32 Index = 0; Index < GridfallContent::HandSize && Hand.Num() < GridfallContent::HandSize; ++Index)
+	{
+		DrawCard();
+	}
+	UpdateCounts();
 }
 
 bool AGridfallPlayerState::IsUnitCard(int32 CardId) const
@@ -157,19 +176,35 @@ void AGridfallPlayerState::DrawCard()
 
 bool AGridfallPlayerState::DrawFrom(TArray<int32>& Pile, TArray<int32>& Discard)
 {
-	if (Pile.Num() == 0 && Discard.Num() > 0)
+	// The top card this player is allowed to draw: cards of tiers not unlocked yet stay in the deck.
+	auto FindDrawable = [this, &Pile]()
 	{
-		Pile = MoveTemp(Discard);
+		for (int32 Index = Pile.Num() - 1; Index >= 0; --Index)
+		{
+			if (CanDraw(Pile[Index]))
+			{
+				return Index;
+			}
+		}
+		return static_cast<int32>(INDEX_NONE);
+	};
+
+	int32 Found = FindDrawable();
+	if (Found == INDEX_NONE && Discard.Num() > 0)
+	{
+		// Shuffle the discard pile back in and look again.
+		Pile.Append(Discard);
 		Discard.Reset();
 		Shuffle(Pile);
+		Found = FindDrawable();
 	}
-
-	if (Pile.Num() == 0)
+	if (Found == INDEX_NONE)
 	{
 		return false;
 	}
 
-	Hand.Add(Pile.Pop());
+	Hand.Add(Pile[Found]);
+	Pile.RemoveAt(Found);
 	return true;
 }
 

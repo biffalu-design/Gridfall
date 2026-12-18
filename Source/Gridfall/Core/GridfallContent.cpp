@@ -238,6 +238,11 @@ namespace
 			{ TEXT("flare"), EGridfallAbility::Flare },
 			{ TEXT("laymines"), EGridfallAbility::LayMines },
 			{ TEXT("mines"), EGridfallAbility::LayMines },
+			{ TEXT("burst"), EGridfallAbility::Burst },
+			{ TEXT("domeshield"), EGridfallAbility::DomeShield },
+			{ TEXT("dome"), EGridfallAbility::DomeShield },
+			{ TEXT("deploy"), EGridfallAbility::Deploy },
+			{ TEXT("transport"), EGridfallAbility::Transport },
 		};
 		const FString Key = Text.Replace(TEXT(" "), TEXT("")).ToLower();
 		if (Key.IsEmpty())
@@ -368,6 +373,7 @@ namespace
 				Table.Problem(Row, FString::Printf(TEXT("there are two units called %s"), *Spec.Name));
 				continue;
 			}
+			Spec.Tier = FMath::Clamp(Table.Integer(Row, TEXT("Tier"), 1), 0, 9);
 			Spec.Description = Table.Text(Row, TEXT("Description"));
 			Spec.Model = Table.Text(Row, TEXT("Model"));
 			Spec.SquadSize = FMath::Clamp(Table.Integer(Row, TEXT("SquadSize"), 1), 1, 20);
@@ -388,6 +394,8 @@ namespace
 				Spec.Sight = FMath::Max(Spec.AggroRange, Spec.Range) + 200.f;
 			}
 			Spec.HoldRange = FMath::Max(0.f, Table.Number(Row, TEXT("HoldRange"), 0.f));
+			Spec.Evasion = FMath::Clamp(Table.Number(Row, TEXT("Evasion"), 0.f), 0.f, 95.f);
+			Spec.TargetPriority = Table.Text(Row, TEXT("TargetPriority")).Replace(TEXT(" "), TEXT("")).ToLower();
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
 			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
 			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
@@ -513,7 +521,15 @@ namespace
 					Table.Problem(Row, FString::Printf(TEXT("Building \"%s\" isn't in Buildings.csv, skipped"), *BuildingName));
 					continue;
 				}
+				// A building card is the tier of the unit its building spawns (turrets: tier 1).
+				const int32 SpawnedUnit = Content.Buildings[Spec.BuildingType].UnitType;
+				if (Content.Units.IsValidIndex(SpawnedUnit))
+				{
+					Spec.Tier = FMath::Max(1, Content.Units[SpawnedUnit].Tier);
+				}
 			}
+			// The Tier column, if filled in, wins.
+			Spec.Tier = FMath::Clamp(Table.Integer(Row, TEXT("Tier"), Spec.Tier), 1, 9);
 
 			const FString EffectUnit = Table.Text(Row, TEXT("EffectUnit"));
 			if (!EffectUnit.IsEmpty())

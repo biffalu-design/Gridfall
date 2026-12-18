@@ -21,7 +21,12 @@ enum class EGridfallAbility : uint8
 
 	ArmCannon,     // Enforcer: a heavy cannon shot on a cooldown, between normal attacks
 	Flare,         // Wheels: lights up an area: no fog there, and allied shots in it are more accurate
-	LayMines       // Wheels: drops hidden mines that blow up under enemy ground units
+	LayMines,      // Wheels: drops hidden mines that blow up under enemy ground units
+
+	Burst,         // fires a burst of shots, then a long reload (Artillery Truck, Rocket Copter)
+	DomeShield,    // Shield Drone: a dome that soaks up enemy projectiles fired into it; recharges once broken
+	Deploy,        // Bunker: walks out, sets up for a while, then fires from several cannons and throws grenades
+	Transport      // Transporter: unloads squads at the front; its armored shell protects nearby allies
 };
 
 /** An extra ability a unit gained from an upgrade, on top of its main one. */
@@ -38,8 +43,9 @@ struct FGridfallAbilitySlot
 struct FGridfallUnitSpec
 {
 	FString Name;
+	int32 Tier = 1;               // 0 = summoned only; 1 = available from the start; 2+ must be unlocked in the match
 	FString Description;
-	FString Model;                // which code-built model to use (Trooper, Bruiser, Drone, Railgunner, Medic, Buggy)
+	FString Model;                // which code-built model to use (Trooper, Bruiser, Drone, Buggy, Tank, Copter...)
 	int32 SquadSize = 1;          // units that come out together each spawn
 	float MaxHealth = 100.f;
 	float MaxArmor = 0.f;
@@ -54,6 +60,8 @@ struct FGridfallUnitSpec
 	float Accuracy = 100.f;       // % chance a projectile hits, before modifiers
 	float Sight = 0.f;            // how far it sees through the fog of war (0 = AggroRange + 200)
 	float HoldRange = 0.f;        // >0: keeps walking (and shooting) until this close, then holds; 0 = stops at Range
+	float Evasion = 0.f;          // % chance an incoming projectile misses it anyway
+	FString TargetPriority;       // lower case: "armored" = goes after armored enemies first; blank = nearest
 	bool bFlying = false;
 	bool bCanHitAir = false;
 	bool bHealer = false;         // heals friendly units instead of attacking
@@ -145,6 +153,7 @@ struct FGridfallCardSpec
 	float EffectDuration = 0.f;        // tactics: seconds
 	float AttackSpeedMultiplier = 1.f; // upgrades/tactics
 	float DamageTakenMultiplier = 1.f; // upgrades/tactics
+	int32 Tier = 1;                    // can't be drawn until its owner unlocks this tier
 	FString Description;
 };
 

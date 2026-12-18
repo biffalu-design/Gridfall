@@ -49,6 +49,15 @@ public:
 	/** Raises the player's team Core by one level (Data/Core.csv). */
 	bool TryUpgradeCore(AGridfallPlayerState* Player, FString& OutReason);
 
+	/**
+	 * Unlocks the player's next card tier for energy (Combat.csv Tier2UnlockCost...),
+	 * so those cards can be drawn from their deck.
+	 */
+	bool TryUnlockTier(AGridfallPlayerState* Player, FString& OutReason);
+
+	/** Energy to unlock the player's next tier, or -1 if they have every tier. */
+	static int32 GetTierUnlockCost(const AGridfallPlayerState* Player);
+
 	/** The team's Core, if it's still standing. */
 	class AGridfallCore* FindCore(EGridfallTeam Team) const;
 

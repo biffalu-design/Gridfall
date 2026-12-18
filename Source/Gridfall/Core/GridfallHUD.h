@@ -20,7 +20,8 @@ public:
 	static constexpr int32 ButtonExpeditionLeft = 0;
 	static constexpr int32 ButtonExpeditionRight = 1;
 	static constexpr int32 ButtonUpgradeCore = 2;
-	static constexpr int32 ActionButtonCount = 3;
+	static constexpr int32 ButtonUnlockTier = 3;
+	static constexpr int32 ActionButtonCount = 4;
 
 	/** Screen rectangle of an action button. Shared with the player controller for clicks. */
 	static FBox2D GetActionButtonRect(int32 Button, const FVector2D& ViewportSize);

@@ -1,12 +1,24 @@
 Deck,Card,Copies
-Unit,Enforcer Foundry,14
-Unit,Motor Pool,6
-# Parked while we test the Enforcer alone. Remove the # to put a card back.
-#Unit,Assembly Bay,3
-#Unit,Drone Nest,3
-#Unit,Rail Forge,2
-#Unit,Repair Spire,2
-#Unit,Flak Pylon,3
+# Tier 1: drawable from the start.
+Unit,Assembly Bay,3
+Unit,Enforcer Foundry,3
+Unit,Drone Factory,2
+Unit,Motor Pool,2
+Unit,Rocket Works,2
+Unit,Flak Pylon,1
+# Tier 2: stay in the deck until you unlock Tier 2 (button at the bottom left).
+Unit,Assassin Den,1
+Unit,Assault Garage,2
+Unit,Bunker Works,1
+Unit,Rocket Copter Pad,1
+Unit,Gunner Copter Pad,1
+# Tier 3
+Unit,Artillery Depot,1
+Unit,Shield Lab,1
+Unit,Tank Factory,2
+# Tier 4
+Unit,Transport Hangar,1
+# Parked. Remove the # to put a card back.
 #Unit,Overclock,2
 #Unit,Neural Link,2
 # Resource deck parked for now: energy comes from the flat EnergyIncome in Combat.csv.

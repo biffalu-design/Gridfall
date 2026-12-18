@@ -197,6 +197,206 @@ namespace
 		return B.Model;
 	}
 
+	/** Wheels on both sides of a vehicle body. */
+	void AddWheels(FModelBuilder& B, const TArray<float>& Xs, float HalfWidth, float Diameter)
+	{
+		for (const float X : Xs)
+		{
+			for (const float Side : { -1.f, 1.f })
+			{
+				B.Cyl(EMat::Dark, FVector(X, HalfWidth * Side, Diameter * 0.5f), FVector(Diameter, Diameter, 16.f), INDEX_NONE, FRotator(0.f, 0.f, 90.f));
+				B.Cyl(EMat::Hull, FVector(X, (HalfWidth + 9.f) * Side, Diameter * 0.5f), FVector(Diameter * 0.4f, Diameter * 0.4f, 2.f), INDEX_NONE, FRotator(0.f, 0.f, 90.f));
+			}
+		}
+	}
+
+	/** Rocket Launcher: two-legged walker carrying a boxy rocket pod on its back. */
+	FGridfallModel MakeRocketWalker()
+	{
+		FModelBuilder B;
+		B.Model.StrideLength = 120.f;
+		for (const float Side : { -1.f, 1.f })
+		{
+			const int32 Hip = B.Joint(Side < 0.f ? EAnim::LegLeft : EAnim::LegRight, FVector(0.f, 18.f * Side, 66.f), INDEX_NONE, 26.f);
+			B.Box(EMat::Dark, FVector(0.f, 0.f, -30.f), FVector(18.f, 14.f, 62.f), Hip);
+			B.Box(EMat::Hull, FVector(6.f, 0.f, -62.f), FVector(30.f, 18.f, 8.f), Hip);
+		}
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 86.f), FVector(46.f, 50.f, 34.f));   // body
+		B.Box(EMat::Glow, FVector(23.5f, 0.f, 92.f), FVector(2.f, 30.f, 5.f));   // visor
+		B.Plate(FVector(26.f, 0.f, 80.f), FVector(6.f, 44.f, 20.f));
+		const int32 Pod = B.Joint(EAnim::Recoil, FVector(-6.f, 0.f, 124.f), INDEX_NONE, 10.f);
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 0.f), FVector(56.f, 54.f, 34.f), Pod, FRotator(15.f, 0.f, 0.f)); // rocket pod
+		for (const float Y : { -16.f, 0.f, 16.f })
+		{
+			for (const float Z : { -8.f, 8.f })
+			{
+				B.Cyl(EMat::Glow, FVector(29.f, Y, Z), FVector(10.f, 10.f, 3.f), Pod, FRotator(-75.f, 0.f, 0.f)); // tube mouths
+			}
+		}
+		return B.Model;
+	}
+
+	/** Assault Truck: fast six-wheeled truck with a rotary laser minigun. */
+	FGridfallModel MakeAssaultTruck()
+	{
+		FModelBuilder B;
+		AddWheels(B, { -48.f, 0.f, 48.f }, 52.f, 38.f);
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 42.f), FVector(150.f, 92.f, 24.f));   // chassis
+		B.Box(EMat::Dark, FVector(44.f, 0.f, 64.f), FVector(52.f, 84.f, 28.f));   // cab
+		B.Box(EMat::Glow, FVector(70.5f, 0.f, 68.f), FVector(2.f, 66.f, 8.f));    // windshield
+		B.Plate(FVector(-24.f, 0.f, 58.f), FVector(80.f, 86.f, 8.f));             // bed armor
+		B.Plate(FVector(74.f, 0.f, 42.f), FVector(8.f, 88.f, 20.f));              // bumper
+		const int32 Turret = B.Joint(EAnim::Turret, FVector(-24.f, 0.f, 74.f));
+		B.Cyl(EMat::Hull, FVector(0.f, 0.f, 6.f), FVector(40.f, 40.f, 14.f), Turret);
+		const int32 Gun = B.Joint(EAnim::Spin, FVector(34.f, 0.f, 16.f), Turret, 0.f);
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			const FVector Offset = FVector(0.f, 0.f, 0.f) + Polar(6.f, Index * 90.f, 0.f);
+			B.Box(EMat::Dark, FVector(10.f, Offset.Y, Offset.X), FVector(52.f, 5.f, 5.f), Gun);
+		}
+		B.Box(EMat::Glow, FVector(37.f, 0.f, 0.f), FVector(3.f, 16.f, 16.f), Gun);
+		return B.Model;
+	}
+
+	/** Artillery Truck: long truck with a big angled howitzer. */
+	FGridfallModel MakeArtilleryTruck()
+	{
+		FModelBuilder B;
+		AddWheels(B, { -56.f, -14.f, 50.f }, 58.f, 40.f);
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 44.f), FVector(170.f, 104.f, 24.f));
+		B.Box(EMat::Dark, FVector(62.f, 0.f, 68.f), FVector(44.f, 92.f, 30.f));   // cab
+		B.Box(EMat::Glow, FVector(84.5f, 0.f, 72.f), FVector(2.f, 70.f, 8.f));
+		B.Plate(FVector(62.f, 0.f, 86.f), FVector(40.f, 88.f, 6.f));
+		B.Box(EMat::Dark, FVector(-30.f, 0.f, 64.f), FVector(70.f, 80.f, 18.f));  // gun mount
+		const int32 Turret = B.Joint(EAnim::Turret, FVector(-30.f, 0.f, 80.f));
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 8.f), FVector(50.f, 54.f, 24.f), Turret);
+		const int32 Barrel = B.Joint(EAnim::Recoil, FVector(10.f, 0.f, 18.f), Turret, 18.f);
+		B.Box(EMat::Dark, FVector(50.f, 0.f, 30.f), FVector(120.f, 14.f, 14.f), Barrel, FRotator(30.f, 0.f, 0.f));
+		B.Box(EMat::Glow, FVector(102.f, 0.f, 60.f), FVector(8.f, 18.f, 18.f), Barrel, FRotator(30.f, 0.f, 0.f));
+		return B.Model;
+	}
+
+	/** Tank: tracked hull, heavy cannon turret and a machine gun. */
+	FGridfallModel MakeTank()
+	{
+		FModelBuilder B;
+		for (const float Side : { -1.f, 1.f })
+		{
+			B.Box(EMat::Dark, FVector(0.f, 70.f * Side, 26.f), FVector(210.f, 36.f, 46.f));   // track
+			B.Plate(FVector(0.f, 82.f * Side, 40.f), FVector(180.f, 12.f, 28.f));            // side skirt
+		}
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 52.f), FVector(200.f, 110.f, 40.f));   // hull
+		B.Plate(FVector(96.f, 0.f, 54.f), FVector(16.f, 104.f, 34.f), INDEX_NONE, FRotator(-30.f, 0.f, 0.f)); // glacis
+		B.Box(EMat::Glow, FVector(-101.f, 0.f, 56.f), FVector(2.f, 80.f, 8.f));    // engine glow
+		const int32 Turret = B.Joint(EAnim::Turret, FVector(-10.f, 0.f, 74.f));
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 18.f), FVector(100.f, 86.f, 36.f), Turret);
+		B.Plate(FVector(8.f, 0.f, 38.f), FVector(80.f, 80.f, 6.f), Turret);
+		B.Box(EMat::Glow, FVector(-30.f, 30.f, 40.f), FVector(10.f, 10.f, 10.f), Turret); // sensor
+		const int32 Cannon = B.Joint(EAnim::Recoil, FVector(50.f, 0.f, 18.f), Turret, 16.f);
+		B.Cyl(EMat::Dark, FVector(60.f, 0.f, 0.f), FVector(18.f, 18.f, 120.f), Cannon, FRotator(-90.f, 0.f, 0.f));
+		B.Cyl(EMat::Hull, FVector(118.f, 0.f, 0.f), FVector(26.f, 26.f, 18.f), Cannon, FRotator(-90.f, 0.f, 0.f)); // muzzle brake
+		B.Box(EMat::Dark, FVector(10.f, -32.f, 44.f), FVector(40.f, 6.f, 6.f), Turret);  // machine gun
+		return B.Model;
+	}
+
+	/** Copter: a gunship with a spinning main rotor and weapon pods (rockets or blasters). */
+	FGridfallModel MakeCopter(bool bRockets)
+	{
+		FModelBuilder B;
+		B.Model.bHover = true;
+		B.Model.BobHeight = 12.f;
+		B.Box(EMat::Hull, FVector(10.f, 0.f, 26.f), FVector(90.f, 46.f, 40.f));   // cabin
+		B.Box(EMat::Glow, FVector(56.f, 0.f, 32.f), FVector(4.f, 34.f, 16.f));    // canopy
+		B.Box(EMat::Hull, FVector(-70.f, 0.f, 32.f), FVector(80.f, 14.f, 14.f));  // tail boom
+		B.Box(EMat::Dark, FVector(-108.f, 0.f, 44.f), FVector(16.f, 4.f, 30.f));  // tail fin
+		B.Plate(FVector(14.f, 0.f, 48.f), FVector(60.f, 40.f, 6.f));
+		for (const float Side : { -1.f, 1.f })
+		{
+			B.Box(EMat::Dark, FVector(10.f, 34.f * Side, 18.f), FVector(20.f, 30.f, 5.f));     // stub wing
+			if (bRockets)
+			{
+				B.Cyl(EMat::Hull, FVector(14.f, 52.f * Side, 12.f), FVector(16.f, 16.f, 44.f), INDEX_NONE, FRotator(-90.f, 0.f, 0.f));
+				B.Cyl(EMat::Glow, FVector(37.f, 52.f * Side, 12.f), FVector(12.f, 12.f, 2.f), INDEX_NONE, FRotator(-90.f, 0.f, 0.f));
+			}
+			else
+			{
+				B.Box(EMat::Dark, FVector(26.f, 52.f * Side, 12.f), FVector(46.f, 6.f, 6.f));
+				B.Box(EMat::Glow, FVector(50.f, 52.f * Side, 12.f), FVector(3.f, 8.f, 8.f));
+			}
+		}
+		B.Cyl(EMat::Dark, FVector(10.f, 0.f, 52.f), FVector(10.f, 10.f, 14.f));
+		const int32 Rotor = B.Joint(EAnim::Spin, FVector(10.f, 0.f, 60.f), INDEX_NONE, 900.f);
+		B.Box(EMat::Dark, FVector::ZeroVector, FVector(180.f, 8.f, 2.f), Rotor);
+		B.Box(EMat::Dark, FVector::ZeroVector, FVector(180.f, 8.f, 2.f), Rotor, FRotator(0.f, 90.f, 0.f));
+		const int32 TailRotor = B.Joint(EAnim::Spin, FVector(-108.f, 8.f, 48.f), INDEX_NONE, 1400.f);
+		B.Box(EMat::Dark, FVector::ZeroVector, FVector(30.f, 3.f, 2.f), TailRotor);
+		return B.Model;
+	}
+
+	/** Bunker: low armored box on treads with three cannon ports. */
+	FGridfallModel MakeBunker()
+	{
+		FModelBuilder B;
+		for (const float Side : { -1.f, 1.f })
+		{
+			B.Box(EMat::Dark, FVector(0.f, 92.f * Side, 18.f), FVector(200.f, 30.f, 34.f));
+		}
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 56.f), FVector(200.f, 170.f, 60.f));
+		B.Box(EMat::Dark, FVector(0.f, 0.f, 92.f), FVector(150.f, 130.f, 14.f));
+		B.Plate(FVector(102.f, 0.f, 58.f), FVector(10.f, 160.f, 50.f));
+		B.Plate(FVector(0.f, 0.f, 102.f), FVector(130.f, 120.f, 8.f));
+		B.Box(EMat::Glow, FVector(108.f, 0.f, 78.f), FVector(2.f, 140.f, 5.f));    // vision slit
+		const int32 Guns = B.Joint(EAnim::Turret, FVector(60.f, 0.f, 56.f));
+		for (const float Y : { -45.f, 0.f, 45.f })
+		{
+			B.Box(EMat::Dark, FVector(64.f, Y, 0.f), FVector(70.f, 10.f, 10.f), Guns);
+			B.Box(EMat::Glow, FVector(100.f, Y, 0.f), FVector(4.f, 12.f, 12.f), Guns);
+		}
+		return B.Model;
+	}
+
+	/** Shield Drone: hovering emitter core with a spinning ring of dome projectors. */
+	FGridfallModel MakeShieldDrone()
+	{
+		FModelBuilder B;
+		B.Model.bHover = true;
+		B.Model.BobHeight = 8.f;
+		B.Ball(EMat::Hull, FVector(0.f, 0.f, 70.f), FVector(70.f));
+		B.Ball(EMat::Glow, FVector(0.f, 0.f, 112.f), FVector(30.f));            // emitter
+		B.Plate(FVector(0.f, 0.f, 50.f), FVector(60.f, 60.f, 10.f));
+		const int32 Ring = B.Joint(EAnim::Spin, FVector(0.f, 0.f, 70.f), INDEX_NONE, 60.f);
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			const float Angle = Index * 90.f;
+			B.Box(EMat::Dark, Polar(56.f, Angle, 0.f), FVector(18.f, 18.f, 40.f), Ring, FRotator(0.f, Angle, 0.f));
+			B.Box(EMat::Glow, Polar(66.f, Angle, 0.f), FVector(4.f, 12.f, 26.f), Ring, FRotator(0.f, Angle, 0.f));
+		}
+		return B.Model;
+	}
+
+	/** Transporter: big armored carrier with a rear ramp and two light cannons. */
+	FGridfallModel MakeTransporter()
+	{
+		FModelBuilder B;
+		AddWheels(B, { -80.f, -26.f, 26.f, 80.f }, 82.f, 50.f);
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 74.f), FVector(250.f, 150.f, 70.f));   // troop bay
+		B.Box(EMat::Dark, FVector(110.f, 0.f, 64.f), FVector(40.f, 140.f, 50.f));  // nose
+		B.Box(EMat::Glow, FVector(131.f, 0.f, 78.f), FVector(2.f, 100.f, 8.f));
+		B.Box(EMat::Dark, FVector(-130.f, 0.f, 60.f), FVector(12.f, 110.f, 60.f)); // rear ramp
+		for (const float Side : { -1.f, 1.f })
+		{
+			B.Plate(FVector(0.f, 80.f * Side, 76.f), FVector(220.f, 10.f, 56.f));
+		}
+		B.Plate(FVector(0.f, 0.f, 114.f), FVector(220.f, 140.f, 10.f));
+		const int32 Turret = B.Joint(EAnim::Turret, FVector(40.f, 0.f, 124.f));
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 8.f), FVector(46.f, 60.f, 18.f), Turret);
+		for (const float Y : { -16.f, 16.f })
+		{
+			B.Box(EMat::Dark, FVector(40.f, Y, 10.f), FVector(50.f, 7.f, 7.f), Turret);
+		}
+		return B.Model;
+	}
+
 	/** Railgunner: tall three-legged strider carrying a long rail gun. */
 	FGridfallModel MakeRailgunner()
 	{
@@ -428,6 +628,15 @@ FGridfallModel GridfallModels::GetUnitModel(const FString& ModelName)
 	if (Key == TEXT("railgunner")) return MakeRailgunner();
 	if (Key == TEXT("medic"))      return MakeMedic();
 	if (Key == TEXT("buggy"))      return MakeBuggy();
+	if (Key == TEXT("rocketwalker")) return MakeRocketWalker();
+	if (Key == TEXT("assaulttruck")) return MakeAssaultTruck();
+	if (Key == TEXT("artillerytruck")) return MakeArtilleryTruck();
+	if (Key == TEXT("tank"))       return MakeTank();
+	if (Key == TEXT("rocketcopter")) return MakeCopter(true);
+	if (Key == TEXT("gunnercopter") || Key == TEXT("copter")) return MakeCopter(false);
+	if (Key == TEXT("bunker"))     return MakeBunker();
+	if (Key == TEXT("shielddrone")) return MakeShieldDrone();
+	if (Key == TEXT("transporter")) return MakeTransporter();
 	return FGridfallModel();
 }
 

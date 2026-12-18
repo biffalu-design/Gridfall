@@ -334,6 +334,45 @@ bool AGridfallGameMode::TryUpgradeCore(AGridfallPlayerState* Player, FString& Ou
 	return true;
 }
 
+int32 AGridfallGameMode::GetTierUnlockCost(const AGridfallPlayerState* Player)
+{
+	if (!Player)
+	{
+		return -1;
+	}
+	int32 MaxTier = 1;
+	for (const FGridfallCardSpec& Card : GridfallContent::GetCardSpecs())
+	{
+		MaxTier = FMath::Max(MaxTier, Card.Tier);
+	}
+	const int32 NextTier = Player->GetUnlockedTier() + 1;
+	if (NextTier > MaxTier)
+	{
+		return -1;
+	}
+	const float Defaults[] = { 0.f, 0.f, 250.f, 450.f, 700.f };
+	const float Default = NextTier < static_cast<int32>(UE_ARRAY_COUNT(Defaults)) ? Defaults[NextTier] : 700.f + (NextTier - 4) * 300.f;
+	return FMath::Max(0, FMath::RoundToInt(GridfallContent::GetRule(*FString::Printf(TEXT("Tier%dUnlockCost"), NextTier), Default)));
+}
+
+bool AGridfallGameMode::TryUnlockTier(AGridfallPlayerState* Player, FString& OutReason)
+{
+	const int32 Cost = GetTierUnlockCost(Player);
+	if (Cost < 0)
+	{
+		OutReason = TEXT("Every tier is already unlocked.");
+		return false;
+	}
+	if (Player->GetEnergy() < Cost)
+	{
+		OutReason = FString::Printf(TEXT("Not enough energy to unlock tier %d (needs %d)."), Player->GetUnlockedTier() + 1, Cost);
+		return false;
+	}
+	Player->SpendEnergy(Cost);
+	Player->UnlockNextTier();
+	return true;
+}
+
 void AGridfallGameMode::BroadcastMessage(const FString& Message)
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)

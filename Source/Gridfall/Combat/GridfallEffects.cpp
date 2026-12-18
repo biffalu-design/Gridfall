@@ -4,6 +4,7 @@
 #include "Combat/GridfallCombatant.h"
 #include "Combat/GridfallCore.h"
 #include "Combat/GridfallDeployables.h"
+#include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
 #include "Map/GridfallArena.h"
@@ -320,13 +321,16 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 		Chance *= FMath::Max(0.1f, 1.f + GridfallContent::GetRule(TEXT("HighGroundPer100"), 0.05f) * HeightGain / 100.f);
 	}
 
+	// Evasive targets (Units.csv Evasion) dodge some shots that would have hit.
+	Chance *= 1.f - FMath::Clamp(Target->GetEvasion(), 0.f, 0.95f);
+
 	// Flares: lit-up shooters and targets are easier to aim at.
 	Chance *= 1.f + AGridfallFlare::GetAccuracyBonus(World, Shooter->GetTeam(), From, To);
 
 	return FMath::Clamp(Chance, GridfallContent::GetRule(TEXT("MinHitChance"), 0.05f), 1.f);
 }
 
-void GridfallCombat::ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
+static void ResolveAccuracyRoll(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
 {
 	// Trees soak up small-arms fire between ground units. Explosive shots (with splash) arc over them.
 	if (Shooter && Target && Shot.SplashRadius <= 0.f && !Shooter->IsFlying() && !Target->IsFlying())
@@ -364,6 +368,13 @@ void GridfallCombat::ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombata
 	{
 		Shot.To = FVector(Shot.To.X + Offset.X, Shot.To.Y + Offset.Y, Target->GetActorLocation().Z);
 	}
+}
+
+void GridfallCombat::ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
+{
+	ResolveAccuracyRoll(Shot, Shooter, Target, BaseAccuracy, MaxRange);
+	// Shield Drone domes soak up shots fired into them from outside.
+	AGridfallUnit::InterceptWithDomes(Shooter ? Shooter->GetWorld() : nullptr, Shot);
 }
 
 // ---------------------------------------------------------------------------

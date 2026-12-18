@@ -21,8 +21,9 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | Column | What it does |
 |---|---|
 | Name | The unit's name. |
+| Tier | 1 = in your deck from the start. 2, 3, 4 = its building's card can't be drawn until you unlock that tier in the match (Unlock Tier button, bottom left; costs in Combat.csv Tier2UnlockCost...). 0 = summoned only. |
 | Description | What it is and what it does, in your words. |
-| Model | Which placeholder model to use: Trooper, Bruiser, Drone, Railgunner, Medic or Buggy. Leave blank for a plain box. |
+| Model | Which placeholder model to use: Trooper, Bruiser, Drone, Railgunner, Medic, Buggy, RocketWalker, AssaultTruck, ArtilleryTruck, Tank, RocketCopter, GunnerCopter, Bunker, ShieldDrone or Transporter. Leave blank for a plain box. |
 | SquadSize | How many come out together each time the building spawns. |
 | Health / Armor / Shield | Defenses. Shield soaks damage first and recharges. Armor reduces every hit by its value, and a hit bigger than the armor blows part of it off. |
 | Damage | Damage per attack. For healers, the healing per heal. |
@@ -35,6 +36,8 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
 | Sight | How far it sees through the fog of war. Hills and trees block it; standing on a hill adds to it. Blank = AggroRange + 200. Units only attack enemies their team can see. |
 | HoldRange | Optional. If set, the unit keeps walking toward its target while shooting until it's this close, then holds position (the Enforcer uses 300). Blank = it stops as soon as the target is in Range. |
+| Evasion | Optional. % chance a projectile that would have hit it misses anyway (the Suicide Drone uses 75). |
+| TargetPriority | Optional. `Armored` = goes after enemy units with at least Combat.csv ArmoredThreshold armor first. Blank = nearest enemy. |
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
 | CanHitAir | yes or no. |
 | Healer | yes or no. Healers heal allies instead of attacking. |
@@ -67,6 +70,10 @@ Abilities and their settings:
 | ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback. A heavy shot between normal attacks. | yes |
 | Flare | Cooldown, Range (how far ahead it's fired), Radius, Duration (seconds), AccuracyBonus (% added to hit chance for your shots fired from or into the lit area). Removes the fog in the area. | yes |
 | LayMines | Cooldown, Damage, Radius (blast), Trigger (how close an enemy must get), Uses (0 = unlimited), Lifetime (seconds, 0 = forever). Dropped while fighting; the enemy can't see them. | yes |
+| Burst | Shots, ShotDelay (seconds between shots in a burst), Reload (seconds after the last shot). Replaces AttackInterval. | yes |
+| DomeShield | Radius, Capacity (damage soaked before it breaks), Recharge (seconds until it comes back). Enemy projectiles fired from outside into the dome stop at its edge; shots from inside go out. | yes |
+| Deploy | SetupTime, DeployRange (how close an enemy must be before it sets up), Barrels (cannons firing together), GrenadeCooldown, GrenadeDamage, GrenadeRadius, GrenadeRange. Can't move or shoot while setting up; never moves once deployed. | yes |
+| Transport | Unit (which squad it carries), Squads, UnloadRange (unloads once when an enemy is this close), ShellRadius, ShellReduction (% less damage taken by allies near it). | yes |
 
 ## UnitUpgrades.csv
 
@@ -103,6 +110,10 @@ One row per upgrade, so a unit can have as many as you like.
 Upgrades add +25% health, damage and spawn speed per level.
 
 ## Cards.csv
+
+A building card's **Tier** comes from the unit its building spawns (turrets are tier 1).
+The optional Tier column overrides it. Cards above your unlocked tier stay in your deck
+and aren't drawn until you unlock their tier.
 
 | Column | What it does |
 |---|---|

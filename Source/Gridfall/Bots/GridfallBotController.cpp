@@ -84,6 +84,12 @@ void AGridfallBotController::Think()
 			return;
 		}
 	}
+	// Unlock the next tier when there's energy to spare, so the bot gets its bigger units too.
+	const int32 TierCost = AGridfallGameMode::GetTierUnlockCost(Me);
+	if (TierCost >= 0 && Energy >= TierCost + 80.f && FMath::FRand() < 0.25f && GameMode->TryUnlockTier(Me, Reason))
+	{
+		return;
+	}
 	if (const AGridfallCore* MyCore = GameMode->FindCore(Me->GetTeam()))
 	{
 		const int32 CoreCost = MyCore->GetUpgradeCost();

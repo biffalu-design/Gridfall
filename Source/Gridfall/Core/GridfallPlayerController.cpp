@@ -129,6 +129,9 @@ void AGridfallPlayerController::HandleLeftClick()
 	case AGridfallHUD::ButtonUpgradeCore:
 		ServerUpgradeCore();
 		return;
+	case AGridfallHUD::ButtonUnlockTier:
+		ServerUnlockTier();
+		return;
 	default:
 		break;
 	}
@@ -382,6 +385,20 @@ void AGridfallPlayerController::ServerUpgradeCore_Implementation()
 	if (GameMode && GameMode->TryUpgradeCore(GetGridfallPlayerState(), Reason))
 	{
 		ClientShowMessage(TEXT("Core upgraded."));
+	}
+	else
+	{
+		ClientShowMessage(Reason);
+	}
+}
+
+void AGridfallPlayerController::ServerUnlockTier_Implementation()
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	FString Reason;
+	if (GameMode && GameMode->TryUnlockTier(GetGridfallPlayerState(), Reason))
+	{
+		ClientShowMessage(FString::Printf(TEXT("Tier %d unlocked: those cards can now be drawn from your deck."), GetGridfallPlayerState()->GetUnlockedTier()));
 	}
 	else
 	{
