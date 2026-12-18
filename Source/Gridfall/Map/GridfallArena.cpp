@@ -623,7 +623,7 @@ float AGridfallArena::GetGroundHeight(const FVector& Location) const
 		}
 	}
 	// The river cuts a shallow channel (through dunes and mesa edges alike), inside the map only.
-	const float River = GetRiverAmount(Point) * (1.f - FMath::SmoothStep(MapSize.X * 0.5f - 800.f, MapSize.X * 0.5f, static_cast<float>(FMath::Abs(Point.X))));
+	const float River = GetRiverAmount(Point) * (1.f - FMath::SmoothStep(static_cast<float>(MapSize.X) * 0.5f - 800.f, static_cast<float>(MapSize.X) * 0.5f, static_cast<float>(FMath::Abs(Point.X))));
 	const float Ground = Height + GetDuneHeight(Point) + GetMountainHeight(Point);
 	return FMath::Lerp(Ground, -RiverDepth, River);
 }
