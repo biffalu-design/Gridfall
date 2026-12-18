@@ -21,3 +21,4 @@ ExpeditionCost,150,Energy to send an expedition into a side lane.
 ExpeditionMaxSquads,6,Most squads one expedition can have.
 RiverMoveSpeed,0.5,Ground units move at this fraction of their speed while wading through the river.
 MudMoveSpeed,0.6,Ground units move at this fraction of their speed in mud.
+LaneSpread,1600,"How far to either side of a lane's centre line squads march (each squad picks its own line), so fights spread across the lane."

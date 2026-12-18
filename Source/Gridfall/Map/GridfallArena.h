@@ -107,7 +107,7 @@ public:
 	FVector GetLaneStart(EGridfallTeam Team, int32 Lane) const;
 
 	/** Where a unit with nothing to fight should walk next: up its lane, then at the enemy Core. */
-	FVector GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const;
+	FVector GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location, float LateralOffset = 0.f) const;
 
 	/** Height of the build pads' top surface. */
 	float GetBuildHeight() const { return BuildHeight; }

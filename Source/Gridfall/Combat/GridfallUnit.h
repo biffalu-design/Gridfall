@@ -49,6 +49,9 @@ public:
 
 	/** Which lane it fights in (0 left, 1 middle, 2 right). */
 	void SetLane(int32 InLane) { Lane = InLane; }
+
+	/** Sideways position in its lane while marching (0 = centre line), so units spread across the lane. */
+	void SetLaneOffset(float InOffset) { LaneOffset = InOffset; bLaneOffsetSet = true; }
 	int32 GetLane() const { return Lane; }
 
 	/** Server only. Applies a picked upgrade to this living unit (if it's for this squad member). */
@@ -141,6 +144,8 @@ protected:
 
 	/** Lane it fights in (0 left, 1 middle, 2 right); set from where it spawned. */
 	int32 Lane = INDEX_NONE;
+	float LaneOffset = 0.f;
+	bool bLaneOffsetSet = false;
 	FVector MarchPoint = FVector::ZeroVector;
 	TArray<TWeakObjectPtr<AGridfallUnit>> NearbyFriends;
 

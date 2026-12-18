@@ -18,7 +18,9 @@ namespace
 {
 	constexpr float RetargetInterval = 0.3f;
 	constexpr float FlyingHeight = 450.f;
-	constexpr float FriendCheckRadius = 300.f;
+	constexpr float FriendCheckRadius = 450.f;
+	// Extra room units like to keep around each other, so fights spread out instead of clumping.
+	constexpr float PersonalSpace = 150.f;
 	constexpr float KnockbackDecay = 6.f;
 }
 
@@ -86,6 +88,8 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 
 	// Team A's base is at the south end (+Y) and attacks north; Team B the reverse.
 	const float TowardEnemy = (InTeam == EGridfallTeam::A) ? -1.f : 1.f;
+	// Each squad takes its own line up the lane, so the lane fills across its width.
+	const float SquadOffset = FMath::FRandRange(-1.f, 1.f) * GridfallContent::GetRule(TEXT("LaneSpread"), 1600.f);
 	for (int32 Member = 0; Member < SquadSize; ++Member)
 	{
 		const float Across = (Member - (SquadSize - 1) * 0.5f) * Spacing;
@@ -103,6 +107,7 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 		{
 			Spawned->InitUnit(InTeam, InUnitType, InPowerScale, InOwner, Member + 1);
 			Spawned->SetLane(InLane);
+			Spawned->SetLaneOffset(SquadOffset + Across * 2.f);
 			Spawned->FinishSpawning(SpawnTransform);
 			if (OutUnits)
 			{
@@ -406,7 +411,11 @@ void AGridfallUnit::MarchAlongLane(float DeltaSeconds)
 		Lane = Arena->GetNearestLane(GetActorLocation());
 	}
 
-	MarchPoint = Arena->GetLaneMarchPoint(Team, Lane, GetActorLocation());
+	if (!bLaneOffsetSet)
+	{
+		SetLaneOffset(FMath::FRandRange(-1.f, 1.f) * GridfallContent::GetRule(TEXT("LaneSpread"), 1600.f));
+	}
+	MarchPoint = Arena->GetLaneMarchPoint(Team, Lane, GetActorLocation(), LaneOffset);
 	if (!Spec.bHealer)
 	{
 		TickExtraAbilities(nullptr, TNumericLimits<float>::Max());
@@ -830,7 +839,7 @@ void AGridfallUnit::FindTarget()
 {
 	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
 	AGridfallCombatant* Best = nullptr;
-	float BestDistance = Spec.AggroRange;
+	float BestScore = TNumericLimits<float>::Max();
 
 	NearbyFriends.Reset();
 
@@ -871,10 +880,12 @@ void AGridfallUnit::FindTarget()
 			continue;
 		}
 
-		if (Distance < BestDistance)
+		// Prefer enemies in front of you over ones off to the side, so everyone doesn't converge on one spot.
+		const float Score = Distance + 0.5f * static_cast<float>(FMath::Abs(Other->GetActorLocation().X - MyLocation.X));
+		if (Distance < Spec.AggroRange && Score < BestScore)
 		{
 			Best = Other;
-			BestDistance = Distance;
+			BestScore = Score;
 		}
 	}
 
@@ -940,10 +951,10 @@ FVector AGridfallUnit::ComputeSeparation() const
 		FVector Away = MyLocation - Friend->GetActorLocation();
 		Away.Z = 0.f;
 		const float Distance = Away.Size();
-		const float Comfortable = CollisionRadius + Friend->GetCollisionRadius() + 30.f;
+		const float Comfortable = CollisionRadius + Friend->GetCollisionRadius() + PersonalSpace;
 		if (Distance > KINDA_SMALL_NUMBER && Distance < Comfortable)
 		{
-			Push += (Away / Distance) * (1.f - Distance / Comfortable);
+			Push += (Away / Distance) * (1.f - Distance / Comfortable) * 1.5f;
 		}
 	}
 

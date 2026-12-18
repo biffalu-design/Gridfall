@@ -193,15 +193,16 @@ FVector AGridfallArena::GetLaneStart(EGridfallTeam Team, int32 Lane) const
 	return FVector(Center.X, Center.Y, 0.f);
 }
 
-FVector AGridfallArena::GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const
+FVector AGridfallArena::GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location, float LateralOffset) const
 {
 	// Team A starts at the bottom (+Y) and marches north (-Y); Team B the other way.
 	const float Forward = (Team == EGridfallTeam::A) ? -1.f : 1.f;
 	const float EnemyFront = Forward * (MapSize.Y * 0.5f - FrontLineInsetFromEdge);
 	if ((EnemyFront - Location.Y) * Forward > 300.f)
 	{
-		// Walk up the lane, drifting back to its centre line.
-		return FVector(GetLaneX(Lane), Location.Y + Forward * 800.f, 0.f);
+		// Walk up the lane along the unit's own line across it.
+		const float Offset = FMath::Clamp(LateralOffset, -LaneWidth * 0.42f, LaneWidth * 0.42f);
+		return FVector(GetLaneX(Lane) + Offset, Location.Y + Forward * 800.f, 0.f);
 	}
 	// Past the enemy's front line: head for their Core.
 	return GetBaseCenter(GridfallTeams::GetOpponent(Team));
