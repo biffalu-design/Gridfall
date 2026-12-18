@@ -126,9 +126,9 @@ void AGridfallUnit::ResetAbilityState()
 
 void AGridfallUnit::AwardExperience(float Amount)
 {
-	if (AGridfallPlayerState* Owner = OwnerState.Get())
+	if (AGridfallPlayerState* UnitOwner = OwnerState.Get())
 	{
-		Owner->AddUnitXP(UnitType, Amount);
+		UnitOwner->AddUnitXP(UnitType, Amount);
 	}
 }
 

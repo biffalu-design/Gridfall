@@ -95,9 +95,9 @@ void AGridfallPlayerState::AddUnitXP(int32 UnitType, float Amount)
 			// Goes straight into the hand, even past the usual hand size.
 			Hand.Add(Unit->LevelUpCardId);
 		}
-		if (AGridfallPlayerController* Controller = Cast<AGridfallPlayerController>(GetOwner()))
+		if (AGridfallPlayerController* OwningController = Cast<AGridfallPlayerController>(GetOwner()))
 		{
-			Controller->ClientShowMessage(FString::Printf(TEXT("%s reached level %d! A Level Up card was added to your hand."),
+			OwningController->ClientShowMessage(FString::Printf(TEXT("%s reached level %d! A Level Up card was added to your hand."),
 				*Unit->Name, UnitLevels[UnitType]));
 		}
 	}
