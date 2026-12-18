@@ -61,7 +61,7 @@ void AGridfallUnit::ApplySpec()
 		bHasSpec = true;
 		bIsFlying = Spec.bFlying;
 		SetBodyShape(Spec.bCylinder, Spec.BodySize, Spec.bFlying ? FlyingHeight : 0.f);
-		SetModel(GridfallModels::GetUnitModel(UnitType), UGridfallVisualSettings::FindUnit(UnitType));
+		SetModel(GridfallModels::GetUnitModel(Spec.Model), UGridfallVisualSettings::FindUnit(UnitType));
 	}
 }
 
@@ -207,7 +207,7 @@ void AGridfallUnit::FirePiercingShot(AGridfallCombatant* Victim, float Damage)
 			continue;
 		}
 		const FVector Closest = FMath::ClosestPointOnSegment(Other->GetActorLocation(), FVector(Start.X, Start.Y, Other->GetActorLocation().Z), FVector(End.X, End.Y, Other->GetActorLocation().Z));
-		if (FVector::Dist2D(Closest, Other->GetActorLocation()) <= GridfallContent::PierceWidth + Other->GetCollisionRadius())
+		if (FVector::Dist2D(Closest, Other->GetActorLocation()) <= Spec.AbilityRadius + Other->GetCollisionRadius())
 		{
 			Hits.Add(Other);
 		}
@@ -230,7 +230,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	switch (Spec.Ability)
 	{
 	case EGridfallAbility::FragGrenade:
-		if (AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() && EdgeDistance <= GridfallContent::GrenadeRange)
+		if (AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() && EdgeDistance <= Spec.AbilityRange)
 		{
 			AbilityCooldown = Spec.AbilityCooldown;
 
@@ -239,8 +239,8 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.To = CurrentTarget->GetActorLocation();
 			Shot.Target = nullptr; // lands where it was thrown
 			Shot.Speed = 1300.f;
-			Shot.Damage = GridfallContent::GrenadeDamage * PowerScale;
-			Shot.SplashRadius = GridfallContent::GrenadeRadius;
+			Shot.Damage = Spec.AbilityDamage * PowerScale;
+			Shot.SplashRadius = Spec.AbilityRadius;
 			Shot.Knockback = 350.f;
 			Shot.Team = Team;
 			Shot.Style = EGridfallShotStyle::Grenade;
@@ -250,7 +250,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 
 	case EGridfallAbility::Charge:
 		if (!bCharging && AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() &&
-			EdgeDistance > Spec.Range && EdgeDistance < GridfallContent::ChargeTriggerRange)
+			EdgeDistance > Spec.Range && EdgeDistance < Spec.AbilityRange)
 		{
 			bCharging = true;
 			ChargeTimeLeft = GridfallContent::ChargeMaxSeconds;
@@ -261,12 +261,12 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			ChargeTimeLeft -= DeltaSeconds;
 			if (EdgeDistance <= Spec.Range)
 			{
-				// Slam: double damage and a big shove.
+				// Slam: AbilityDamage and a big shove.
 				bCharging = false;
 				AttackCooldown = Spec.AttackInterval;
 				MulticastShowExplosion(CurrentTarget->GetAimPoint(), 120.f, FLinearColor(1.f, 0.85f, 0.5f));
 				CurrentTarget->ApplyKnockback(Direction * GridfallContent::ChargeKnockback);
-				CurrentTarget->ReceiveCombatDamage(Spec.Damage * PowerScale * 2.f);
+				CurrentTarget->ReceiveCombatDamage(Spec.AbilityDamage * PowerScale);
 			}
 			else if (ChargeTimeLeft <= 0.f)
 			{
@@ -283,7 +283,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	case EGridfallAbility::DiveBomb:
 	{
 		const bool bIsStructure = CurrentTarget->IsA<AGridfallBuilding>() || CurrentTarget->IsA<AGridfallCore>();
-		if (!bDiving && bIsStructure && EdgeDistance < GridfallContent::DiveTriggerRange)
+		if (!bDiving && bIsStructure && EdgeDistance < Spec.AbilityRange)
 		{
 			bDiving = true;
 		}
@@ -314,7 +314,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			{
 				AGridfallUnit* Ally = *It;
 				if (Ally->IsAlive() && Ally->GetTeam() == Team &&
-					FVector::Dist2D(Ally->GetActorLocation(), GetActorLocation()) <= GridfallContent::ShieldPulseRadius)
+					FVector::Dist2D(Ally->GetActorLocation(), GetActorLocation()) <= Spec.AbilityRadius)
 				{
 					Allies.Add(Ally);
 					bAnyoneNeedsIt |= Ally->Shield < Ally->MaxShield * 0.6f;
@@ -323,10 +323,10 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			if (bAnyoneNeedsIt)
 			{
 				AbilityCooldown = Spec.AbilityCooldown;
-				MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 20.f), GridfallContent::ShieldPulseRadius, FLinearColor(0.2f, 0.75f, 1.f));
+				MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 20.f), Spec.AbilityRadius, FLinearColor(0.2f, 0.75f, 1.f));
 				for (AGridfallCombatant* Ally : Allies)
 				{
-					Ally->RestoreShield(GridfallContent::ShieldPulseFraction);
+					Ally->RestoreShield(Spec.AbilityDamage / 100.f);
 				}
 			}
 		}
@@ -341,9 +341,9 @@ void AGridfallUnit::Explode()
 {
 	bDiving = false;
 	const FVector Center(GetActorLocation().X, GetActorLocation().Y, 0.f);
-	GridfallCombat::ApplySplashDamage(GetWorld(), Center, GridfallContent::DiveRadius, GridfallContent::DiveDamage * PowerScale,
+	GridfallCombat::ApplySplashDamage(GetWorld(), Center, Spec.AbilityRadius, Spec.AbilityDamage * PowerScale,
 		Team, false, true, 300.f);
-	MulticastShowExplosion(Center + FVector(0.f, 0.f, 80.f), GridfallContent::DiveRadius, FLinearColor(1.f, 0.6f, 0.15f));
+	MulticastShowExplosion(Center + FVector(0.f, 0.f, 80.f), Spec.AbilityRadius, FLinearColor(1.f, 0.6f, 0.15f));
 
 	// The drone is spent.
 	Health = 0.f;

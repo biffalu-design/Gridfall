@@ -391,31 +391,27 @@ namespace
 	}
 }
 
-FGridfallModel GridfallModels::GetUnitModel(int32 UnitType)
+FGridfallModel GridfallModels::GetUnitModel(const FString& ModelName)
 {
-	switch (UnitType)
-	{
-	case 0: return MakeTrooper();
-	case 1: return MakeBruiser();
-	case 2: return MakeDrone();
-	case 3: return MakeRailgunner();
-	case 4: return MakeMedic();
-	default: return FGridfallModel();
-	}
+	const FString Key = ModelName.Replace(TEXT(" "), TEXT("")).ToLower();
+	if (Key == TEXT("trooper"))    return MakeTrooper();
+	if (Key == TEXT("bruiser"))    return MakeBruiser();
+	if (Key == TEXT("drone"))      return MakeDrone();
+	if (Key == TEXT("railgunner")) return MakeRailgunner();
+	if (Key == TEXT("medic"))      return MakeMedic();
+	return FGridfallModel();
 }
 
-FGridfallModel GridfallModels::GetBuildingModel(int32 BuildingType, const FVector& Size)
+FGridfallModel GridfallModels::GetBuildingModel(const FString& ModelName, const FVector& Size)
 {
-	switch (BuildingType)
-	{
-	case 0: return MakeAssemblyBay(Size);
-	case 1: return MakeServoWorks(Size);
-	case 2: return MakeDroneNest(Size);
-	case 3: return MakeRailForge(Size);
-	case 4: return MakeRepairSpire(Size);
-	case 5: return MakeFlakPylon(Size);
-	default: return FGridfallModel();
-	}
+	const FString Key = ModelName.Replace(TEXT(" "), TEXT("")).ToLower();
+	if (Key == TEXT("assemblybay"))  return MakeAssemblyBay(Size);
+	if (Key == TEXT("servoworks"))   return MakeServoWorks(Size);
+	if (Key == TEXT("dronenest"))    return MakeDroneNest(Size);
+	if (Key == TEXT("railforge"))    return MakeRailForge(Size);
+	if (Key == TEXT("repairspire"))  return MakeRepairSpire(Size);
+	if (Key == TEXT("flakpylon"))    return MakeFlakPylon(Size);
+	return FGridfallModel();
 }
 
 FGridfallModel GridfallModels::GetCoreModel()

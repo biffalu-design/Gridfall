@@ -81,7 +81,8 @@ struct FGridfallModel
 
 namespace GridfallModels
 {
-	GRIDFALL_API FGridfallModel GetUnitModel(int32 UnitType);
-	GRIDFALL_API FGridfallModel GetBuildingModel(int32 BuildingType, const FVector& Size);
+	/** ModelName is the Model column in Units.csv / Buildings.csv. Unknown names give an empty model (plain box). */
+	GRIDFALL_API FGridfallModel GetUnitModel(const FString& ModelName);
+	GRIDFALL_API FGridfallModel GetBuildingModel(const FString& ModelName, const FVector& Size);
 	GRIDFALL_API FGridfallModel GetCoreModel();
 }

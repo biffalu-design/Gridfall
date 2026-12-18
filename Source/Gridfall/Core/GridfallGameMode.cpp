@@ -10,6 +10,7 @@
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
 #include "Map/GridfallArena.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -24,8 +25,24 @@ AGridfallGameMode::AGridfallGameMode()
 	HUDClass = AGridfallHUD::StaticClass();
 }
 
+void AGridfallGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	// Re-read Data/*.csv before any player joins, so tuning takes effect on
+	// every Play with no compile needed.
+	DataProblems = GridfallContent::Reload();
+	Super::InitGame(MapName, Options, ErrorMessage);
+}
+
 void AGridfallGameMode::StartPlay()
 {
+	if (GEngine)
+	{
+		for (int32 Index = DataProblems.Num() - 1; Index >= 0; --Index)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 30.f, FColor::Orange, DataProblems[Index]);
+		}
+	}
+
 	Super::StartPlay();
 
 	UWorld* World = GetWorld();
@@ -149,18 +166,28 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 		break;
 
 	case EGridfallCardType::Tactic:
-		// Overclock is the only tactic so far.
-		OverclockEndTime[TeamSlot] = GetWorld()->GetTimeSeconds() + GridfallContent::OverclockDuration;
+	{
+		// Playing a tactic again restarts its timer.
+		const float EndTime = GetWorld()->GetTimeSeconds() + Card->EffectDuration;
+		FActiveBoost* Existing = Boosts[TeamSlot].FindByPredicate([CardId](const FActiveBoost& Boost) { return Boost.CardId == CardId; });
+		if (Existing)
+		{
+			Existing->EndTime = EndTime;
+		}
+		else
+		{
+			Boosts[TeamSlot].Add(FActiveBoost{ CardId, EndTime });
+		}
 		break;
+	}
 
 	case EGridfallCardType::Upgrade:
-		// Neural Link is the only upgrade so far.
-		if (bHasNeuralLink[TeamSlot])
+		if (Boosts[TeamSlot].ContainsByPredicate([CardId](const FActiveBoost& Boost) { return Boost.CardId == CardId; }))
 		{
-			OutReason = TEXT("Your team already has Neural Link.");
+			OutReason = FString::Printf(TEXT("Your team already has %s."), *Card->Name);
 			return false;
 		}
-		bHasNeuralLink[TeamSlot] = true;
+		Boosts[TeamSlot].Add(FActiveBoost{ CardId, -1.f });
 		break;
 
 	case EGridfallCardType::Resource:
@@ -282,27 +309,36 @@ bool AGridfallGameMode::TrySellBuilding(AGridfallPlayerState* Player, AGridfallB
 	return true;
 }
 
+template <typename VisitorType>
+void AGridfallGameMode::ForEachBoost(EGridfallTeam Team, int32 UnitType, VisitorType&& Visit) const
+{
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	for (const FActiveBoost& Boost : Boosts[TeamIndex(Team)])
+	{
+		const FGridfallCardSpec* Card = GridfallContent::FindCard(Boost.CardId);
+		if (!Card || (Boost.EndTime >= 0.f && Now >= Boost.EndTime))
+		{
+			continue;
+		}
+		if (Card->EffectUnitType == INDEX_NONE || Card->EffectUnitType == UnitType)
+		{
+			Visit(*Card);
+		}
+	}
+}
+
 float AGridfallGameMode::GetAttackSpeedMultiplier(EGridfallTeam Team, int32 UnitType) const
 {
 	float Multiplier = 1.f;
-	if (GetWorld() && GetWorld()->GetTimeSeconds() < OverclockEndTime[TeamIndex(Team)])
-	{
-		Multiplier *= GridfallContent::OverclockAttackSpeed;
-	}
-	if (bHasNeuralLink[TeamIndex(Team)] && UnitType == GridfallContent::UnitTrooper)
-	{
-		Multiplier *= GridfallContent::NeuralLinkAttackSpeed;
-	}
+	ForEachBoost(Team, UnitType, [&Multiplier](const FGridfallCardSpec& Card) { Multiplier *= Card.AttackSpeedMultiplier; });
 	return Multiplier;
 }
 
 float AGridfallGameMode::GetDamageTakenMultiplier(EGridfallTeam Team, int32 UnitType) const
 {
-	if (bHasNeuralLink[TeamIndex(Team)] && UnitType == GridfallContent::UnitTrooper)
-	{
-		return GridfallContent::NeuralLinkDamageTaken;
-	}
-	return 1.f;
+	float Multiplier = 1.f;
+	ForEachBoost(Team, UnitType, [&Multiplier](const FGridfallCardSpec& Card) { Multiplier *= Card.DamageTakenMultiplier; });
+	return Multiplier;
 }
 
 void AGridfallGameMode::OnCoreDestroyed(EGridfallTeam LosingTeam)

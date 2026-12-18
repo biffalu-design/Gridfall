@@ -1,113 +1,479 @@
 #include "Core/GridfallContent.h"
 
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
 namespace
 {
-	TArray<FGridfallUnitSpec> MakeUnitSpecs()
+	/** Everything loaded from the Data folder. */
+	struct FContentStore
 	{
-		TArray<FGridfallUnitSpec> Specs;
+		TArray<FGridfallUnitSpec> Units;
+		TArray<FGridfallBuildingSpec> Buildings;
+		TArray<FGridfallCardSpec> Cards;
+		TArray<int32> UnitDeck;
+		TArray<int32> ResourceDeck;
+		bool bLoaded = false;
+	};
 
-		FGridfallUnitSpec& Trooper = Specs.AddDefaulted_GetRef();
-		Trooper.Name = TEXT("Trooper");
-		Trooper.MaxHealth = 100.f; Trooper.MaxArmor = 4.f; Trooper.MaxShield = 40.f;
-		Trooper.Damage = 12.f; Trooper.AttackInterval = 0.8f; Trooper.Range = 600.f; Trooper.AggroRange = 1500.f;
-		Trooper.MoveSpeed = 350.f; Trooper.ProjectileSpeed = 4000.f;
-		Trooper.bCanHitAir = true; Trooper.BodySize = FVector(70.f, 70.f, 140.f);
-		Trooper.Ability = EGridfallAbility::FragGrenade; Trooper.AbilityCooldown = 8.f;
-
-		FGridfallUnitSpec& Bruiser = Specs.AddDefaulted_GetRef();
-		Bruiser.Name = TEXT("Bruiser");
-		Bruiser.MaxHealth = 350.f; Bruiser.MaxArmor = 20.f; Bruiser.MaxShield = 60.f;
-		Bruiser.Damage = 32.f; Bruiser.AttackInterval = 1.2f; Bruiser.Range = 120.f; Bruiser.AggroRange = 1200.f;
-		Bruiser.MoveSpeed = 250.f; Bruiser.bCylinder = true; Bruiser.BodySize = FVector(130.f, 130.f, 170.f);
-		Bruiser.Ability = EGridfallAbility::Charge; Bruiser.AbilityCooldown = 8.f;
-
-		FGridfallUnitSpec& Drone = Specs.AddDefaulted_GetRef();
-		Drone.Name = TEXT("Wasp Drone");
-		Drone.MaxHealth = 70.f; Drone.MaxArmor = 0.f; Drone.MaxShield = 50.f;
-		Drone.Damage = 10.f; Drone.AttackInterval = 0.6f; Drone.Range = 400.f; Drone.AggroRange = 1500.f;
-		Drone.MoveSpeed = 550.f; Drone.ProjectileSpeed = 5000.f;
-		Drone.bFlying = true; Drone.bCanHitAir = true; Drone.BodySize = FVector(110.f, 110.f, 30.f);
-		Drone.Ability = EGridfallAbility::DiveBomb; Drone.AbilityCooldown = 0.f;
-
-		FGridfallUnitSpec& Railgunner = Specs.AddDefaulted_GetRef();
-		Railgunner.Name = TEXT("Railgunner");
-		Railgunner.MaxHealth = 80.f; Railgunner.MaxArmor = 2.f; Railgunner.MaxShield = 30.f;
-		Railgunner.Damage = 90.f; Railgunner.AttackInterval = 2.8f; Railgunner.Range = 1100.f; Railgunner.AggroRange = 1600.f;
-		Railgunner.MoveSpeed = 280.f; Railgunner.BodySize = FVector(60.f, 60.f, 190.f);
-		Railgunner.Ability = EGridfallAbility::PiercingShot; Railgunner.AbilityCooldown = 0.f;
-
-		FGridfallUnitSpec& Medic = Specs.AddDefaulted_GetRef();
-		Medic.Name = TEXT("Medic Bot");
-		Medic.MaxHealth = 120.f; Medic.MaxArmor = 6.f; Medic.MaxShield = 80.f;
-		Medic.Damage = 15.f; Medic.AttackInterval = 1.f; Medic.Range = 350.f; Medic.AggroRange = 1400.f;
-		Medic.MoveSpeed = 330.f; Medic.bHealer = true; Medic.bCylinder = true; Medic.BodySize = FVector(90.f, 90.f, 90.f);
-		Medic.Ability = EGridfallAbility::ShieldPulse; Medic.AbilityCooldown = 10.f;
-
-		return Specs;
+	FContentStore& Store()
+	{
+		static FContentStore Instance;
+		return Instance;
 	}
 
-	FGridfallBuildingSpec MakeBuilding(const TCHAR* Name, int32 UnitType, float SpawnInterval, float Health, const FVector& Size)
+	// ------------------------------------------------------------------
+	// CSV reading. Handles quoted fields (with commas or line breaks
+	// inside) and Excel's semicolon-separated variant.
+	// ------------------------------------------------------------------
+
+	TArray<TArray<FString>> ParseCsv(const FString& Text)
 	{
-		FGridfallBuildingSpec Spec;
-		Spec.Name = Name;
-		Spec.UnitType = UnitType;
-		Spec.SpawnInterval = SpawnInterval;
-		Spec.MaxHealth = Health;
-		Spec.Size = Size;
-		return Spec;
+		TArray<TArray<FString>> Rows;
+
+		// Excel in some regions saves with semicolons.
+		int32 FirstLineEnd = INDEX_NONE;
+		Text.FindChar(TEXT('\n'), FirstLineEnd);
+		const FString FirstLine = FirstLineEnd == INDEX_NONE ? Text : Text.Left(FirstLineEnd);
+		int32 Unused = 0;
+		const TCHAR Separator = (!FirstLine.FindChar(TEXT(','), Unused) && FirstLine.FindChar(TEXT(';'), Unused)) ? TEXT(';') : TEXT(',');
+
+		TArray<FString> Row;
+		FString Field;
+		bool bInQuotes = false;
+		for (int32 Index = 0; Index < Text.Len(); ++Index)
+		{
+			const TCHAR Char = Text[Index];
+			if (bInQuotes)
+			{
+				if (Char == TEXT('"'))
+				{
+					if (Index + 1 < Text.Len() && Text[Index + 1] == TEXT('"'))
+					{
+						Field.AppendChar(TEXT('"'));
+						++Index;
+					}
+					else
+					{
+						bInQuotes = false;
+					}
+				}
+				else
+				{
+					Field.AppendChar(Char);
+				}
+			}
+			else if (Char == TEXT('"'))
+			{
+				bInQuotes = true;
+			}
+			else if (Char == Separator)
+			{
+				Row.Add(Field.TrimStartAndEnd());
+				Field.Reset();
+			}
+			else if (Char == TEXT('\n'))
+			{
+				Row.Add(Field.TrimStartAndEnd());
+				Field.Reset();
+				Rows.Add(MoveTemp(Row));
+				Row.Reset();
+			}
+			else if (Char != TEXT('\r'))
+			{
+				Field.AppendChar(Char);
+			}
+		}
+		if (!Field.IsEmpty() || Row.Num() > 0)
+		{
+			Row.Add(Field.TrimStartAndEnd());
+			Rows.Add(MoveTemp(Row));
+		}
+		return Rows;
 	}
 
-	TArray<FGridfallBuildingSpec> MakeBuildingSpecs()
+	/** One CSV file, with columns looked up by header name (any order, any case). */
+	class FCsvTable
 	{
-		TArray<FGridfallBuildingSpec> Specs;
-		Specs.Add(MakeBuilding(TEXT("Assembly Bay"), 0,  6.f,  800.f, FVector(400.f, 400.f, 250.f)));
-		Specs.Add(MakeBuilding(TEXT("Servo Works"),  1, 10.f, 1000.f, FVector(500.f, 500.f, 300.f)));
-		Specs.Add(MakeBuilding(TEXT("Drone Nest"),   2,  8.f,  700.f, FVector(400.f, 400.f, 380.f)));
-		Specs.Add(MakeBuilding(TEXT("Rail Forge"),   3, 12.f,  900.f, FVector(450.f, 450.f, 420.f)));
-		Specs.Add(MakeBuilding(TEXT("Repair Spire"), 4, 11.f,  700.f, FVector(300.f, 300.f, 520.f)));
+	public:
+		FCsvTable(const FString& InFileName, TArray<FString>& InErrors)
+			: FileName(InFileName), Errors(InErrors)
+		{
+			const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), FileName);
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *Path))
+			{
+				Errors.Add(FString::Printf(TEXT("Couldn't open Data/%s. Is it open in Excel with a lock, or missing?"), *FileName));
+				return;
+			}
 
-		FGridfallBuildingSpec Flak = MakeBuilding(TEXT("Flak Pylon"), INDEX_NONE, 0.f, 900.f, FVector(250.f, 250.f, 450.f));
-		Flak.TurretDamage = 25.f;
-		Flak.TurretInterval = 0.6f;
-		Flak.TurretRange = 1800.f;
-		Flak.TurretProjectileSpeed = 3500.f;
-		Flak.TurretSplashRadius = 180.f;
-		Flak.bTurretAirOnly = true;
-		Specs.Add(Flak);
-		return Specs;
+			TArray<TArray<FString>> All = ParseCsv(Text);
+			if (All.Num() == 0)
+			{
+				Errors.Add(FString::Printf(TEXT("Data/%s is empty."), *FileName));
+				return;
+			}
+			for (int32 Column = 0; Column < All[0].Num(); ++Column)
+			{
+				Columns.Add(All[0][Column].ToLower(), Column);
+			}
+			for (int32 RowIndex = 1; RowIndex < All.Num(); ++RowIndex)
+			{
+				// Skip blank rows and rows starting with # (comments).
+				const TArray<FString>& Row = All[RowIndex];
+				bool bBlank = true;
+				for (const FString& Cell : Row)
+				{
+					bBlank &= Cell.IsEmpty();
+				}
+				if (bBlank || (Row.Num() > 0 && Row[0].StartsWith(TEXT("#"))))
+				{
+					continue;
+				}
+				Rows.Add(Row);
+				RowNumbers.Add(RowIndex + 1);
+			}
+		}
+
+		int32 Num() const { return Rows.Num(); }
+
+		FString Text(int32 Row, const TCHAR* Column) const
+		{
+			const int32* Index = Columns.Find(FString(Column).ToLower());
+			return (Index && Rows[Row].IsValidIndex(*Index)) ? Rows[Row][*Index] : FString();
+		}
+
+		float Number(int32 Row, const TCHAR* Column, float Default) const
+		{
+			const FString Cell = Text(Row, Column);
+			if (Cell.IsEmpty())
+			{
+				return Default;
+			}
+			float Value = Default;
+			if (!LexTryParseString(Value, *Cell))
+			{
+				Problem(Row, FString::Printf(TEXT("%s should be a number but is \"%s\""), Column, *Cell));
+				return Default;
+			}
+			return Value;
+		}
+
+		int32 Integer(int32 Row, const TCHAR* Column, int32 Default) const
+		{
+			return FMath::RoundToInt(Number(Row, Column, static_cast<float>(Default)));
+		}
+
+		bool Flag(int32 Row, const TCHAR* Column, bool Default) const
+		{
+			const FString Cell = Text(Row, Column).ToLower();
+			if (Cell.IsEmpty())
+			{
+				return Default;
+			}
+			if (Cell == TEXT("yes") || Cell == TEXT("y") || Cell == TEXT("true") || Cell == TEXT("1") || Cell == TEXT("x"))
+			{
+				return true;
+			}
+			if (Cell == TEXT("no") || Cell == TEXT("n") || Cell == TEXT("false") || Cell == TEXT("0"))
+			{
+				return false;
+			}
+			Problem(Row, FString::Printf(TEXT("%s should be yes or no but is \"%s\""), Column, *Cell));
+			return Default;
+		}
+
+		void Problem(int32 Row, const FString& Message) const
+		{
+			Errors.Add(FString::Printf(TEXT("Data/%s row %d: %s"), *FileName, RowNumbers[Row], *Message));
+		}
+
+	private:
+		FString FileName;
+		TArray<FString>& Errors;
+		TMap<FString, int32> Columns;
+		TArray<TArray<FString>> Rows;
+		TArray<int32> RowNumbers;
+	};
+
+	template <typename SpecType>
+	int32 FindByName(const TArray<SpecType>& Specs, const FString& Name)
+	{
+		for (int32 Index = 0; Index < Specs.Num(); ++Index)
+		{
+			if (Specs[Index].Name.Equals(Name, ESearchCase::IgnoreCase))
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
 	}
+
+	bool ParseAbility(const FString& Text, EGridfallAbility& Out)
+	{
+		static const TPair<const TCHAR*, EGridfallAbility> Names[] =
+		{
+			{ TEXT("none"), EGridfallAbility::None },
+			{ TEXT("fraggrenade"), EGridfallAbility::FragGrenade },
+			{ TEXT("charge"), EGridfallAbility::Charge },
+			{ TEXT("divebomb"), EGridfallAbility::DiveBomb },
+			{ TEXT("piercingshot"), EGridfallAbility::PiercingShot },
+			{ TEXT("shieldpulse"), EGridfallAbility::ShieldPulse },
+		};
+		const FString Key = Text.Replace(TEXT(" "), TEXT("")).ToLower();
+		if (Key.IsEmpty())
+		{
+			Out = EGridfallAbility::None;
+			return true;
+		}
+		for (const TPair<const TCHAR*, EGridfallAbility>& Entry : Names)
+		{
+			if (Key == Entry.Key)
+			{
+				Out = Entry.Value;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool ParseCardType(const FString& Text, EGridfallCardType& Out)
+	{
+		const FString Key = Text.ToLower();
+		if (Key == TEXT("building")) { Out = EGridfallCardType::Building; return true; }
+		if (Key == TEXT("upgrade"))  { Out = EGridfallCardType::Upgrade; return true; }
+		if (Key == TEXT("tactic"))   { Out = EGridfallCardType::Tactic; return true; }
+		if (Key == TEXT("resource")) { Out = EGridfallCardType::Resource; return true; }
+		return false;
+	}
+
+	void LoadUnits(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Units.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallUnitSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Name"));
+			if (Spec.Name.IsEmpty())
+			{
+				Table.Problem(Row, TEXT("has no Name, skipped"));
+				continue;
+			}
+			if (FindByName(Content.Units, Spec.Name) != INDEX_NONE)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("there are two units called %s"), *Spec.Name));
+				continue;
+			}
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+			Spec.Model = Table.Text(Row, TEXT("Model"));
+			Spec.SquadSize = FMath::Clamp(Table.Integer(Row, TEXT("SquadSize"), 1), 1, 20);
+			Spec.MaxHealth = FMath::Max(1.f, Table.Number(Row, TEXT("Health"), Spec.MaxHealth));
+			Spec.MaxArmor = FMath::Max(0.f, Table.Number(Row, TEXT("Armor"), Spec.MaxArmor));
+			Spec.MaxShield = FMath::Max(0.f, Table.Number(Row, TEXT("Shield"), Spec.MaxShield));
+			Spec.Damage = Table.Number(Row, TEXT("Damage"), Spec.Damage);
+			Spec.AttackInterval = FMath::Max(0.05f, Table.Number(Row, TEXT("AttackInterval"), Spec.AttackInterval));
+			Spec.Range = Table.Number(Row, TEXT("Range"), Spec.Range);
+			Spec.AggroRange = Table.Number(Row, TEXT("AggroRange"), Spec.AggroRange);
+			Spec.MoveSpeed = Table.Number(Row, TEXT("MoveSpeed"), Spec.MoveSpeed);
+			Spec.ProjectileSpeed = FMath::Max(0.f, Table.Number(Row, TEXT("ProjectileSpeed"), Spec.ProjectileSpeed));
+			Spec.SplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("SplashRadius"), Spec.SplashRadius));
+			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
+			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
+			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
+			Spec.AbilityCooldown = FMath::Max(0.f, Table.Number(Row, TEXT("AbilityCooldown"), Spec.AbilityCooldown));
+			Spec.AbilityDamage = Table.Number(Row, TEXT("AbilityDamage"), 0.f);
+			Spec.AbilityRadius = Table.Number(Row, TEXT("AbilityRadius"), 0.f);
+			Spec.AbilityRange = Table.Number(Row, TEXT("AbilityRange"), 0.f);
+			const float Width = FMath::Max(10.f, Table.Number(Row, TEXT("Width"), 80.f));
+			const float Height = FMath::Max(10.f, Table.Number(Row, TEXT("Height"), 120.f));
+			Spec.BodySize = FVector(Width, Width, Height);
+
+			const FString AbilityText = Table.Text(Row, TEXT("Ability"));
+			if (!ParseAbility(AbilityText, Spec.Ability))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("unknown Ability \"%s\" (use None, FragGrenade, Charge, DiveBomb, PiercingShot or ShieldPulse)"), *AbilityText));
+				Spec.Ability = EGridfallAbility::None;
+			}
+			Content.Units.Add(Spec);
+		}
+	}
+
+	void LoadBuildings(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Buildings.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallBuildingSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Name"));
+			if (Spec.Name.IsEmpty())
+			{
+				Table.Problem(Row, TEXT("has no Name, skipped"));
+				continue;
+			}
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+			Spec.Model = Table.Text(Row, TEXT("Model"));
+
+			const FString UnitName = Table.Text(Row, TEXT("Unit"));
+			Spec.UnitType = UnitName.IsEmpty() ? INDEX_NONE : FindByName(Content.Units, UnitName);
+			if (!UnitName.IsEmpty() && Spec.UnitType == INDEX_NONE)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Unit \"%s\" isn't in Units.csv"), *UnitName));
+			}
+
+			Spec.SpawnInterval = FMath::Max(0.5f, Table.Number(Row, TEXT("SpawnInterval"), Spec.SpawnInterval));
+			Spec.MaxHealth = FMath::Max(1.f, Table.Number(Row, TEXT("Health"), Spec.MaxHealth));
+			Spec.MaxArmor = FMath::Max(0.f, Table.Number(Row, TEXT("Armor"), Spec.MaxArmor));
+			Spec.MaxShield = FMath::Max(0.f, Table.Number(Row, TEXT("Shield"), Spec.MaxShield));
+			const float Width = FMath::Max(50.f, Table.Number(Row, TEXT("Width"), 400.f));
+			const float Height = FMath::Max(50.f, Table.Number(Row, TEXT("Height"), 300.f));
+			Spec.Size = FVector(Width, Width, Height);
+			Spec.TurretDamage = Table.Number(Row, TEXT("TurretDamage"), 0.f);
+			Spec.TurretInterval = FMath::Max(0.05f, Table.Number(Row, TEXT("TurretInterval"), Spec.TurretInterval));
+			Spec.TurretRange = Table.Number(Row, TEXT("TurretRange"), 0.f);
+			Spec.TurretProjectileSpeed = FMath::Max(100.f, Table.Number(Row, TEXT("TurretProjectileSpeed"), Spec.TurretProjectileSpeed));
+			Spec.TurretSplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("TurretSplashRadius"), 0.f));
+			Spec.bTurretAirOnly = Table.Flag(Row, TEXT("TurretAirOnly"), false);
+
+			if (Spec.UnitType == INDEX_NONE && Spec.TurretDamage <= 0.f)
+			{
+				Table.Problem(Row, TEXT("has no Unit and no TurretDamage, so it won't do anything"));
+			}
+			Content.Buildings.Add(Spec);
+		}
+	}
+
+	void LoadCards(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Cards.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallCardSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Name"));
+			if (Spec.Name.IsEmpty())
+			{
+				Table.Problem(Row, TEXT("has no Name, skipped"));
+				continue;
+			}
+			const FString TypeText = Table.Text(Row, TEXT("Type"));
+			if (!ParseCardType(TypeText, Spec.Type))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("unknown Type \"%s\" (use Building, Upgrade, Tactic or Resource), skipped"), *TypeText));
+				continue;
+			}
+			Spec.Cost = FMath::Max(0, Table.Integer(Row, TEXT("Cost"), 0));
+			Spec.IncomeBonus = Table.Number(Row, TEXT("IncomeBonus"), 0.f);
+			Spec.InstantEnergy = Table.Number(Row, TEXT("InstantEnergy"), 0.f);
+			Spec.EffectDuration = FMath::Max(0.f, Table.Number(Row, TEXT("EffectDuration"), 0.f));
+			Spec.AttackSpeedMultiplier = FMath::Max(0.05f, Table.Number(Row, TEXT("AttackSpeedMultiplier"), 1.f));
+			Spec.DamageTakenMultiplier = FMath::Max(0.f, Table.Number(Row, TEXT("DamageTakenMultiplier"), 1.f));
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+
+			const FString BuildingName = Table.Text(Row, TEXT("Building"));
+			if (Spec.Type == EGridfallCardType::Building)
+			{
+				Spec.BuildingType = FindByName(Content.Buildings, BuildingName);
+				if (Spec.BuildingType == INDEX_NONE)
+				{
+					Table.Problem(Row, FString::Printf(TEXT("Building \"%s\" isn't in Buildings.csv, skipped"), *BuildingName));
+					continue;
+				}
+			}
+
+			const FString EffectUnit = Table.Text(Row, TEXT("EffectUnit"));
+			if (!EffectUnit.IsEmpty())
+			{
+				Spec.EffectUnitType = FindByName(Content.Units, EffectUnit);
+				if (Spec.EffectUnitType == INDEX_NONE)
+				{
+					Table.Problem(Row, FString::Printf(TEXT("EffectUnit \"%s\" isn't in Units.csv"), *EffectUnit));
+				}
+			}
+			if (Spec.Type == EGridfallCardType::Tactic && Spec.EffectDuration <= 0.f)
+			{
+				Table.Problem(Row, TEXT("is a Tactic with no EffectDuration, so it does nothing"));
+			}
+			Content.Cards.Add(Spec);
+		}
+	}
+
+	void LoadDecks(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Decks.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			const FString DeckName = Table.Text(Row, TEXT("Deck")).ToLower();
+			const FString CardName = Table.Text(Row, TEXT("Card"));
+			const int32 Copies = FMath::Clamp(Table.Integer(Row, TEXT("Copies"), 1), 0, 60);
+			const int32 CardId = FindByName(Content.Cards, CardName);
+			if (CardId == INDEX_NONE)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Card \"%s\" isn't in Cards.csv"), *CardName));
+				continue;
+			}
+
+			TArray<int32>* Deck = nullptr;
+			if (DeckName == TEXT("unit"))
+			{
+				Deck = &Content.UnitDeck;
+			}
+			else if (DeckName == TEXT("resource"))
+			{
+				Deck = &Content.ResourceDeck;
+			}
+			else
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Deck should be Unit or Resource, not \"%s\""), *DeckName));
+				continue;
+			}
+			for (int32 Copy = 0; Copy < Copies; ++Copy)
+			{
+				Deck->Add(CardId);
+			}
+		}
+	}
+
+	const FContentStore& LoadedStore()
+	{
+		FContentStore& Content = Store();
+		if (!Content.bLoaded)
+		{
+			GridfallContent::Reload();
+		}
+		return Content;
+	}
+}
+
+TArray<FString> GridfallContent::Reload()
+{
+	FContentStore Fresh;
+	TArray<FString> Errors;
+	LoadUnits(Fresh, Errors);
+	LoadBuildings(Fresh, Errors);
+	LoadCards(Fresh, Errors);
+	LoadDecks(Fresh, Errors);
+	Fresh.bLoaded = true;
+	Store() = MoveTemp(Fresh);
+
+	for (const FString& Error : Errors)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Gridfall data: %s"), *Error);
+	}
+	return Errors;
 }
 
 const TArray<FGridfallUnitSpec>& GridfallContent::GetUnitSpecs()
 {
-	static const TArray<FGridfallUnitSpec> Specs = MakeUnitSpecs();
-	return Specs;
+	return LoadedStore().Units;
 }
 
 const TArray<FGridfallBuildingSpec>& GridfallContent::GetBuildingSpecs()
 {
-	static const TArray<FGridfallBuildingSpec> Specs = MakeBuildingSpecs();
-	return Specs;
+	return LoadedStore().Buildings;
 }
 
 const TArray<FGridfallCardSpec>& GridfallContent::GetCardSpecs()
 {
-	//  Name, Type, Cost, BuildingType, IncomeBonus, InstantEnergy, Description
-	static const TArray<FGridfallCardSpec> Specs =
-	{
-		/* 0 */ { TEXT("Assembly Bay"),     EGridfallCardType::Building,  60, 0, 0.f, 0.f, TEXT("Spawns Troopers: cheap rifle infantry.") },
-		/* 1 */ { TEXT("Servo Works"),      EGridfallCardType::Building, 120, 1, 0.f, 0.f, TEXT("Spawns Bruisers: slow armored brawlers.") },
-		/* 2 */ { TEXT("Drone Nest"),       EGridfallCardType::Building, 100, 2, 0.f, 0.f, TEXT("Spawns Wasp Drones: fast flyers.") },
-		/* 3 */ { TEXT("Rail Forge"),       EGridfallCardType::Building, 220, 3, 0.f, 0.f, TEXT("Spawns Railgunners: long range, fragile.") },
-		/* 4 */ { TEXT("Repair Spire"),     EGridfallCardType::Building, 140, 4, 0.f, 0.f, TEXT("Spawns Medic Bots that heal allies.") },
-		/* 5 */ { TEXT("Flak Pylon"),       EGridfallCardType::Building,  90, 5, 0.f, 0.f, TEXT("Turret that shoots down flyers.") },
-		/* 6 */ { TEXT("Overclock"),        EGridfallCardType::Tactic,    50, INDEX_NONE, 0.f, 0.f, TEXT("Your team attacks 30% faster for 10s.") },
-		/* 7 */ { TEXT("Neural Link"),      EGridfallCardType::Upgrade,  150, INDEX_NONE, 0.f, 0.f, TEXT("Your team's Troopers shoot faster and take less damage.") },
-		/* 8 */ { TEXT("Power Cell"),       EGridfallCardType::Resource,   0, INDEX_NONE, 2.f, 0.f, TEXT("+2 energy per second for the rest of the match.") },
-		/* 9 */ { TEXT("Capacitor Burst"),  EGridfallCardType::Resource,   0, INDEX_NONE, 0.f, 90.f, TEXT("+90 energy now.") },
-		/* 10 */{ TEXT("Reactor Coupling"), EGridfallCardType::Resource,  40, INDEX_NONE, 4.f, 0.f, TEXT("+4 energy per second for the rest of the match.") },
-	};
-	return Specs;
+	return LoadedStore().Cards;
 }
 
 const FGridfallUnitSpec* GridfallContent::FindUnit(int32 UnitType)
@@ -128,40 +494,14 @@ const FGridfallCardSpec* GridfallContent::FindCard(int32 CardId)
 	return Specs.IsValidIndex(CardId) ? &Specs[CardId] : nullptr;
 }
 
-namespace
-{
-	void AddCopies(TArray<int32>& Deck, int32 CardId, int32 Copies)
-	{
-		for (int32 Index = 0; Index < Copies; ++Index)
-		{
-			Deck.Add(CardId);
-		}
-	}
-}
-
 TArray<int32> GridfallContent::MakeStarterUnitDeck()
 {
-	// 20 cards.
-	TArray<int32> Deck;
-	AddCopies(Deck, 0, 3); // Assembly Bay
-	AddCopies(Deck, 1, 3); // Servo Works
-	AddCopies(Deck, 2, 3); // Drone Nest
-	AddCopies(Deck, 3, 2); // Rail Forge
-	AddCopies(Deck, 4, 2); // Repair Spire
-	AddCopies(Deck, 5, 3); // Flak Pylon
-	AddCopies(Deck, 6, 2); // Overclock
-	AddCopies(Deck, 7, 2); // Neural Link
-	return Deck;
+	return LoadedStore().UnitDeck;
 }
 
 TArray<int32> GridfallContent::MakeStarterResourceDeck()
 {
-	// 12 cards.
-	TArray<int32> Deck;
-	AddCopies(Deck, 8, 6);  // Power Cell
-	AddCopies(Deck, 9, 4);  // Capacitor Burst
-	AddCopies(Deck, 10, 2); // Reactor Coupling
-	return Deck;
+	return LoadedStore().ResourceDeck;
 }
 
 FString GridfallContent::GetCardTypeName(EGridfallCardType Type)

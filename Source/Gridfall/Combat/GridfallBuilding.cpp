@@ -106,7 +106,7 @@ void AGridfallBuilding::ApplySpec()
 		if (ModelBuildingType != BuildingType)
 		{
 			ModelBuildingType = BuildingType;
-			SetModel(GridfallModels::GetBuildingModel(BuildingType, Spec->Size), UGridfallVisualSettings::FindBuilding(BuildingType));
+			SetModel(GridfallModels::GetBuildingModel(Spec->Model, Spec->Size), UGridfallVisualSettings::FindBuilding(BuildingType));
 		}
 		SetModelScale(FVector(1.f, 1.f, HeightScale));
 	}
@@ -204,21 +204,29 @@ void AGridfallBuilding::SpawnUnit()
 		return;
 	}
 
-	// Units come out on the side facing the enemy.
+	const FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnit(Spec->UnitType);
+	const int32 SquadSize = UnitSpec ? UnitSpec->SquadSize : 1;
+	const float Spacing = UnitSpec ? UnitSpec->BodySize.Y + 30.f : 100.f;
+
+	// The squad comes out side by side on the side facing the enemy.
 	const float TowardEnemy = (Team == EGridfallTeam::A) ? 1.f : -1.f;
-	const FVector SpawnLocation(
-		GetActorLocation().X + TowardEnemy * (CollisionRadius + 100.f),
-		GetActorLocation().Y + FMath::FRandRange(-100.f, 100.f),
-		0.f);
-	const FTransform SpawnTransform(FRotator::ZeroRotator, SpawnLocation);
-
-	AGridfallUnit* Unit = GetWorld()->SpawnActorDeferred<AGridfallUnit>(
-		AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-
-	if (Unit)
+	for (int32 Member = 0; Member < SquadSize; ++Member)
 	{
-		Unit->InitUnit(Team, Spec->UnitType, GetPowerScale());
-		Unit->FinishSpawning(SpawnTransform);
+		const float Across = (Member - (SquadSize - 1) * 0.5f) * Spacing;
+		const FVector SpawnLocation(
+			GetActorLocation().X + TowardEnemy * (CollisionRadius + 100.f + (Member % 2) * 40.f),
+			GetActorLocation().Y + Across + FMath::FRandRange(-20.f, 20.f),
+			0.f);
+		const FTransform SpawnTransform(FRotator::ZeroRotator, SpawnLocation);
+
+		AGridfallUnit* Unit = GetWorld()->SpawnActorDeferred<AGridfallUnit>(
+			AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+		if (Unit)
+		{
+			Unit->InitUnit(Team, Spec->UnitType, GetPowerScale());
+			Unit->FinishSpawning(SpawnTransform);
+		}
 	}
 }

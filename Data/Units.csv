@@ -1,0 +1,6 @@
+Name,Description,Model,SquadSize,Health,Armor,Shield,Damage,AttackInterval,Range,AggroRange,MoveSpeed,ProjectileSpeed,SplashRadius,Flying,CanHitAir,Healer,Ability,AbilityCooldown,AbilityDamage,AbilityRadius,AbilityRange,Width,Height,Notes
+Trooper,Cheap rifle infantry. Lobs a frag grenade that knocks enemies back.,Trooper,1,100,4,40,12,0.8,600,1500,350,4000,0,no,yes,no,FragGrenade,8,35,220,800,70,140,
+Bruiser,Slow armored brawler. Charges into melee; the first hit lands double and shoves.,Bruiser,1,350,20,60,32,1.2,120,1200,250,0,0,no,no,no,Charge,8,64,0,900,130,170,
+Wasp Drone,Fast flyer. Dive-bombs enemy buildings and explodes.,Drone,1,70,0,50,10,0.6,400,1500,550,5000,0,yes,yes,no,DiveBomb,0,110,250,700,110,30,
+Railgunner,"Long range, fragile. Every shot pierces through everything in a line.",Railgunner,1,80,2,30,90,2.8,1100,1600,280,0,0,no,no,no,PiercingShot,0,0,70,0,60,190,
+Medic Bot,Heals hurt allies and recharges nearby shields.,Medic,1,120,6,80,15,1,350,1400,330,0,0,no,no,yes,ShieldPulse,10,50,450,0,90,90,

@@ -1,0 +1,12 @@
+Name,Type,Cost,Building,IncomeBonus,InstantEnergy,EffectUnit,EffectDuration,AttackSpeedMultiplier,DamageTakenMultiplier,Description
+Assembly Bay,Building,60,Assembly Bay,,,,,,,Spawns Troopers: cheap rifle infantry.
+Servo Works,Building,120,Servo Works,,,,,,,Spawns Bruisers: slow armored brawlers.
+Drone Nest,Building,100,Drone Nest,,,,,,,Spawns Wasp Drones: fast flyers.
+Rail Forge,Building,220,Rail Forge,,,,,,,"Spawns Railgunners: long range, fragile."
+Repair Spire,Building,140,Repair Spire,,,,,,,Spawns Medic Bots that heal allies.
+Flak Pylon,Building,90,Flak Pylon,,,,,,,Turret that shoots down flyers.
+Overclock,Tactic,50,,,,,10,1.3,1,Your team attacks 30% faster for 10s.
+Neural Link,Upgrade,150,,,,Trooper,,1.25,0.7,Your team's Troopers shoot faster and take less damage.
+Power Cell,Resource,0,,2,,,,,,+2 energy per second for the rest of the match.
+Capacitor Burst,Resource,0,,,90,,,,,+90 energy now.
+Reactor Coupling,Resource,40,,4,,,,,,+4 energy per second for the rest of the match.

@@ -24,6 +24,7 @@ units fight across a large map completely on their own.
 
 - `Source/Gridfall/Core`   game mode, game/player state, player controller, HUD, card, unit and building data
 - `Source/Gridfall/Combat` Cores, buildings, units, effects and the code-built models (`GridfallModel.cpp`)
+- `Data/` units, buildings, cards and decks as CSV files (see Data/README.md); reloaded on every Play
 - `Tools/CreateAssets.py` creates the shared metal/glow material; `Update.bat` runs it when `Tools/AssetsVersion.txt` changes
 - `Source/Gridfall/Bots`   computer players
 - `Source/Gridfall/Camera` overhead camera

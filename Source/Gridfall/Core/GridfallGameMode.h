@@ -22,6 +22,7 @@ class GRIDFALL_API AGridfallGameMode : public AGameModeBase
 public:
 	AGridfallGameMode();
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartPlay() override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -57,7 +58,20 @@ private:
 
 	TWeakObjectPtr<AGridfallArena> Arena;
 
-	/** World time when each team's Overclock ends, indexed by team. */
-	float OverclockEndTime[3] = { 0.f, 0.f, 0.f };
-	bool bHasNeuralLink[3] = { false, false, false };
+	/** Problems found in Data/*.csv, shown on screen when play starts. */
+	TArray<FString> DataProblems;
+
+	/** A boost from an Upgrade (permanent) or Tactic (timed) card. */
+	struct FActiveBoost
+	{
+		int32 CardId = INDEX_NONE;
+		float EndTime = -1.f; // world time it wears off; negative = permanent
+	};
+
+	/** Active boosts, indexed by team. */
+	TArray<FActiveBoost> Boosts[3];
+
+	/** Calls Visit for each boost on Team that applies to UnitType right now. */
+	template <typename VisitorType>
+	void ForEachBoost(EGridfallTeam Team, int32 UnitType, VisitorType&& Visit) const;
 };
