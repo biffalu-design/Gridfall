@@ -206,6 +206,132 @@ void AGridfallGameMode::GrantCardEffect(EGridfallTeam Team, int32 CardId)
 	}
 }
 
+AGridfallCore* AGridfallGameMode::FindCore(EGridfallTeam Team) const
+{
+	for (TActorIterator<AGridfallCore> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Team && It->IsAlive())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+bool AGridfallGameMode::TrySendExpedition(AGridfallPlayerState* Player, int32 Lane, FString& OutReason)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!Player || !Arena.IsValid() || (MatchState && MatchState->IsMatchOver()))
+	{
+		OutReason = TEXT("Can't send an expedition now.");
+		return false;
+	}
+	if (Lane != 0 && Lane != 2)
+	{
+		OutReason = TEXT("Expeditions go to the left or right lane.");
+		return false;
+	}
+
+	Player->RefreshExpeditions();
+	if (Player->GetExpeditionCount(Lane) > 0)
+	{
+		OutReason = TEXT("Your expedition in that lane is still out there.");
+		return false;
+	}
+
+	const int32 Cost = FMath::RoundToInt(GridfallContent::GetRule(TEXT("ExpeditionCost"), 150.f));
+	if (Player->GetEnergy() < Cost)
+	{
+		OutReason = FString::Printf(TEXT("Not enough energy for an expedition (needs %d)."), Cost);
+		return false;
+	}
+
+	// One squad of each unit type the player's buildings make, at the best power level they have.
+	TArray<int32> UnitTypes;
+	TArray<float> PowerScales;
+	for (TActorIterator<AGridfallBuilding> It(GetWorld()); It; ++It)
+	{
+		const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(It->GetBuildingType());
+		if (It->GetOwnerState() != Player || !It->IsAlive() || !Spec || Spec->UnitType == INDEX_NONE)
+		{
+			continue;
+		}
+		const int32 Existing = UnitTypes.Find(Spec->UnitType);
+		if (Existing == INDEX_NONE)
+		{
+			UnitTypes.Add(Spec->UnitType);
+			PowerScales.Add(It->GetPowerScale());
+		}
+		else
+		{
+			PowerScales[Existing] = FMath::Max(PowerScales[Existing], It->GetPowerScale());
+		}
+	}
+
+	// No unit buildings yet: send what the Core sends.
+	if (UnitTypes.Num() == 0)
+	{
+		const AGridfallCore* Core = FindCore(Player->GetTeam());
+		if (const FGridfallCoreLevelSpec* LevelSpec = GridfallContent::FindCoreLevel(Core ? Core->GetCoreLevel() : 1))
+		{
+			for (const int32 UnitType : LevelSpec->UnitTypes)
+			{
+				UnitTypes.Add(UnitType);
+				PowerScales.Add(1.f);
+			}
+		}
+	}
+
+	const int32 MaxSquads = FMath::Max(1, FMath::RoundToInt(GridfallContent::GetRule(TEXT("ExpeditionMaxSquads"), 6.f)));
+	const int32 Count = FMath::Min(UnitTypes.Num(), MaxSquads);
+	if (Count == 0)
+	{
+		OutReason = TEXT("No units to send.");
+		return false;
+	}
+
+	TArray<AGridfallUnit*> Spawned;
+	const FVector Start = Arena->GetLaneStart(Player->GetTeam(), Lane);
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const FVector Origin = Start + FVector((Index - (Count - 1) * 0.5f) * 300.f, 0.f, 0.f);
+		AGridfallUnit::SpawnSquad(GetWorld(), Player->GetTeam(), UnitTypes[Index], PowerScales[Index], Player, Origin, 0.f, Lane, &Spawned);
+	}
+
+	TArray<TWeakObjectPtr<AGridfallUnit>>& Expedition = Player->GetExpeditionUnits(Lane);
+	for (AGridfallUnit* Unit : Spawned)
+	{
+		Expedition.Add(Unit);
+	}
+	Player->RefreshExpeditions();
+	Player->SpendEnergy(Cost);
+	return true;
+}
+
+bool AGridfallGameMode::TryUpgradeCore(AGridfallPlayerState* Player, FString& OutReason)
+{
+	AGridfallCore* Core = Player ? FindCore(Player->GetTeam()) : nullptr;
+	if (!Core)
+	{
+		OutReason = TEXT("No Core to upgrade.");
+		return false;
+	}
+	const int32 Cost = Core->GetUpgradeCost();
+	if (Cost < 0)
+	{
+		OutReason = TEXT("Your Core is already at max level.");
+		return false;
+	}
+	if (Player->GetEnergy() < Cost)
+	{
+		OutReason = FString::Printf(TEXT("Not enough energy to upgrade the Core (needs %d)."), Cost);
+		return false;
+	}
+	Player->SpendEnergy(Cost);
+	Core->ApplyCoreUpgrade();
+	return true;
+}
+
 void AGridfallGameMode::BroadcastMessage(const FString& Message)
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -257,6 +383,14 @@ void AGridfallGameMode::Tick(float DeltaSeconds)
 			{
 				GridfallPlayer->TickEnergy(DeltaSeconds);
 			}
+		}
+	}
+
+	for (APlayerState* Player : MatchState->PlayerArray)
+	{
+		if (AGridfallPlayerState* GridfallPlayer = Cast<AGridfallPlayerState>(Player))
+		{
+			GridfallPlayer->RefreshExpeditions();
 		}
 	}
 

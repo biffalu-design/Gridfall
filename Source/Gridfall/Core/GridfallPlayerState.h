@@ -5,6 +5,8 @@
 #include "Core/GridfallTypes.h"
 #include "GridfallPlayerState.generated.h"
 
+class AGridfallUnit;
+
 /**
  * Per-player match info: team, energy, and cards. Humans and bots both have
  * one. The server owns the decks; the hand is only sent to its owner.
@@ -51,10 +53,28 @@ public:
 	int32 GetResourceDeckCount() const { return ResourceDeckCount; }
 	bool IsNextDrawUnit() const { return bNextDrawIsUnit; }
 
+	/** Server only. The units of this player's expedition in a side lane (0 = left, 2 = right). */
+	TArray<TWeakObjectPtr<AGridfallUnit>>& GetExpeditionUnits(int32 Lane) { return Lane == 0 ? LeftExpedition : RightExpedition; }
+
+	/** Living units of this player's expedition in a side lane (0 = left, 2 = right). 0 = none out. */
+	int32 GetExpeditionCount(int32 Lane) const { return Lane == 0 ? LeftExpeditionCount : RightExpeditionCount; }
+
+	/** Server only. Forgets dead expedition units and updates the counts. */
+	void RefreshExpeditions();
+
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	EGridfallTeam Team = EGridfallTeam::None;
 
 private:
+	TArray<TWeakObjectPtr<AGridfallUnit>> LeftExpedition;
+	TArray<TWeakObjectPtr<AGridfallUnit>> RightExpedition;
+
+	UPROPERTY(Replicated)
+	int32 LeftExpeditionCount = 0;
+
+	UPROPERTY(Replicated)
+	int32 RightExpeditionCount = 0;
+
 	void DrawCard();
 	bool DrawFrom(TArray<int32>& Pile, TArray<int32>& Discard);
 	void UpdateCounts();

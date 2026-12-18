@@ -214,30 +214,6 @@ void AGridfallBuilding::SpawnUnit()
 		return;
 	}
 
-	const FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnit(Spec->UnitType);
-	const int32 SquadSize = UnitSpec ? UnitSpec->SquadSize : 1;
-	const float Spacing = UnitSpec ? UnitSpec->BodySize.Y + 30.f : 100.f;
-
-	// The squad comes out side by side on the side facing the enemy.
-	// Team A's base is at the south end (+Y) and attacks north; Team B the reverse.
-	const float TowardEnemy = (Team == EGridfallTeam::A) ? -1.f : 1.f;
-	for (int32 Member = 0; Member < SquadSize; ++Member)
-	{
-		const float Across = (Member - (SquadSize - 1) * 0.5f) * Spacing;
-		const FVector SpawnLocation(
-			GetActorLocation().X + Across + FMath::FRandRange(-20.f, 20.f),
-			GetActorLocation().Y + TowardEnemy * (CollisionRadius + 100.f + (Member % 2) * 40.f),
-			0.f);
-		const FTransform SpawnTransform(FRotator(0.f, TowardEnemy > 0.f ? 90.f : -90.f, 0.f), SpawnLocation);
-
-		AGridfallUnit* Unit = GetWorld()->SpawnActorDeferred<AGridfallUnit>(
-			AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
-			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-
-		if (Unit)
-		{
-			Unit->InitUnit(Team, Spec->UnitType, GetPowerScale(), OwnerState, Member + 1);
-			Unit->FinishSpawning(SpawnTransform);
-		}
-	}
+	// Regular spawns fight in the middle lane. The side lanes are reached by sending an expedition.
+	AGridfallUnit::SpawnSquad(GetWorld(), Team, Spec->UnitType, GetPowerScale(), OwnerState, GetActorLocation(), CollisionRadius + 100.f, 1);
 }

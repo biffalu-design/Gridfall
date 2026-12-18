@@ -13,6 +13,7 @@ namespace
 		TArray<FGridfallCardSpec> Cards;
 		TArray<FGridfallUnitUpgradeSpec> Upgrades;
 		TArray<FGridfallNeutralSpec> Neutrals;
+		TArray<FGridfallCoreLevelSpec> CoreLevels;
 		TMap<FString, float> Rules;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
@@ -627,6 +628,41 @@ namespace
 		}
 	}
 
+	void LoadCoreLevels(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Core.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallCoreLevelSpec Spec;
+			Spec.Level = Table.Integer(Row, TEXT("Level"), Content.CoreLevels.Num() + 1);
+			if (Spec.Level != Content.CoreLevels.Num() + 1)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("levels must go 1, 2, 3... in order; expected %d"), Content.CoreLevels.Num() + 1));
+				continue;
+			}
+			Spec.Cost = FMath::Max(0, Table.Integer(Row, TEXT("Cost"), 0));
+			Spec.SpawnInterval = FMath::Max(1.f, Table.Number(Row, TEXT("SpawnInterval"), Spec.SpawnInterval));
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+
+			TArray<FString> Names;
+			Table.Text(Row, TEXT("Units")).Replace(TEXT(";"), TEXT(",")).ParseIntoArray(Names, TEXT(","), true);
+			for (const FString& RawName : Names)
+			{
+				const FString UnitName = RawName.TrimStartAndEnd();
+				const int32 UnitType = FindByName(Content.Units, UnitName);
+				if (UnitType == INDEX_NONE)
+				{
+					Table.Problem(Row, FString::Printf(TEXT("Unit \"%s\" isn't in Units.csv"), *UnitName));
+				}
+				else
+				{
+					Spec.UnitTypes.Add(UnitType);
+				}
+			}
+			Content.CoreLevels.Add(Spec);
+		}
+	}
+
 	void LoadRules(FContentStore& Content, TArray<FString>& Errors)
 	{
 		FCsvTable Table(TEXT("Combat.csv"), Errors);
@@ -714,6 +750,7 @@ TArray<FString> GridfallContent::Reload()
 	}
 	LoadDecks(Fresh, Errors);
 	LoadNeutrals(Fresh, Errors);
+	LoadCoreLevels(Fresh, Errors);
 	LoadRules(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
@@ -760,6 +797,17 @@ const FGridfallNeutralSpec* GridfallContent::FindNeutral(int32 NeutralType)
 {
 	const TArray<FGridfallNeutralSpec>& Specs = GetNeutralSpecs();
 	return Specs.IsValidIndex(NeutralType) ? &Specs[NeutralType] : nullptr;
+}
+
+const TArray<FGridfallCoreLevelSpec>& GridfallContent::GetCoreLevels()
+{
+	return LoadedStore().CoreLevels;
+}
+
+const FGridfallCoreLevelSpec* GridfallContent::FindCoreLevel(int32 Level)
+{
+	const TArray<FGridfallCoreLevelSpec>& Levels = GetCoreLevels();
+	return Levels.IsValidIndex(Level - 1) ? &Levels[Level - 1] : nullptr;
 }
 
 const FGridfallUnitSpec* GridfallContent::FindUnit(int32 UnitType)

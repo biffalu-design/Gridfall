@@ -39,6 +39,18 @@ public:
 	 */
 	void InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner = nullptr, int32 InSquadMember = 0);
 
+	/**
+	 * Server only. Spawns one squad of InUnitType side by side, FrontOffset in
+	 * front of Origin (toward the enemy), assigned to fight in InLane
+	 * (0 left, 1 middle, 2 right). Spawned units are added to OutUnits if given.
+	 */
+	static void SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner,
+		const FVector& Origin, float FrontOffset, int32 InLane, TArray<AGridfallUnit*>* OutUnits = nullptr);
+
+	/** Which lane it fights in (0 left, 1 middle, 2 right). */
+	void SetLane(int32 InLane) { Lane = InLane; }
+	int32 GetLane() const { return Lane; }
+
 	/** Server only. Applies a picked upgrade to this living unit (if it's for this squad member). */
 	void ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade);
 

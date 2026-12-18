@@ -1,6 +1,8 @@
 #include "Core/GridfallHUD.h"
 
 #include "Combat/GridfallBuilding.h"
+#include "Combat/GridfallCore.h"
+#include "EngineUtils.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerController.h"
@@ -45,6 +47,16 @@ FBox2D AGridfallHUD::GetCardRect(int32 Index, int32 Count, const FVector2D& View
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + CardSize.X, Top + CardSize.Y));
 }
 
+FBox2D AGridfallHUD::GetActionButtonRect(int32 Button, const FVector2D& ViewportSize)
+{
+	const FVector2D ButtonSize(270.f, 58.f);
+	const float Gap = 10.f;
+	const float Left = 30.f;
+	const float Bottom = ViewportSize.Y - CardBottomMargin;
+	const float Top = Bottom - (ActionButtonCount - Button) * (ButtonSize.Y + Gap) + Gap;
+	return FBox2D(FVector2D(Left, Top), FVector2D(Left + ButtonSize.X, Top + ButtonSize.Y));
+}
+
 FBox2D AGridfallHUD::GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize)
 {
 	const FVector2D ChoiceSize(300.f, 170.f);
@@ -67,6 +79,7 @@ void AGridfallHUD::DrawHUD()
 	DrawFog();
 	DrawTopPanel();
 	DrawCards();
+	DrawActionButtons();
 	DrawUpgradeChoices();
 	DrawSelectedBuilding();
 	DrawResult();
@@ -198,6 +211,76 @@ void AGridfallHUD::DrawFog()
 		FCanvasTriangleItem Fog(Triangles, GWhiteTexture);
 		Fog.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Fog);
+	}
+}
+
+void AGridfallHUD::DrawActionButtons()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Me || Me->GetTeam() == EGridfallTeam::None)
+	{
+		return;
+	}
+
+	const AGridfallCore* MyCore = nullptr;
+	for (TActorIterator<AGridfallCore> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Me->GetTeam())
+		{
+			MyCore = *It;
+			break;
+		}
+	}
+
+	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
+	const int32 ExpeditionCost = FMath::RoundToInt(GridfallContent::GetRule(TEXT("ExpeditionCost"), 150.f));
+	UFont* Font = GEngine->GetSmallFont();
+
+	for (int32 Button = 0; Button < ActionButtonCount; ++Button)
+	{
+		FString Title;
+		FString Detail;
+		bool bAvailable = true;
+		if (Button == ButtonExpeditionLeft || Button == ButtonExpeditionRight)
+		{
+			const int32 Lane = (Button == ButtonExpeditionLeft) ? 0 : 2;
+			const int32 Out = Me->GetExpeditionCount(Lane);
+			Title = FString::Printf(TEXT("Send Expedition: %s lane"), Lane == 0 ? TEXT("Left") : TEXT("Right"));
+			if (Out > 0)
+			{
+				Detail = FString::Printf(TEXT("Out now: %d units left"), Out);
+				bAvailable = false;
+			}
+			else
+			{
+				Detail = FString::Printf(TEXT("%d energy  (%s camps)"), ExpeditionCost, Lane == 0 ? TEXT("economy") : TEXT("military"));
+				bAvailable = Me->GetEnergy() >= ExpeditionCost;
+			}
+		}
+		else
+		{
+			const int32 Level = MyCore ? MyCore->GetCoreLevel() : 1;
+			const int32 Cost = MyCore ? MyCore->GetUpgradeCost() : -1;
+			const FGridfallCoreLevelSpec* Next = GridfallContent::FindCoreLevel(Level + 1);
+			Title = FString::Printf(TEXT("Upgrade Core (level %d)"), Level);
+			if (Cost < 0 || !Next)
+			{
+				Detail = TEXT("Max level");
+				bAvailable = false;
+			}
+			else
+			{
+				Detail = FString::Printf(TEXT("%d energy: %s"), Cost, *Next->Description);
+				bAvailable = Me->GetEnergy() >= Cost;
+			}
+		}
+
+		const FBox2D Rect = GetActionButtonRect(Button, Viewport);
+		const FLinearColor Fill = bAvailable ? FLinearColor(0.10f, 0.22f, 0.30f, 0.92f) : FLinearColor(0.12f, 0.12f, 0.13f, 0.85f);
+		DrawRect(Fill, Rect.Min.X, Rect.Min.Y, Rect.GetSize().X, Rect.GetSize().Y);
+		DrawText(Title, bAvailable ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f), Rect.Min.X + 10.f, Rect.Min.Y + 7.f, Font, 1.1f);
+		DrawText(Detail, FLinearColor(0.7f, 0.85f, 0.9f), Rect.Min.X + 10.f, Rect.Min.Y + 32.f, Font, 0.95f);
 	}
 }
 

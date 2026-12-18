@@ -117,6 +117,22 @@ void AGridfallPlayerController::HandleLeftClick()
 		}
 	}
 
+	// 0b. Clicked one of the action buttons (expeditions, Core upgrade)?
+	switch (GetActionButtonUnderMouse())
+	{
+	case AGridfallHUD::ButtonExpeditionLeft:
+		ServerSendExpedition(0);
+		return;
+	case AGridfallHUD::ButtonExpeditionRight:
+		ServerSendExpedition(2);
+		return;
+	case AGridfallHUD::ButtonUpgradeCore:
+		ServerUpgradeCore();
+		return;
+	default:
+		break;
+	}
+
 	// 1. Clicked a card in the hand?
 	const int32 ClickedCard = GetCardUnderMouse();
 	if (Hand.IsValidIndex(ClickedCard))
@@ -316,6 +332,56 @@ void AGridfallPlayerController::ServerSellBuilding_Implementation(AGridfallBuild
 	if (GameMode && GameMode->TrySellBuilding(GetGridfallPlayerState(), Building, Reason))
 	{
 		ClientShowMessage(FString::Printf(TEXT("Sold for %d energy."), Refund));
+	}
+	else
+	{
+		ClientShowMessage(Reason);
+	}
+}
+
+int32 AGridfallPlayerController::GetActionButtonUnderMouse() const
+{
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	int32 ViewportX = 0;
+	int32 ViewportY = 0;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return INDEX_NONE;
+	}
+	GetViewportSize(ViewportX, ViewportY);
+	const FVector2D Viewport(ViewportX, ViewportY);
+	for (int32 Button = 0; Button < AGridfallHUD::ActionButtonCount; ++Button)
+	{
+		if (AGridfallHUD::GetActionButtonRect(Button, Viewport).IsInside(FVector2D(MouseX, MouseY)))
+		{
+			return Button;
+		}
+	}
+	return INDEX_NONE;
+}
+
+void AGridfallPlayerController::ServerSendExpedition_Implementation(int32 Lane)
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	FString Reason;
+	if (GameMode && GameMode->TrySendExpedition(GetGridfallPlayerState(), Lane, Reason))
+	{
+		ClientShowMessage(FString::Printf(TEXT("Expedition sent into the %s lane."), Lane == 0 ? TEXT("left") : TEXT("right")));
+	}
+	else
+	{
+		ClientShowMessage(Reason);
+	}
+}
+
+void AGridfallPlayerController::ServerUpgradeCore_Implementation()
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	FString Reason;
+	if (GameMode && GameMode->TryUpgradeCore(GetGridfallPlayerState(), Reason))
+	{
+		ClientShowMessage(TEXT("Core upgraded."));
 	}
 	else
 	{

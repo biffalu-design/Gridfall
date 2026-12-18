@@ -39,6 +39,19 @@ public:
 	bool TryUpgradeBuilding(AGridfallPlayerState* Player, AGridfallBuilding* Building, FString& OutReason);
 	bool TrySellBuilding(AGridfallPlayerState* Player, AGridfallBuilding* Building, FString& OutReason);
 
+	/**
+	 * Sends an expedition into a side lane (0 = left, 2 = right): one squad of
+	 * each unit type the player's buildings make (or the Core's wave if they
+	 * have none). Only one expedition per lane at a time.
+	 */
+	bool TrySendExpedition(AGridfallPlayerState* Player, int32 Lane, FString& OutReason);
+
+	/** Raises the player's team Core by one level (Data/Core.csv). */
+	bool TryUpgradeCore(AGridfallPlayerState* Player, FString& OutReason);
+
+	/** The team's Core, if it's still standing. */
+	class AGridfallCore* FindCore(EGridfallTeam Team) const;
+
 	/** Called by a Core when it is destroyed. */
 	void OnCoreDestroyed(EGridfallTeam LosingTeam);
 

@@ -132,6 +132,12 @@ int32 AGridfallArena::GetNearestLane(const FVector& Location) const
 	return Best;
 }
 
+FVector AGridfallArena::GetLaneStart(EGridfallTeam Team, int32 Lane) const
+{
+	const FVector2D Center = GetBuildArea(Team, FMath::Clamp(Lane, 0, 2)).GetCenter();
+	return FVector(Center.X, Center.Y, 0.f);
+}
+
 FVector AGridfallArena::GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const
 {
 	// Team A starts at the bottom (+Y) and marches north (-Y); Team B the other way.

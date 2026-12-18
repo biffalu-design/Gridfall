@@ -16,6 +16,15 @@ public:
 	/** Screen rectangle of a card in the hand. Shared with the player controller for clicks. */
 	static FBox2D GetCardRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
+	/** Clickable buttons at the bottom left. */
+	static constexpr int32 ButtonExpeditionLeft = 0;
+	static constexpr int32 ButtonExpeditionRight = 1;
+	static constexpr int32 ButtonUpgradeCore = 2;
+	static constexpr int32 ActionButtonCount = 3;
+
+	/** Screen rectangle of an action button. Shared with the player controller for clicks. */
+	static FBox2D GetActionButtonRect(int32 Button, const FVector2D& ViewportSize);
+
 	/** Screen rectangle of an upgrade choice shown above the hand. */
 	static FBox2D GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
@@ -24,6 +33,7 @@ private:
 	void DrawFog();
 
 	void DrawCards();
+	void DrawActionButtons();
 	void DrawUpgradeChoices();
 	void DrawUnitLevels(float Y);
 	void DrawTopPanel();

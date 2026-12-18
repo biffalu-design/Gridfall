@@ -87,6 +87,9 @@ public:
 	float GetLaneX(int32 Lane) const;
 	int32 GetNearestLane(const FVector& Location) const;
 
+	/** Middle of a team's build area at the back of a lane: where expeditions set off from. */
+	FVector GetLaneStart(EGridfallTeam Team, int32 Lane) const;
+
 	/** Where a unit with nothing to fight should walk next: up its lane, then at the enemy Core. */
 	FVector GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const;
 

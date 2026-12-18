@@ -145,6 +145,16 @@ struct FGridfallCardSpec
 	FString Description;
 };
 
+/** One level of the Core, from Data/Core.csv: what it spawns and what the upgrade to it costs. */
+struct FGridfallCoreLevelSpec
+{
+	int32 Level = 1;
+	int32 Cost = 0;                 // energy to upgrade to this level (level 1 is free)
+	float SpawnInterval = 20.f;     // seconds between waves
+	TArray<int32> UnitTypes;        // one squad of each per wave (a name can repeat)
+	FString Description;
+};
+
 /**
  * A neutral camp in a side lane, loaded from Data/Neutrals.csv. It shoots
  * at both teams; the team that destroys it gets the Reward card's effect.
@@ -189,6 +199,10 @@ namespace GridfallContent
 	GRIDFALL_API const TArray<FGridfallUnitUpgradeSpec>& GetUnitUpgradeSpecs();
 	GRIDFALL_API const TArray<FGridfallNeutralSpec>& GetNeutralSpecs();
 	GRIDFALL_API const FGridfallNeutralSpec* FindNeutral(int32 NeutralType);
+
+	/** Core levels, in order (index 0 = level 1). Empty if Core.csv is missing. */
+	GRIDFALL_API const TArray<FGridfallCoreLevelSpec>& GetCoreLevels();
+	GRIDFALL_API const FGridfallCoreLevelSpec* FindCoreLevel(int32 Level);
 
 	GRIDFALL_API const FGridfallUnitSpec* FindUnit(int32 UnitType);
 	GRIDFALL_API const FGridfallBuildingSpec* FindBuilding(int32 BuildingType);

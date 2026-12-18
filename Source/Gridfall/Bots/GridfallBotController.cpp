@@ -1,6 +1,7 @@
 #include "Bots/GridfallBotController.h"
 
 #include "Combat/GridfallBuilding.h"
+#include "Combat/GridfallCore.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
@@ -70,6 +71,25 @@ void AGridfallBotController::Think()
 				GameMode->TryChooseUpgrade(Me, Index, Hand[Index], Choices[FMath::RandRange(0, Choices.Num() - 1)], Reason);
 				return;
 			}
+		}
+	}
+
+	// 0b. Now and then, send an expedition into a side lane or upgrade the Core.
+	const float ExpeditionCost = GridfallContent::GetRule(TEXT("ExpeditionCost"), 150.f);
+	if (Energy >= ExpeditionCost + 60.f && FMath::FRand() < 0.2f)
+	{
+		const int32 Lane = FMath::RandBool() ? 0 : 2;
+		if (GameMode->TrySendExpedition(Me, Lane, Reason) || GameMode->TrySendExpedition(Me, 2 - Lane, Reason))
+		{
+			return;
+		}
+	}
+	if (const AGridfallCore* MyCore = GameMode->FindCore(Me->GetTeam()))
+	{
+		const int32 CoreCost = MyCore->GetUpgradeCost();
+		if (CoreCost >= 0 && Energy >= CoreCost + 100.f && FMath::FRand() < 0.15f && GameMode->TryUpgradeCore(Me, Reason))
+		{
+			return;
 		}
 	}
 

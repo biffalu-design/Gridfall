@@ -1,5 +1,6 @@
 #include "Core/GridfallPlayerState.h"
 
+#include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallPlayerController.h"
 #include "Net/UnrealNetwork.h"
@@ -28,6 +29,8 @@ void AGridfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AGridfallPlayerState, UnitXP);
 	DOREPLIFETIME(AGridfallPlayerState, UnitLevels);
 	DOREPLIFETIME(AGridfallPlayerState, OwnedUpgrades);
+	DOREPLIFETIME(AGridfallPlayerState, LeftExpeditionCount);
+	DOREPLIFETIME(AGridfallPlayerState, RightExpeditionCount);
 }
 
 void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
@@ -174,4 +177,14 @@ void AGridfallPlayerState::UpdateCounts()
 {
 	UnitDeckCount = UnitDeck.Num();
 	ResourceDeckCount = ResourceDeck.Num();
+}
+
+void AGridfallPlayerState::RefreshExpeditions()
+{
+	for (TArray<TWeakObjectPtr<AGridfallUnit>>* Expedition : { &LeftExpedition, &RightExpedition })
+	{
+		Expedition->RemoveAll([](const TWeakObjectPtr<AGridfallUnit>& Unit) { return !Unit.IsValid() || !Unit->IsAlive(); });
+	}
+	LeftExpeditionCount = LeftExpedition.Num();
+	RightExpeditionCount = RightExpedition.Num();
 }

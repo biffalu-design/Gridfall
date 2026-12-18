@@ -72,6 +72,45 @@ void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPow
 	RetargetTimer = FMath::FRandRange(0.f, RetargetInterval);
 }
 
+void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner,
+	const FVector& Origin, float FrontOffset, int32 InLane, TArray<AGridfallUnit*>* OutUnits)
+{
+	const FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnit(InUnitType);
+	if (!World || !UnitSpec)
+	{
+		return;
+	}
+
+	const int32 SquadSize = UnitSpec->SquadSize;
+	const float Spacing = UnitSpec->BodySize.Y + 30.f;
+
+	// Team A's base is at the south end (+Y) and attacks north; Team B the reverse.
+	const float TowardEnemy = (InTeam == EGridfallTeam::A) ? -1.f : 1.f;
+	for (int32 Member = 0; Member < SquadSize; ++Member)
+	{
+		const float Across = (Member - (SquadSize - 1) * 0.5f) * Spacing;
+		const FVector SpawnLocation(
+			Origin.X + Across + FMath::FRandRange(-20.f, 20.f),
+			Origin.Y + TowardEnemy * (FrontOffset + (Member % 2) * 40.f),
+			0.f);
+		const FTransform SpawnTransform(FRotator(0.f, TowardEnemy > 0.f ? 90.f : -90.f, 0.f), SpawnLocation);
+
+		AGridfallUnit* Spawned = World->SpawnActorDeferred<AGridfallUnit>(
+			AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Spawned)
+		{
+			Spawned->InitUnit(InTeam, InUnitType, InPowerScale, InOwner, Member + 1);
+			Spawned->SetLane(InLane);
+			Spawned->FinishSpawning(SpawnTransform);
+			if (OutUnits)
+			{
+				OutUnits->Add(Spawned);
+			}
+		}
+	}
+}
+
 void AGridfallUnit::OnRep_UnitType()
 {
 	ApplySpec();
@@ -755,6 +794,7 @@ void AGridfallUnit::SummonUnits(const TMap<FString, FString>& Settings)
 		if (Summoned)
 		{
 			Summoned->InitUnit(Team, SummonType, PowerScale, OwnerState.Get(), 0);
+			Summoned->SetLane(Lane);
 			Summoned->FinishSpawning(SpawnTransform);
 		}
 	}

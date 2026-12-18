@@ -131,8 +131,12 @@ lands.
 
 The map has three lanes. The left lane has camps that give **economy**
 rewards, the right lane has camps that give **military** rewards, and the
-middle lane is for fighting the other team. A building's units fight in the
-lane in front of the build area it was placed in.
+middle lane is for fighting the other team. Buildings and the Core send their
+units up the middle lane. The side lanes are reached with **Send Expedition**
+(buttons at the bottom left): it costs ExpeditionCost energy (Combat.csv) and
+sends one squad of each unit type your buildings make (or the Core's wave if
+you have no unit buildings), up to ExpeditionMaxSquads. You can have one
+expedition per side lane; once all of it is dead you can send another.
 
 Camps shoot at both teams. The team that lands the last hit gets the camp's
 Reward, and the camp comes back after RespawnTime.
@@ -147,6 +151,19 @@ Reward, and the camp comes back after RespawnTime.
 | TurretDamage ... TurretAccuracy | Its turret, same as Buildings.csv. Shoots the closest unit of either team. |
 | Reward | A card from Cards.csv whose effect the whole team gets: Resource cards give energy and income, Tactic cards a timed boost, Upgrade cards a permanent boost (stacks). Reward cards don't need to be in a deck. |
 | RespawnTime | Seconds until it comes back. 0 = never. |
+
+## Core.csv
+
+The Core sends a wave of units up the middle lane on a timer. Each row is a
+Core level; the Upgrade Core button (bottom left) buys the next one.
+
+| Column | What it does |
+|---|---|
+| Level | 1, 2, 3... in order. Level 1 is what the Core starts at. |
+| Cost | Energy to upgrade to this level (level 1's is ignored). |
+| SpawnInterval | Seconds between waves. |
+| Units | One squad of each per wave, like `The Trio, Enforcer, Enforcer`. Names from Units.csv; repeat a name for more squads. |
+| Description | Short text shown on the Upgrade Core button. |
 
 ## Fog of war and terrain
 

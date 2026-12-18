@@ -57,11 +57,21 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerSellBuilding(AGridfallBuilding* Building);
 
+	/** Lane: 0 = left, 2 = right. */
+	UFUNCTION(Server, Reliable)
+	void ServerSendExpedition(int32 Lane);
+
+	UFUNCTION(Server, Reliable)
+	void ServerUpgradeCore();
+
 private:
 	void HandleLeftClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;
 	int32 GetCardUnderMouse() const;
 	int32 GetChoiceUnderMouse(int32 ChoiceCount) const;
+
+	/** Which action button (see AGridfallHUD::GetActionButtonRect) is under the mouse, or INDEX_NONE. */
+	int32 GetActionButtonUnderMouse() const;
 	AGridfallBuilding* GetOwnBuildingAt(const FVector& GroundLocation) const;
 
 	int32 SelectedHandIndex = INDEX_NONE;
