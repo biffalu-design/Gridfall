@@ -1,0 +1,130 @@
+#include "Map/GridfallArena.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	// Engine basic shapes are 100 units across, centred on their pivot.
+	constexpr float BasicShapeSize = 100.f;
+}
+
+AGridfallArena::AGridfallArena()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Movable);
+	RootComponent = Root;
+
+	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+	Sun->SetupAttachment(Root);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetRelativeRotation(FRotator(-45.f, -60.f, 0.f));
+	Sun->SetAtmosphereSunLight(true);
+
+	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+	SkyLight->SetupAttachment(Root);
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->bRealTimeCapture = true;
+
+	SkyAtmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("SkyAtmosphere"));
+	SkyAtmosphere->SetupAttachment(Root);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
+	CubeMesh = CubeFinder.Object;
+	CylinderMesh = CylinderFinder.Object;
+	ShapeMaterial = MaterialFinder.Object;
+}
+
+void AGridfallArena::BeginPlay()
+{
+	Super::BeginPlay();
+	BuildBlockout();
+}
+
+void AGridfallArena::BuildBlockout()
+{
+	if (!CubeMesh || !CylinderMesh || !ShapeMaterial)
+	{
+		UE_LOG(LogTemp, Error, TEXT("GridfallArena: engine basic shapes not found."));
+		return;
+	}
+
+	const float HalfX = MapSize.X * 0.5f;
+	const float HalfY = MapSize.Y * 0.5f;
+
+	// Ground, with its top surface at Z = 0.
+	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.18f, 0.19f, 0.21f));
+
+	// Weather zones: northern ridge (fog) and southern flats (acid rain).
+	const float ZoneDepth = MapSize.Y * 0.23f;
+	AddBox(FVector(0.f, -HalfY + ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
+	AddBox(FVector(0.f,  HalfY - ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
+
+	// Team bases at the west and east ends.
+	const float BaseX = HalfX - 2000.f;
+	BuildBase(-BaseX, TeamAColor);
+	BuildBase( BaseX, TeamBColor);
+
+	// Relay Stations.
+	const float RelayY = HalfY - 1300.f;
+	AddCylinder(FVector(0.f, -RelayY, 0.f), 800.f, 150.f, RelayColor);   // North Relay
+	AddCylinder(FVector(0.f,  RelayY, 0.f), 800.f, 150.f, RelayColor);   // South Relay
+	AddCylinder(FVector(0.f, 0.f, 0.f), 1200.f, 250.f, RelayColor);      // Uplink
+	AddCylinder(FVector(-3900.f, 0.f, 0.f), 600.f, 120.f, RelayColor);  // Team A Outpost
+	AddCylinder(FVector( 3900.f, 0.f, 0.f), 600.f, 120.f, RelayColor);  // Team B Outpost
+}
+
+void AGridfallArena::BuildBase(float CenterX, const FLinearColor& Color)
+{
+	const FLinearColor PadColor = Color * 0.35f;
+	const FLinearColor BuildAreaColor = Color * 0.6f;
+
+	// Base floor.
+	AddBox(FVector(CenterX, 0.f, 0.f), FVector(3100.f, 3900.f, 20.f), PadColor);
+
+	// One build area per player (two players per team).
+	AddBox(FVector(CenterX, -1300.f, 20.f), FVector(2600.f, 1000.f, 10.f), BuildAreaColor);
+	AddBox(FVector(CenterX,  1300.f, 20.f), FVector(2600.f, 1000.f, 10.f), BuildAreaColor);
+
+	// The Core: destroy the enemy's to win.
+	AddCylinder(FVector(CenterX, 0.f, 20.f), 700.f, 900.f, Color);
+}
+
+UStaticMeshComponent* AGridfallArena::AddBox(const FVector& Location, const FVector& Size, const FLinearColor& Color)
+{
+	return AddShape(CubeMesh, Location + FVector(0.f, 0.f, Size.Z * 0.5f), Size, Color);
+}
+
+UStaticMeshComponent* AGridfallArena::AddCylinder(const FVector& Location, float Diameter, float Height, const FLinearColor& Color)
+{
+	return AddShape(CylinderMesh, Location + FVector(0.f, 0.f, Height * 0.5f), FVector(Diameter, Diameter, Height), Color);
+}
+
+UStaticMeshComponent* AGridfallArena::AddShape(UStaticMesh* Mesh, const FVector& Location, const FVector& Size, const FLinearColor& Color)
+{
+	UStaticMeshComponent* Shape = NewObject<UStaticMeshComponent>(this);
+	Shape->SetMobility(EComponentMobility::Movable);
+	Shape->SetupAttachment(Root);
+	Shape->SetStaticMesh(Mesh);
+	Shape->SetRelativeLocation(Location);
+	Shape->SetRelativeScale3D(Size / BasicShapeSize);
+	Shape->RegisterComponent();
+
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
+	Material->SetVectorParameterValue(TEXT("Color"), Color);
+	Shape->SetMaterial(0, Material);
+
+	return Shape;
+}
