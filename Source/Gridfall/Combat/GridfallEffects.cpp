@@ -348,7 +348,7 @@ static void ResolveAccuracyRoll(FGridfallShot& Shot, const AGridfallCombatant* S
 		}
 	}
 
-	if (!Shooter || !Target || FMath::FRand() < ComputeHitChance(Shooter, Target, BaseAccuracy, MaxRange))
+	if (!Shooter || !Target || FMath::FRand() < GridfallCombat::ComputeHitChance(Shooter, Target, BaseAccuracy, MaxRange))
 	{
 		return;
 	}
