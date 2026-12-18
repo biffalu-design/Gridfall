@@ -169,6 +169,34 @@ namespace
 		return B.Model;
 	}
 
+	/** Wheels: low four-wheeled scout buggy with a sensor mast and a small blaster turret. */
+	FGridfallModel MakeBuggy()
+	{
+		FModelBuilder B;
+
+		for (const float X : { -36.f, 36.f })
+		{
+			for (const float Y : { -33.f, 33.f })
+			{
+				B.Cyl(EMat::Dark, FVector(X, Y, 17.f), FVector(34.f, 34.f, 12.f), INDEX_NONE, FRotator(0.f, 0.f, 90.f)); // wheel
+				B.Cyl(EMat::Hull, FVector(X, Y * 1.2f, 17.f), FVector(14.f, 14.f, 2.f), INDEX_NONE, FRotator(0.f, 0.f, 90.f)); // hub
+			}
+		}
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 32.f), FVector(104.f, 54.f, 18.f));    // chassis
+		B.Box(EMat::Dark, FVector(46.f, 0.f, 28.f), FVector(16.f, 50.f, 12.f));    // front bumper
+		B.Box(EMat::Glow, FVector(54.5f, 0.f, 33.f), FVector(2.f, 38.f, 4.f));     // headlights
+		B.Plate(FVector(14.f, 0.f, 45.f), FVector(48.f, 46.f, 8.f));               // hood plate
+		B.Box(EMat::Dark, FVector(-18.f, 0.f, 52.f), FVector(34.f, 40.f, 18.f));   // cab
+		B.Box(EMat::Glow, FVector(-1.f, 0.f, 55.f), FVector(2.f, 30.f, 6.f));      // windshield
+		B.Cyl(EMat::Dark, FVector(-40.f, 14.f, 78.f), FVector(4.f, 4.f, 50.f));    // sensor mast
+		B.Ball(EMat::Glow, FVector(-40.f, 14.f, 105.f), FVector(12.f));            // sensor
+
+		const int32 Turret = B.Joint(EAnim::Turret, FVector(-18.f, 0.f, 62.f));
+		B.Box(EMat::Hull, FVector(0.f, 0.f, 4.f), FVector(18.f, 16.f, 10.f), Turret);
+		B.Box(EMat::Dark, FVector(22.f, 0.f, 5.f), FVector(32.f, 5.f, 5.f), Turret); // blaster barrel
+		return B.Model;
+	}
+
 	/** Railgunner: tall three-legged strider carrying a long rail gun. */
 	FGridfallModel MakeRailgunner()
 	{
@@ -399,6 +427,7 @@ FGridfallModel GridfallModels::GetUnitModel(const FString& ModelName)
 	if (Key == TEXT("drone"))      return MakeDrone();
 	if (Key == TEXT("railgunner")) return MakeRailgunner();
 	if (Key == TEXT("medic"))      return MakeMedic();
+	if (Key == TEXT("buggy"))      return MakeBuggy();
 	return FGridfallModel();
 }
 

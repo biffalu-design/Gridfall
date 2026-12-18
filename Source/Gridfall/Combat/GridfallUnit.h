@@ -8,6 +8,13 @@
 class AGridfallPlayerState;
 class UPrimitiveComponent;
 
+/** Server-side state of one extra ability (from an upgrade). */
+struct FGridfallAbilityState
+{
+	float Cooldown = 0.f;
+	int32 UsesLeft = -1; // -1 = unlimited
+};
+
 /**
  * A fully automated unit. On the server it picks a target, walks toward it,
  * attacks (or heals, for Medic Bots) and uses its signature ability.
@@ -58,7 +65,23 @@ protected:
 	/** Changes Spec for an upgrade. Returns false if it's for another squad member. */
 	bool ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade);
 	void ResetAbilityState();
-	void SummonUnits();
+
+	/** Makes sure every extra ability has its state; with bResetAll, starts them all fresh. */
+	void SyncExtraAbilityState(bool bResetAll);
+
+	/** Extra abilities from upgrades: each fires on its own cooldown. */
+	void TickExtraAbilities(AGridfallCombatant* CurrentTarget, float EdgeDistance);
+
+	/**
+	 * Flare, LayMines and Summon, which work the same as a main ability or an
+	 * extra one. Returns true if it was used.
+	 */
+	bool UseUtilityAbility(EGridfallAbility Ability, const TMap<FString, FString>& Settings, float& Cooldown, int32& UsesLeft,
+		AGridfallCombatant* CurrentTarget, float EdgeDistance);
+
+	static int32 GetStartingUses(EGridfallAbility Ability, const TMap<FString, FString>& Settings);
+
+	void SummonUnits(const TMap<FString, FString>& Settings);
 	void UpdateCloakVisibility();
 
 	void ApplySpec();
@@ -88,7 +111,8 @@ protected:
 	/** Server only. */
 	TWeakObjectPtr<AGridfallPlayerState> OwnerState;
 	int32 SquadMember = 0;
-	int32 SummonsLeft = 0;
+	int32 SummonsLeft = 0;      // uses left of the main ability (-1 = unlimited)
+	TArray<FGridfallAbilityState> ExtraAbilityState;
 
 	FGridfallUnitSpec Spec;
 	bool bHasSpec = false;

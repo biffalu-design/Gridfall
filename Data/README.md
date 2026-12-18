@@ -22,7 +22,7 @@ and the map is 40,000 long (top to bottom) and 10,800 wide.
 |---|---|
 | Name | The unit's name. |
 | Description | What it is and what it does, in your words. |
-| Model | Which placeholder model to use: Trooper, Bruiser, Drone, Railgunner or Medic. Leave blank for a plain box. |
+| Model | Which placeholder model to use: Trooper, Bruiser, Drone, Railgunner, Medic or Buggy. Leave blank for a plain box. |
 | SquadSize | How many come out together each time the building spawns. |
 | Health / Armor / Shield | Defenses. Shield soaks damage first and recharges. Armor reduces every hit by its value, and a hit bigger than the armor blows part of it off. |
 | Damage | Damage per attack. For healers, the healing per heal. |
@@ -34,6 +34,7 @@ and the map is 40,000 long (top to bottom) and 10,800 wide.
 | SplashRadius | Damage radius around the impact. 0 means single target. |
 | Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
 | Sight | How far it sees through the fog of war. Hills and trees block it; standing on a hill adds to it. Blank = AggroRange + 200. Units only attack enemies their team can see. |
+| HoldRange | Optional. If set, the unit keeps walking toward its target while shooting until it's this close, then holds position (the Enforcer uses 300). Blank = it stops as soon as the target is in Range. |
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
 | CanHitAir | yes or no. |
 | Healer | yes or no. Healers heal allies instead of attacking. |
@@ -57,12 +58,15 @@ Abilities and their settings:
 | None | | yes |
 | FragGrenade | Cooldown, Damage, Radius (blast), Range (throw) | yes |
 | Charge | Cooldown, Damage (the slam at the end), Range (how close it must be to start) | yes |
-| DiveBomb | Damage, Radius (blast), Range (how close to a building to dive). The unit dies. | yes |
+| DiveBomb | Damage, Radius (blast), Range (how close to a building to dive), AnyTarget=1 to dive on units too. The unit dies. | yes |
 | PiercingShot | Width (of the line it hits). Uses the unit's Damage and Range. | yes |
 | ShieldPulse | Cooldown, Restore (% of max shield), Radius | yes |
 | Mark | ArmorLoss, PerBlocked, Cooldown, Duration. Marks an armored enemy in range. | yes |
 | CloakedStrike | CritMultiplier. Invisible and untargetable until its first attack. | yes |
 | Summon | Unit (a name from Units.csv), Count, Uses (0 = unlimited, uses Cooldown) | yes |
+| ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback. A heavy shot between normal attacks. | yes |
+| Flare | Cooldown, Range (how far ahead it's fired), Radius, Duration (seconds), AccuracyBonus (% added to hit chance for your shots fired from or into the lit area). Removes the fog in the area. | yes |
+| LayMines | Cooldown, Damage, Radius (blast), Trigger (how close an enemy must get), Uses (0 = unlimited), Lifetime (seconds, 0 = forever). Dropped while fighting; the enemy can't see them. | yes |
 
 ## UnitUpgrades.csv
 
@@ -76,8 +80,8 @@ One row per upgrade, so a unit can have as many as you like.
 | SquadMember | 0 or blank = the whole squad. 1, 2, 3... = only that member of the squad. |
 | Cost | Energy cost when picked (0 = free). |
 | Description | What it does, in your words. |
-| StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius. |
-| Ability / AbilitySettings | An ability the upgrade gives, same names as in Units.csv. It replaces the unit's current ability. |
+| StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius, Sight. |
+| Ability / AbilitySettings | An ability the upgrade gives, same names as in Units.csv. If the upgrade is for one SquadMember, it replaces that member's ability (the Trio's hound replaces a grenade). Otherwise it's added alongside the unit's other abilities, each with its own cooldown (Wheels can have flare, mines and drone at once). |
 | Notes | For Claude; the game ignores it. |
 
 ## Buildings.csv

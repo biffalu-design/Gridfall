@@ -1,6 +1,6 @@
 Name,Type,Cost,Building,IncomeBonus,InstantEnergy,EffectUnit,EffectDuration,AttackSpeedMultiplier,DamageTakenMultiplier,Description
 Assembly Bay,Building,60,Assembly Bay,,,,,,,Spawns The Trio: a cheap three-soldier rifle squad.
-Servo Works,Building,120,Servo Works,,,,,,,Spawns Enforcers: slow armored brawlers.
+Servo Works,Building,120,Servo Works,,,,,,,Spawns Enforcers: light infantry with a repeater blaster and an arm cannon.
 Drone Nest,Building,100,Drone Nest,,,,,,,Spawns Wasp Drones: fast flyers.
 Rail Forge,Building,220,Rail Forge,,,,,,,"Spawns Railgunners: long range, fragile."
 Repair Spire,Building,140,Repair Spire,,,,,,,Spawns Medic Bots that heal allies.
@@ -11,3 +11,4 @@ Power Cell,Resource,0,,2,,,,,,+2 energy per second for the rest of the match.
 Capacitor Burst,Resource,0,,,90,,,,,+90 energy now.
 Reactor Coupling,Resource,40,,4,,,,,,+4 energy per second for the rest of the match.
 Elite Barracks,Building,160,Elite Barracks,,,,,,,Spawns Elites: cloaked melee assassins whose first hit crits.
+Motor Pool,Building,90,Motor Pool,,,,,,,Spawns Wheels: a fast scout with long sight.

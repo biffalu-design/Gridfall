@@ -64,6 +64,7 @@ private:
 	void RebuildTerrain();
 	void ComputeTeam(EGridfallTeam Team);
 	void RevealAround(FTeamVision& Vision, const AGridfallCombatant* Viewer);
+	void RevealCircle(FTeamVision& Vision, const FVector& Center, float Radius);
 	bool HasLineOfSight(const FVector& Eye, const FVector& Spot, bool bViewerFlying) const;
 	void UpdateLocalHiding();
 

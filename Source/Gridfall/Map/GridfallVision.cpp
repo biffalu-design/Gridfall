@@ -3,6 +3,7 @@
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCombatant.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallDeployables.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallPlayerState.h"
 #include "Engine/World.h"
@@ -169,6 +170,15 @@ void UGridfallVisionSubsystem::ComputeTeam(EGridfallTeam Team)
 		}
 	}
 
+	// Flares light up everything around them, hills and trees or not.
+	for (TActorIterator<AGridfallFlare> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Team)
+		{
+			RevealCircle(*Vision, It->GetActorLocation(), It->GetRadius());
+		}
+	}
+
 	for (int32 Index = 0; Index < Vision->Visible.Num(); ++Index)
 	{
 		Vision->Explored[Index] |= Vision->Visible[Index];
@@ -224,6 +234,25 @@ void UGridfallVisionSubsystem::RevealAround(FTeamVision& Vision, const AGridfall
 			if (HasLineOfSight(Eye, Spot, bFlying))
 			{
 				Vision.Visible[Cell] = 1;
+			}
+		}
+	}
+}
+
+void UGridfallVisionSubsystem::RevealCircle(FTeamVision& Vision, const FVector& Center, float Radius)
+{
+	const int32 MinX = FMath::Max(0, FMath::FloorToInt((Center.X - Radius - Origin.X) / CellSize));
+	const int32 MaxX = FMath::Min(GridWidth - 1, FMath::FloorToInt((Center.X + Radius - Origin.X) / CellSize));
+	const int32 MinY = FMath::Max(0, FMath::FloorToInt((Center.Y - Radius - Origin.Y) / CellSize));
+	const int32 MaxY = FMath::Min(GridHeight - 1, FMath::FloorToInt((Center.Y + Radius - Origin.Y) / CellSize));
+	for (int32 Y = MinY; Y <= MaxY; ++Y)
+	{
+		for (int32 X = MinX; X <= MaxX; ++X)
+		{
+			const FVector Spot(Origin.X + (X + 0.5f) * CellSize, Origin.Y + (Y + 0.5f) * CellSize, 0.f);
+			if (FVector::Dist2D(Spot, Center) <= Radius)
+			{
+				Vision.Visible[Y * GridWidth + X] = 1;
 			}
 		}
 	}

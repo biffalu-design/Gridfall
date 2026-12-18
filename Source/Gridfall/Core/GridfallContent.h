@@ -14,7 +14,18 @@ enum class EGridfallAbility : uint8
 
 	Mark,          // marks an armored enemy; it loses armor as its armor blocks hits
 	CloakedStrike, // invisible and untargetable until its first attack, which crits
-	Summon         // calls in other units (e.g. The Trio's Cyber Hound)
+	Summon,        // calls in other units (e.g. The Trio's Cyber Hound)
+
+	ArmCannon,     // Enforcer: a heavy cannon shot on a cooldown, between normal attacks
+	Flare,         // Wheels: lights up an area: no fog there, and allied shots in it are more accurate
+	LayMines       // Wheels: drops hidden mines that blow up under enemy ground units
+};
+
+/** An extra ability a unit gained from an upgrade, on top of its main one. */
+struct FGridfallAbilitySlot
+{
+	EGridfallAbility Ability = EGridfallAbility::None;
+	TMap<FString, FString> Settings;
 };
 
 /**
@@ -25,7 +36,7 @@ struct FGridfallUnitSpec
 {
 	FString Name;
 	FString Description;
-	FString Model;                // which code-built model to use (Trooper, Bruiser, Drone, Railgunner, Medic)
+	FString Model;                // which code-built model to use (Trooper, Bruiser, Drone, Railgunner, Medic, Buggy)
 	int32 SquadSize = 1;          // units that come out together each spawn
 	float MaxHealth = 100.f;
 	float MaxArmor = 0.f;
@@ -39,6 +50,7 @@ struct FGridfallUnitSpec
 	float SplashRadius = 0.f;
 	float Accuracy = 100.f;       // % chance a projectile hits, before modifiers
 	float Sight = 0.f;            // how far it sees through the fog of war (0 = AggroRange + 200)
+	float HoldRange = 0.f;        // >0: keeps walking (and shooting) until this close, then holds; 0 = stops at Range
 	bool bFlying = false;
 	bool bCanHitAir = false;
 	bool bHealer = false;         // heals friendly units instead of attacking
@@ -53,6 +65,9 @@ struct FGridfallUnitSpec
 	float AbilityDamage = 0.f;    // Damage (Restore for ShieldPulse)
 	float AbilityRadius = 0.f;    // Radius (Width for PiercingShot)
 	float AbilityRange = 0.f;     // Range
+
+	/** Abilities added by upgrades, each with its own settings and cooldown. */
+	TArray<FGridfallAbilitySlot> ExtraAbilities;
 
 	/** Total XP needed to reach level 1, 2, 3... Empty = this unit never levels up. */
 	TArray<float> LevelXP;
@@ -167,6 +182,10 @@ namespace GridfallContent
 	/** A number or text from a unit's AbilitySettings (e.g. "Duration"). */
 	GRIDFALL_API float GetAbilitySetting(const FGridfallUnitSpec& Spec, const TCHAR* Key, float Default);
 	GRIDFALL_API FString GetAbilityText(const FGridfallUnitSpec& Spec, const TCHAR* Key);
+
+	/** A number from any settings list, e.g. an extra ability's. Keys are case-insensitive. */
+	GRIDFALL_API float GetSetting(const TMap<FString, FString>& Settings, const TCHAR* Key, float Default);
+	GRIDFALL_API FString GetSettingText(const TMap<FString, FString>& Settings, const TCHAR* Key);
 
 	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
 	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);

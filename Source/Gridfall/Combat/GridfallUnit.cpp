@@ -2,6 +2,7 @@
 
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallDeployables.h"
 #include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerState.h"
@@ -59,6 +60,7 @@ void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPow
 
 		SetTeamAndDefenses(InTeam, Spec.MaxHealth * PowerScale, Spec.MaxArmor * PowerScale, Spec.MaxShield * PowerScale);
 		ResetAbilityState();
+		SyncExtraAbilityState(true);
 		// Stagger abilities so a wave doesn't fire them all at once.
 		AbilityCooldown = FMath::FRandRange(0.3f, 1.f) * Spec.AbilityCooldown;
 	}
@@ -87,7 +89,20 @@ bool AGridfallUnit::ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade)
 	}
 	if (Upgrade.Ability != EGridfallAbility::None)
 	{
-		GridfallContent::SetAbility(Spec, Upgrade.Ability, Upgrade.AbilitySettings);
+		if (Upgrade.SquadMember != 0 || Spec.Ability == EGridfallAbility::None)
+		{
+			// A squad member's upgrade swaps out its main ability (e.g. the Trio's hound replaces a grenade).
+			// A unit with no ability gets it as its main one.
+			GridfallContent::SetAbility(Spec, Upgrade.Ability, Upgrade.AbilitySettings);
+		}
+		else
+		{
+			// Otherwise it's added alongside the abilities it already has.
+			FGridfallAbilitySlot Slot;
+			Slot.Ability = Upgrade.Ability;
+			Slot.Settings = Upgrade.AbilitySettings;
+			Spec.ExtraAbilities.Add(Slot);
+		}
 	}
 	return true;
 }
@@ -112,6 +127,7 @@ void AGridfallUnit::ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade)
 	{
 		ResetAbilityState();
 	}
+	SyncExtraAbilityState(false);
 	MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 10.f), CollisionRadius * 2.f, FLinearColor(1.f, 0.85f, 0.2f));
 }
 
@@ -119,11 +135,132 @@ void AGridfallUnit::ResetAbilityState()
 {
 	bCharging = false;
 	AbilityCooldown = 0.f;
-	SummonsLeft = Spec.Ability == EGridfallAbility::Summon
-		? FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Uses"), 1.f))
-		: 0;
+	SummonsLeft = GetStartingUses(Spec.Ability, Spec.AbilitySettings);
 	bCloaked = Spec.Ability == EGridfallAbility::CloakedStrike;
 	UpdateCloakVisibility();
+}
+
+int32 AGridfallUnit::GetStartingUses(EGridfallAbility Ability, const TMap<FString, FString>& Settings)
+{
+	// Uses=0 means unlimited. With no Uses, summons get one and everything else is unlimited.
+	const float Uses = GridfallContent::GetSetting(Settings, TEXT("Uses"), Ability == EGridfallAbility::Summon ? 1.f : 0.f);
+	return Uses <= 0.f ? -1 : FMath::RoundToInt(Uses);
+}
+
+void AGridfallUnit::SyncExtraAbilityState(bool bResetAll)
+{
+	if (bResetAll)
+	{
+		ExtraAbilityState.Reset();
+	}
+	while (ExtraAbilityState.Num() < Spec.ExtraAbilities.Num())
+	{
+		const FGridfallAbilitySlot& Slot = Spec.ExtraAbilities[ExtraAbilityState.Num()];
+		FGridfallAbilityState State;
+		State.Cooldown = FMath::FRandRange(0.f, 0.5f) * GridfallContent::GetSetting(Slot.Settings, TEXT("Cooldown"), 0.f);
+		State.UsesLeft = GetStartingUses(Slot.Ability, Slot.Settings);
+		ExtraAbilityState.Add(State);
+	}
+}
+
+void AGridfallUnit::TickExtraAbilities(AGridfallCombatant* CurrentTarget, float EdgeDistance)
+{
+	for (int32 Index = 0; Index < Spec.ExtraAbilities.Num() && Index < ExtraAbilityState.Num(); ++Index)
+	{
+		FGridfallAbilityState& State = ExtraAbilityState[Index];
+		UseUtilityAbility(Spec.ExtraAbilities[Index].Ability, Spec.ExtraAbilities[Index].Settings, State.Cooldown, State.UsesLeft, CurrentTarget, EdgeDistance);
+	}
+}
+
+bool AGridfallUnit::UseUtilityAbility(EGridfallAbility Ability, const TMap<FString, FString>& Settings, float& Cooldown, int32& UsesLeft,
+	AGridfallCombatant* CurrentTarget, float EdgeDistance)
+{
+	if (Cooldown > 0.f || UsesLeft == 0 || !CurrentTarget)
+	{
+		return false;
+	}
+
+	// "In a fight": going after something other than the far-off enemy Core, or close to it.
+	const bool bEngaged = !CurrentTarget->IsA<AGridfallCore>() || EdgeDistance <= Spec.AggroRange;
+	const float CooldownSetting = GridfallContent::GetSetting(Settings, TEXT("Cooldown"), 0.f);
+	UWorld* World = GetWorld();
+
+	switch (Ability)
+	{
+	case EGridfallAbility::Flare:
+	{
+		// Fire a flare ahead, toward whatever it's heading for, to light up the way.
+		FVector ToTarget = CurrentTarget->GetActorLocation() - GetActorLocation();
+		ToTarget.Z = 0.f;
+		const float Reach = FMath::Min(ToTarget.Size(), GridfallContent::GetSetting(Settings, TEXT("Range"), 1600.f));
+		FVector Spot = GetActorLocation() + ToTarget.GetSafeNormal() * Reach;
+		if (const AGridfallArena* Arena = AGridfallArena::Find(World))
+		{
+			Spot.Z = Arena->GetGroundHeight(Spot);
+		}
+
+		const FTransform SpawnTransform(FRotator::ZeroRotator, Spot);
+		AGridfallFlare* Flare = World->SpawnActorDeferred<AGridfallFlare>(AGridfallFlare::StaticClass(), SpawnTransform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Flare)
+		{
+			return false;
+		}
+		Flare->Setup(Team,
+			GridfallContent::GetSetting(Settings, TEXT("Radius"), 900.f),
+			GridfallContent::GetSetting(Settings, TEXT("Duration"), 8.f),
+			GridfallContent::GetSetting(Settings, TEXT("AccuracyBonus"), 25.f) / 100.f);
+		Flare->FinishSpawning(SpawnTransform);
+		MulticastShowBeam(GetAimPoint(), Spot + FVector(0.f, 0.f, 900.f), FLinearColor(1.f, 0.55f, 0.15f), 6.f);
+		break;
+	}
+
+	case EGridfallAbility::LayMines:
+	{
+		if (!bEngaged)
+		{
+			return false;
+		}
+		const FTransform SpawnTransform(FRotator::ZeroRotator, GetActorLocation());
+		AGridfallMine* Mine = World->SpawnActorDeferred<AGridfallMine>(AGridfallMine::StaticClass(), SpawnTransform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Mine)
+		{
+			return false;
+		}
+		Mine->Setup(Team,
+			GridfallContent::GetSetting(Settings, TEXT("Damage"), 80.f) * PowerScale,
+			GridfallContent::GetSetting(Settings, TEXT("Radius"), 250.f),
+			GridfallContent::GetSetting(Settings, TEXT("Trigger"), 120.f),
+			this);
+		Mine->FinishSpawning(SpawnTransform);
+		const float Lifetime = GridfallContent::GetSetting(Settings, TEXT("Lifetime"), 0.f);
+		if (Lifetime > 0.f)
+		{
+			Mine->SetLifeSpan(Lifetime);
+		}
+		break;
+	}
+
+	case EGridfallAbility::Summon:
+		// Call in help once the fighting starts.
+		if (!bEngaged || EdgeDistance > FMath::Max(Spec.Range, 600.f))
+		{
+			return false;
+		}
+		SummonUnits(Settings);
+		break;
+
+	default:
+		return false;
+	}
+
+	if (UsesLeft > 0)
+	{
+		--UsesLeft;
+	}
+	Cooldown = FMath::Max(CooldownSetting, 1.f);
+	return true;
 }
 
 void AGridfallUnit::AwardExperience(float Amount)
@@ -240,6 +377,10 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	AttackCooldown -= DeltaSeconds;
 	AbilityCooldown -= DeltaSeconds;
 	RetargetTimer -= DeltaSeconds;
+	for (FGridfallAbilityState& State : ExtraAbilityState)
+	{
+		State.Cooldown -= DeltaSeconds;
+	}
 
 	// Knockback slides the unit and fades out.
 	if (!KnockbackVelocity.IsNearlyZero(5.f))
@@ -277,19 +418,26 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	ToTarget.Z = 0.f;
 	const float EdgeDistance = ToTarget.Size() - CurrentTarget->GetCollisionRadius() - CollisionRadius;
 
+	if (!Spec.bHealer && CurrentTarget->GetTeam() != Team)
+	{
+		TickExtraAbilities(CurrentTarget, EdgeDistance);
+	}
+
 	if (TickAbility(DeltaSeconds, CurrentTarget, EdgeDistance))
 	{
 		return;
 	}
 
-	if (EdgeDistance > Spec.Range)
+	// Units with a HoldRange keep walking (and shooting) until they're that close, then hold.
+	const float StopDistance = Spec.HoldRange > 0.f ? FMath::Min(Spec.HoldRange, Spec.Range) : Spec.Range;
+	if (EdgeDistance > StopDistance)
 	{
 		FVector Direction = ToTarget.GetSafeNormal() + ComputeSeparation();
 		Direction.Z = 0.f;
 		Direction = Direction.GetSafeNormal();
 		SetActorLocation(GetActorLocation() + Direction * Spec.MoveSpeed * DeltaSeconds);
 	}
-	else if (AttackCooldown <= 0.f)
+	if (EdgeDistance <= Spec.Range && AttackCooldown <= 0.f)
 	{
 		AttackCooldown = Spec.AttackInterval / GetAttackSpeedMultiplier();
 		Attack(CurrentTarget);
@@ -447,7 +595,8 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	case EGridfallAbility::DiveBomb:
 	{
 		const bool bIsStructure = CurrentTarget->IsA<AGridfallBuilding>() || CurrentTarget->IsA<AGridfallCore>();
-		if (!bDiving && bIsStructure && EdgeDistance < Spec.AbilityRange)
+		const bool bAnyTarget = GridfallContent::GetAbilitySetting(Spec, TEXT("AnyTarget"), 0.f) > 0.f;
+		if (!bDiving && (bIsStructure || bAnyTarget) && EdgeDistance < Spec.AbilityRange)
 		{
 			bDiving = true;
 		}
@@ -515,15 +664,33 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 		return false;
 
 	case EGridfallAbility::Summon:
-		// Call in help once the fighting starts.
-		if (SummonsLeft != 0 && AbilityCooldown <= 0.f && EdgeDistance <= FMath::Max(Spec.Range, 600.f))
+	case EGridfallAbility::Flare:
+	case EGridfallAbility::LayMines:
+		UseUtilityAbility(Spec.Ability, Spec.AbilitySettings, AbilityCooldown, SummonsLeft, CurrentTarget, EdgeDistance);
+		return false;
+
+	case EGridfallAbility::ArmCannon:
+		// A heavy cannon shot on its own cooldown, slotted in between the normal attacks.
+		if (AbilityCooldown <= 0.f && EdgeDistance <= Spec.Range && (!CurrentTarget->IsFlying() || Spec.bCanHitAir))
 		{
-			if (SummonsLeft > 0)
-			{
-				--SummonsLeft;
-			}
-			AbilityCooldown = FMath::Max(Spec.AbilityCooldown, 1.f);
-			SummonUnits();
+			AbilityCooldown = FMath::Max(Spec.AbilityCooldown, 0.2f);
+			AttackCooldown = FMath::Max(AttackCooldown, 0.35f);
+
+			FGridfallShot Shot;
+			Shot.From = GetAimPoint();
+			Shot.To = CurrentTarget->GetAimPoint();
+			Shot.Target = CurrentTarget;
+			Shot.Speed = GridfallContent::GetAbilitySetting(Spec, TEXT("ProjectileSpeed"), 3000.f);
+			Shot.Damage = Spec.AbilityDamage * PowerScale;
+			Shot.SplashRadius = Spec.AbilityRadius;
+			Shot.Knockback = GridfallContent::GetAbilitySetting(Spec, TEXT("Knockback"), 0.f);
+			Shot.Team = Team;
+			Shot.Style = EGridfallShotStyle::Flak;
+			Shot.Instigator = this;
+			Shot.bSplashHitsAir = false;
+			Shot.bSplashHitsGround = true;
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.Range);
+			MulticastFireProjectile(Shot);
 		}
 		return false;
 
@@ -532,9 +699,9 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	}
 }
 
-void AGridfallUnit::SummonUnits()
+void AGridfallUnit::SummonUnits(const TMap<FString, FString>& Settings)
 {
-	const FString SummonName = GridfallContent::GetAbilityText(Spec, TEXT("Unit"));
+	const FString SummonName = GridfallContent::GetSettingText(Settings, TEXT("Unit"));
 	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
 	const int32 SummonType = Units.IndexOfByPredicate([&SummonName](const FGridfallUnitSpec& Unit) { return Unit.Name.Equals(SummonName, ESearchCase::IgnoreCase); });
 	if (SummonType == INDEX_NONE)
@@ -542,7 +709,7 @@ void AGridfallUnit::SummonUnits()
 		return;
 	}
 
-	const int32 Count = FMath::Clamp(FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Count"), 1.f)), 1, 10);
+	const int32 Count = FMath::Clamp(FMath::RoundToInt(GridfallContent::GetSetting(Settings, TEXT("Count"), 1.f)), 1, 10);
 	MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 10.f), 160.f, GridfallTeams::GetTeamColor(Team));
 	for (int32 Index = 0; Index < Count; ++Index)
 	{

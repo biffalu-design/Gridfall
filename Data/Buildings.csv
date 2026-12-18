@@ -6,3 +6,4 @@ Rail Forge,Spawns Railgunners.,RailForge,Railgunner,12,900,15,0,450,420,,,,,,,,1
 Repair Spire,Spawns Medic Bots.,RepairSpire,Medic Bot,11,700,15,0,300,520,,,,,,,,1200,
 Flak Pylon,Turret that shoots down flyers.,FlakPylon,,0,900,15,0,250,450,25,0.6,1800,3500,180,yes,70,2000,
 Elite Barracks,Spawns Elites.,,Elite,14,800,15,0,350,300,,,,,,,,1200,
+Motor Pool,Spawns Wheels.,,Wheels,9,700,15,0,400,250,,,,,,,,1200,

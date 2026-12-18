@@ -224,6 +224,10 @@ namespace
 			{ TEXT("mark"), EGridfallAbility::Mark },
 			{ TEXT("cloakedstrike"), EGridfallAbility::CloakedStrike },
 			{ TEXT("summon"), EGridfallAbility::Summon },
+			{ TEXT("armcannon"), EGridfallAbility::ArmCannon },
+			{ TEXT("flare"), EGridfallAbility::Flare },
+			{ TEXT("laymines"), EGridfallAbility::LayMines },
+			{ TEXT("mines"), EGridfallAbility::LayMines },
 		};
 		const FString Key = Text.Replace(TEXT(" "), TEXT("")).ToLower();
 		if (Key.IsEmpty())
@@ -373,6 +377,7 @@ namespace
 			{
 				Spec.Sight = FMath::Max(Spec.AggroRange, Spec.Range) + 200.f;
 			}
+			Spec.HoldRange = FMath::Max(0.f, Table.Number(Row, TEXT("HoldRange"), 0.f));
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
 			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
 			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
@@ -796,6 +801,17 @@ void GridfallContent::SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Abili
 float GridfallContent::GetAbilitySetting(const FGridfallUnitSpec& Spec, const TCHAR* Key, float Default)
 {
 	return SettingNumber(Spec.AbilitySettings, Key, Default);
+}
+
+float GridfallContent::GetSetting(const TMap<FString, FString>& Settings, const TCHAR* Key, float Default)
+{
+	return SettingNumber(Settings, Key, Default);
+}
+
+FString GridfallContent::GetSettingText(const TMap<FString, FString>& Settings, const TCHAR* Key)
+{
+	const FString* Text = Settings.Find(FString(Key).ToLower());
+	return Text ? *Text : FString();
 }
 
 FString GridfallContent::GetAbilityText(const FGridfallUnitSpec& Spec, const TCHAR* Key)

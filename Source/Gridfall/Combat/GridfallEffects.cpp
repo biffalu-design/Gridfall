@@ -3,6 +3,7 @@
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCombatant.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallDeployables.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
 #include "Map/GridfallArena.h"
@@ -135,6 +136,9 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 		const float HeightGain = From.Z - To.Z;
 		Chance *= FMath::Max(0.1f, 1.f + GridfallContent::GetRule(TEXT("HighGroundPer100"), 0.05f) * HeightGain / 100.f);
 	}
+
+	// Flares: lit-up shooters and targets are easier to aim at.
+	Chance *= 1.f + AGridfallFlare::GetAccuracyBonus(World, Shooter->GetTeam(), From, To);
 
 	return FMath::Clamp(Chance, GridfallContent::GetRule(TEXT("MinHitChance"), 0.05f), 1.f);
 }
