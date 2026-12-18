@@ -5,9 +5,16 @@
 #include "Engine/NetSerialization.h"
 #include "GridfallPlayerController.generated.h"
 
+class AGridfallBuilding;
+class AGridfallPlayerState;
+
 /**
- * One per player. Picks which building to place and asks the server to
- * place it. The server decides whether the placement is allowed.
+ * One per human player. Turns clicks into requests (play a card, upgrade or
+ * sell a building) and sends them to the server, which checks the rules.
+ *
+ * Controls: click a card to pick it (building cards then need a click in your
+ * build area; other cards play at once). Click your own building to select
+ * it, then U to upgrade or X to sell. Right click cancels.
  */
 UCLASS()
 class GRIDFALL_API AGridfallPlayerController : public APlayerController
@@ -19,7 +26,9 @@ public:
 
 	virtual void PlayerTick(float DeltaTime) override;
 
-	int32 GetSelectedBuilding() const { return SelectedBuilding; }
+	int32 GetSelectedHandIndex() const { return SelectedHandIndex; }
+	AGridfallBuilding* GetSelectedBuilding() const { return SelectedBuilding.Get(); }
+	AGridfallPlayerState* GetGridfallPlayerState() const;
 
 	/** Latest feedback message for the HUD, or empty if it has expired. */
 	FString GetStatusMessage() const;
@@ -31,12 +40,23 @@ protected:
 	virtual void BeginPlay() override;
 
 	UFUNCTION(Server, Reliable)
-	void ServerPlaceBuilding(int32 BuildingType, FVector_NetQuantize Location);
+	void ServerPlayCard(int32 HandIndex, int32 CardId, FVector_NetQuantize Location);
+
+	UFUNCTION(Server, Reliable)
+	void ServerUpgradeBuilding(AGridfallBuilding* Building);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSellBuilding(AGridfallBuilding* Building);
 
 private:
+	void HandleLeftClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;
+	int32 GetCardUnderMouse() const;
+	AGridfallBuilding* GetOwnBuildingAt(const FVector& GroundLocation) const;
 
-	int32 SelectedBuilding = 0;
+	int32 SelectedHandIndex = INDEX_NONE;
+	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;
+
 	FString StatusMessage;
 	float StatusMessageExpireTime = 0.f;
 };

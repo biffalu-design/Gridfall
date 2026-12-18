@@ -1,8 +1,8 @@
 #include "Combat/GridfallUnit.h"
 
 #include "Combat/GridfallCore.h"
+#include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -26,11 +26,12 @@ void AGridfallUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AGridfallUnit, UnitType);
 }
 
-void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType)
+void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale)
 {
 	UnitType = InUnitType;
+	PowerScale = FMath::Max(0.1f, InPowerScale);
 	ApplySpec();
-	SetTeamAndHealth(InTeam, bHasSpec ? Spec.MaxHealth : 100.f);
+	SetTeamAndHealth(InTeam, (bHasSpec ? Spec.MaxHealth : 100.f) * PowerScale);
 
 	// Stagger the first think so a wave of units doesn't all retarget on one frame.
 	RetargetTimer = FMath::FRandRange(0.f, RetargetInterval);
@@ -72,7 +73,14 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 
 	if (RetargetTimer <= 0.f || !Target.IsValid() || !Target->IsAlive())
 	{
-		FindTarget();
+		if (Spec.bHealer)
+		{
+			FindHealTarget();
+		}
+		else
+		{
+			FindTarget();
+		}
 		RetargetTimer = RetargetInterval;
 	}
 
@@ -95,10 +103,79 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 	}
 	else if (AttackCooldown <= 0.f)
 	{
-		AttackCooldown = Spec.AttackInterval;
-		MulticastShowShot(GetAimPoint(), CurrentTarget->GetAimPoint());
-		CurrentTarget->ReceiveCombatDamage(Spec.Damage);
+		AttackCooldown = Spec.AttackInterval / GetAttackSpeedMultiplier();
+		const float Amount = Spec.Damage * PowerScale;
+
+		if (Spec.bHealer)
+		{
+			// Medics only spend a "shot" when someone actually needs healing.
+			if (CurrentTarget->IsWounded())
+			{
+				MulticastShowShot(GetAimPoint(), CurrentTarget->GetAimPoint(), FColor(60, 255, 90));
+				CurrentTarget->ReceiveHealing(Amount);
+			}
+		}
+		else
+		{
+			MulticastShowShot(GetAimPoint(), CurrentTarget->GetAimPoint(), GridfallTeams::GetTeamColor(Team).ToFColor(true));
+			CurrentTarget->ReceiveCombatDamage(Amount);
+		}
 	}
+}
+
+void AGridfallUnit::FindHealTarget()
+{
+	// Prefer the most hurt ally in reach; otherwise tag along with the nearest ally.
+	AGridfallUnit* MostHurt = nullptr;
+	float LowestFraction = 1.f;
+	AGridfallUnit* NearestAlly = nullptr;
+	float NearestDistance = TNumericLimits<float>::Max();
+
+	NearbyFriends.Reset();
+
+	const FVector MyLocation = GetActorLocation();
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		AGridfallUnit* Ally = *It;
+		if (Ally == this || !Ally->IsAlive() || Ally->GetTeam() != Team)
+		{
+			continue;
+		}
+
+		const float Distance = FVector::Dist2D(Ally->GetActorLocation(), MyLocation);
+		if (Ally->IsFlying() == bIsFlying && Distance < FriendCheckRadius)
+		{
+			NearbyFriends.Add(Ally);
+		}
+
+		if (Distance < Spec.AggroRange && Ally->IsWounded() && Ally->GetHealthFraction() < LowestFraction)
+		{
+			MostHurt = Ally;
+			LowestFraction = Ally->GetHealthFraction();
+		}
+
+		// Don't follow other medics around, or they'll just chase each other.
+		const bool bIsMedic = Ally->bHasSpec && Ally->Spec.bHealer;
+		if (!bIsMedic && Distance < NearestDistance)
+		{
+			NearestAlly = Ally;
+			NearestDistance = Distance;
+		}
+	}
+
+	Target = MostHurt ? MostHurt : NearestAlly;
+}
+
+float AGridfallUnit::GetAttackSpeedMultiplier() const
+{
+	const AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	return GameMode ? GameMode->GetAttackSpeedMultiplier(Team, UnitType) : 1.f;
+}
+
+float AGridfallUnit::ModifyIncomingDamage(float Amount) const
+{
+	const AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	return GameMode ? Amount * GameMode->GetDamageTakenMultiplier(Team, UnitType) : Amount;
 }
 
 void AGridfallUnit::FindTarget()
@@ -180,10 +257,4 @@ FVector AGridfallUnit::ComputeSeparation() const
 	}
 
 	return Push;
-}
-
-void AGridfallUnit::MulticastShowShot_Implementation(FVector_NetQuantize From, FVector_NetQuantize To)
-{
-	// Placeholder effect until we have real visuals.
-	DrawDebugLine(GetWorld(), From, To, GridfallTeams::GetTeamColor(Team).ToFColor(true), false, 0.12f, 0, 8.f);
 }

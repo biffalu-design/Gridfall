@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Core/GridfallTypes.h"
+#include "Engine/NetSerialization.h"
 #include "GridfallCombatant.generated.h"
 
 class UStaticMesh;
@@ -31,6 +32,12 @@ public:
 	/** Server only. */
 	void ReceiveCombatDamage(float Amount);
 
+	/** Server only. Never heals above max health. */
+	void ReceiveHealing(float Amount);
+
+	bool IsWounded() const { return IsAlive() && Health < MaxHealth; }
+	float GetHealthFraction() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
+
 	EGridfallTeam GetTeam() const { return Team; }
 	bool IsAlive() const { return Health > 0.f; }
 	bool IsFlying() const { return bIsFlying; }
@@ -44,6 +51,16 @@ protected:
 
 	/** Called on the server when health reaches zero. Destroys the actor by default. */
 	virtual void OnDeath();
+
+	/** Lets subclasses apply armor and similar effects. */
+	virtual float ModifyIncomingDamage(float Amount) const { return Amount; }
+
+	/** Shows a shot (or heal beam) to every player. Cosmetic only. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastShowShot(FVector_NetQuantize From, FVector_NetQuantize To, FColor Color);
+
+	/** Server only. Sets max health, keeping the same health fraction. */
+	void SetMaxHealthKeepFraction(float NewMaxHealth);
 
 	/** Sets the placeholder body. Size is in units; the body's bottom sits BaseHeight above the actor. */
 	void SetBodyShape(bool bCylinder, const FVector& Size, float BaseHeight);

@@ -1,0 +1,93 @@
+#include "Bots/GridfallBotController.h"
+
+#include "Combat/GridfallBuilding.h"
+#include "Core/GridfallContent.h"
+#include "Core/GridfallGameMode.h"
+#include "Core/GridfallGameState.h"
+#include "Core/GridfallPlayerState.h"
+#include "Map/GridfallArena.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
+
+AGridfallBotController::AGridfallBotController()
+{
+	bWantsPlayerState = true;
+}
+
+void AGridfallBotController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(ThinkTimer, this, &AGridfallBotController::Think, ThinkInterval, true, 2.f);
+	}
+}
+
+void AGridfallBotController::Think()
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	AGridfallPlayerState* Me = GetPlayerState<AGridfallPlayerState>();
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (!GameMode || !Me || !GameMode->GetArena() || (MatchState && MatchState->IsMatchOver()))
+	{
+		return;
+	}
+
+	FString Reason;
+	const TArray<int32> Hand = Me->GetHand(); // copy: playing a card changes the hand
+	const float Energy = Me->GetEnergy();
+
+	// 1. Resource cards first: they pay for everything else.
+	for (int32 Index = 0; Index < Hand.Num(); ++Index)
+	{
+		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[Index]);
+		if (Card && Card->Type == EGridfallCardType::Resource && Card->Cost <= Energy)
+		{
+			GameMode->TryPlayCard(Me, Index, Hand[Index], FVector::ZeroVector, Reason);
+			return;
+		}
+	}
+
+	// 2. Sometimes upgrade a building when energy is plentiful.
+	if (Energy > 350.f && FMath::FRand() < 0.3f)
+	{
+		for (TActorIterator<AGridfallBuilding> It(GetWorld()); It; ++It)
+		{
+			const int32 Cost = It->GetUpgradeCost();
+			if (It->GetOwnerState() == Me && Cost >= 0 && Cost <= Energy - 100.f)
+			{
+				GameMode->TryUpgradeBuilding(Me, *It, Reason);
+				return;
+			}
+		}
+	}
+
+	// 3. Play a random affordable card.
+	TArray<int32> Playable;
+	for (int32 Index = 0; Index < Hand.Num(); ++Index)
+	{
+		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[Index]);
+		if (Card && Card->Type != EGridfallCardType::Resource && Card->Cost <= Energy)
+		{
+			Playable.Add(Index);
+		}
+	}
+	if (Playable.Num() == 0)
+	{
+		return;
+	}
+
+	const int32 HandIndex = Playable[FMath::RandRange(0, Playable.Num() - 1)];
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[HandIndex]);
+	const int32 Attempts = (Card && Card->Type == EGridfallCardType::Building) ? 8 : 1;
+	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
+	{
+		const FVector Spot = GameMode->GetArena()->GetRandomBuildLocation(Me->GetTeam());
+		if (GameMode->TryPlayCard(Me, HandIndex, Hand[HandIndex], Spot, Reason))
+		{
+			return;
+		}
+	}
+}

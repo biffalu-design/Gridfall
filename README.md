@@ -7,20 +7,23 @@ units fight across a large map completely on their own.
 ## Building on Windows
 
 1. Install Unreal Engine 5.9 and Visual Studio 2026 (Game development with C++).
-2. Clone this repository (GitHub Desktop is easiest).
-3. Double-click `Gridfall.uproject`. When asked to rebuild missing modules, click **Yes**.
+2. Clone this repository with GitHub Desktop to `C:\Dev\Gridfall`.
+3. Double-click **Update.bat**. It pulls the latest code, compiles, and opens the editor.
 4. In the editor, press **Play**.
 
 ## Playing the prototype
 
-- Keys **1 to 3** pick a building: Assembly Bay (Troopers), Servo Works (Bruisers), Drone Nest (Wasp Drones).
-- **Left click** inside your blue build areas to place it.
-- Units are fully automatic: they march on the enemy Core and fight whatever they meet.
-- A simple bot plays the orange team. Destroy its Core to win.
+- You earn **energy** over time. Your **hand holds 5 cards**, drawn alternately from your
+  **unit deck** (buildings, upgrades, tactics) and your **resource deck** (energy cards).
+- Click a card to play it. Building cards: click the card, then click inside your blue build area.
+- Click one of your buildings to select it, then **U** to upgrade (up to level 3) or **X** to sell.
+- Right click cancels. WASD pans, mouse wheel zooms.
+- Units are fully automatic. A bot plays the orange team with the same rules. Destroy its Core to win.
 
 ## Layout
 
-- `Source/Gridfall/Core`   game mode, game/player state, player controller, HUD, unit and building stats
+- `Source/Gridfall/Core`   game mode, game/player state, player controller, HUD, card, unit and building data
 - `Source/Gridfall/Combat` Cores, buildings and units
+- `Source/Gridfall/Bots`   computer players
 - `Source/Gridfall/Camera` overhead camera
 - `Source/Gridfall/Map`    placeholder blockout of the first map, Fracture Basin

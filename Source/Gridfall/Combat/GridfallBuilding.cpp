@@ -3,7 +3,9 @@
 #include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
+#include "Core/GridfallPlayerState.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 
 AGridfallBuilding::AGridfallBuilding()
@@ -15,19 +17,78 @@ void AGridfallBuilding::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGridfallBuilding, BuildingType);
+	DOREPLIFETIME(AGridfallBuilding, CardId);
+	DOREPLIFETIME(AGridfallBuilding, Level);
+	DOREPLIFETIME(AGridfallBuilding, OwnerState);
 }
 
-void AGridfallBuilding::InitBuilding(EGridfallTeam InTeam, int32 InBuildingType, AController* InOwningController)
+void AGridfallBuilding::InitBuilding(EGridfallTeam InTeam, int32 InBuildingType, int32 InCardId, AGridfallPlayerState* InOwner)
 {
 	BuildingType = InBuildingType;
-	OwningController = InOwningController;
+	CardId = InCardId;
+	OwnerState = InOwner;
+	Level = 1;
+
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	TotalInvested = Card ? Card->Cost : 0.f;
 
 	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
 	SetTeamAndHealth(InTeam, Spec ? Spec->MaxHealth : 500.f);
 	ApplySpec();
 }
 
+float AGridfallBuilding::GetPowerScale() const
+{
+	return 1.f + GridfallContent::PowerPerLevel * (Level - 1);
+}
+
+int32 AGridfallBuilding::GetUpgradeCost() const
+{
+	if (Level >= GridfallContent::MaxBuildingLevel)
+	{
+		return -1;
+	}
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	const float BaseCost = Card ? Card->Cost : 100.f;
+	return FMath::RoundToInt(BaseCost * GridfallContent::UpgradeCostFraction * Level);
+}
+
+int32 AGridfallBuilding::GetSellValue() const
+{
+	// Clients don't know TotalInvested, so work it out from the card and level.
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	const float BaseCost = Card ? Card->Cost : 0.f;
+	float Invested = BaseCost;
+	for (int32 PastLevel = 1; PastLevel < Level; ++PastLevel)
+	{
+		Invested += BaseCost * GridfallContent::UpgradeCostFraction * PastLevel;
+	}
+	return FMath::RoundToInt(Invested * GridfallContent::SellRefundFraction);
+}
+
+void AGridfallBuilding::ApplyUpgrade(float EnergySpent)
+{
+	if (!HasAuthority() || Level >= GridfallContent::MaxBuildingLevel)
+	{
+		return;
+	}
+
+	++Level;
+	TotalInvested += EnergySpent;
+	ApplySpec();
+
+	if (const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType))
+	{
+		SetMaxHealthKeepFraction(Spec->MaxHealth * GetPowerScale());
+	}
+}
+
 void AGridfallBuilding::OnRep_BuildingType()
+{
+	ApplySpec();
+}
+
+void AGridfallBuilding::OnRep_Level()
 {
 	ApplySpec();
 }
@@ -36,7 +97,10 @@ void AGridfallBuilding::ApplySpec()
 {
 	if (const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType))
 	{
-		SetBodyShape(false, Spec->Size, 0.f);
+		// Upgraded buildings stand a little taller.
+		FVector Size = Spec->Size;
+		Size.Z *= 1.f + 0.2f * (Level - 1);
+		SetBodyShape(false, Size, 0.f);
 	}
 }
 
@@ -55,12 +119,61 @@ void AGridfallBuilding::Tick(float DeltaSeconds)
 		return;
 	}
 
+	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
+	if (!Spec)
+	{
+		return;
+	}
+
+	if (Spec->UnitType == INDEX_NONE)
+	{
+		TickTurret(DeltaSeconds);
+		return;
+	}
+
 	SpawnTimer -= DeltaSeconds;
 	if (SpawnTimer <= 0.f)
 	{
-		const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
-		SpawnTimer = Spec ? Spec->SpawnInterval : 10.f;
+		SpawnTimer = Spec->SpawnInterval / GetPowerScale();
 		SpawnUnit();
+	}
+}
+
+void AGridfallBuilding::TickTurret(float DeltaSeconds)
+{
+	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
+	TurretCooldown -= DeltaSeconds;
+	if (!Spec || TurretCooldown > 0.f)
+	{
+		return;
+	}
+
+	AGridfallCombatant* Best = nullptr;
+	float BestDistance = Spec->TurretRange;
+	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
+	{
+		AGridfallCombatant* Other = *It;
+		if (!Other->IsAlive() || Other->GetTeam() == Team || Other->GetTeam() == EGridfallTeam::None)
+		{
+			continue;
+		}
+		if (Spec->bTurretAirOnly && !Other->IsFlying())
+		{
+			continue;
+		}
+		const float Distance = FVector::Dist2D(Other->GetActorLocation(), GetActorLocation());
+		if (Distance < BestDistance)
+		{
+			Best = Other;
+			BestDistance = Distance;
+		}
+	}
+
+	if (Best)
+	{
+		TurretCooldown = Spec->TurretInterval;
+		MulticastShowShot(GetAimPoint(), Best->GetAimPoint(), GridfallTeams::GetTeamColor(Team).ToFColor(true));
+		Best->ReceiveCombatDamage(Spec->TurretDamage * GetPowerScale());
 	}
 }
 
@@ -74,8 +187,10 @@ void AGridfallBuilding::SpawnUnit()
 
 	// Units come out on the side facing the enemy.
 	const float TowardEnemy = (Team == EGridfallTeam::A) ? 1.f : -1.f;
-	const FVector Offset(TowardEnemy * (CollisionRadius + 100.f), FMath::FRandRange(-100.f, 100.f), 0.f);
-	const FVector SpawnLocation(GetActorLocation().X + Offset.X, GetActorLocation().Y + Offset.Y, 0.f);
+	const FVector SpawnLocation(
+		GetActorLocation().X + TowardEnemy * (CollisionRadius + 100.f),
+		GetActorLocation().Y + FMath::FRandRange(-100.f, 100.f),
+		0.f);
 	const FTransform SpawnTransform(FRotator::ZeroRotator, SpawnLocation);
 
 	AGridfallUnit* Unit = GetWorld()->SpawnActorDeferred<AGridfallUnit>(
@@ -84,7 +199,7 @@ void AGridfallBuilding::SpawnUnit()
 
 	if (Unit)
 	{
-		Unit->InitUnit(Team, Spec->UnitType);
+		Unit->InitUnit(Team, Spec->UnitType, GetPowerScale());
 		Unit->FinishSpawning(SpawnTransform);
 	}
 }

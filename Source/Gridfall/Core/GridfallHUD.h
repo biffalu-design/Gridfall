@@ -4,7 +4,7 @@
 #include "GameFramework/HUD.h"
 #include "GridfallHUD.generated.h"
 
-/** Placeholder text HUD until we build real UI screens. */
+/** Placeholder HUD drawn with simple shapes and text, until we build real UI screens. */
 UCLASS()
 class GRIDFALL_API AGridfallHUD : public AHUD
 {
@@ -12,4 +12,16 @@ class GRIDFALL_API AGridfallHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+
+	/** Screen rectangle of a card in the hand. Shared with the player controller for clicks. */
+	static FBox2D GetCardRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
+
+private:
+	void DrawCards();
+	void DrawTopPanel();
+	void DrawSelectedBuilding();
+	void DrawResult();
+
+	/** Draws text wrapped to a width. Returns the height used. */
+	float DrawWrappedText(const FString& Text, const FLinearColor& Color, float X, float Y, float MaxWidth, class UFont* Font, float Scale);
 };

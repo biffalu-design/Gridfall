@@ -6,6 +6,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -84,7 +86,7 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 		return;
 	}
 
-	Health = FMath::Max(0.f, Health - Amount);
+	Health = FMath::Max(0.f, Health - ModifyIncomingDamage(Amount));
 	UpdateHealthBar();
 
 	if (!IsAlive())
@@ -92,6 +94,31 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 		RefreshColors();
 		OnDeath();
 	}
+}
+
+void AGridfallCombatant::ReceiveHealing(float Amount)
+{
+	if (!HasAuthority() || !IsAlive() || Amount <= 0.f)
+	{
+		return;
+	}
+
+	Health = FMath::Min(MaxHealth, Health + Amount);
+	UpdateHealthBar();
+}
+
+void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
+{
+	const float Fraction = GetHealthFraction();
+	MaxHealth = FMath::Max(1.f, NewMaxHealth);
+	Health = MaxHealth * Fraction;
+	UpdateHealthBar();
+}
+
+void AGridfallCombatant::MulticastShowShot_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, FColor Color)
+{
+	// Placeholder effect until we have real visuals.
+	DrawDebugLine(GetWorld(), From, To, Color, false, 0.12f, 0, 8.f);
 }
 
 void AGridfallCombatant::OnDeath()
