@@ -24,7 +24,8 @@ public class Gridfall : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"DeveloperSettings"
+			"DeveloperSettings",
+			"RenderCore"
 		});
 	}
 }

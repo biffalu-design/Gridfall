@@ -1,11 +1,17 @@
 #include "Combat/GridfallCore.h"
 
+#include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
 #include "Engine/World.h"
 
 AGridfallCore::AGridfallCore()
 {
 	SetBodyShape(true, FVector(700.f, 700.f, 900.f), 20.f);
+}
+
+float AGridfallCore::GetSightRange() const
+{
+	return GridfallContent::GetRule(TEXT("CoreSight"), 2500.f);
 }
 
 void AGridfallCore::BeginPlay()

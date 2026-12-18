@@ -12,6 +12,24 @@ class UDirectionalLightComponent;
 class USkyLightComponent;
 class USkyAtmosphereComponent;
 
+/** A round hill. Its surface is the top half of an ellipsoid. */
+struct FGridfallHill
+{
+	FVector2D Center = FVector2D::ZeroVector;
+	float Radius = 1000.f;
+	float Height = 300.f;
+};
+
+/** A tree. Blocks sight and small-arms fire; explosions destroy it for good. */
+struct FGridfallTree
+{
+	FVector Location = FVector::ZeroVector;  // base of the trunk, on the ground
+	float Radius = 130.f;                    // crown radius
+	float Height = 520.f;
+	TWeakObjectPtr<UStaticMeshComponent> Trunk;
+	TWeakObjectPtr<UStaticMeshComponent> Crown;
+};
+
 /**
  * Placeholder blockout of the first map, Fracture Basin, built from basic
  * shapes at runtime. It will be replaced by a real level once we have art.
@@ -28,6 +46,26 @@ class GRIDFALL_API AGridfallArena : public AActor
 
 public:
 	AGridfallArena();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** The arena in this world, on any machine (server or client). */
+	static AGridfallArena* Find(const UWorld* World);
+
+	/** Height of the ground (hills included) at a spot. */
+	float GetGroundHeight(const FVector& Location) const;
+
+	const TArray<FGridfallTree>& GetTrees() const { return Trees; }
+	bool IsTreeStanding(int32 Index) const { return Trees.IsValidIndex(Index) && !(DestroyedTrees.IsValidIndex(Index) && DestroyedTrees[Index]); }
+
+	/**
+	 * The first standing tree whose crown the 2D line From -> To passes
+	 * through, ignoring trees right next to either end. INDEX_NONE if none.
+	 */
+	int32 FindTreeOnLine(const FVector& From, const FVector& To) const;
+
+	/** Server only. Permanently destroys every tree within Radius of Center. */
+	void DestroyTreesInRadius(const FVector& Center, float Radius);
 
 	/** Centre of a team's base, on the ground. */
 	FVector GetBaseCenter(EGridfallTeam Team) const;
@@ -60,6 +98,21 @@ protected:
 private:
 	void BuildBlockout();
 	void BuildBase(EGridfallTeam Team);
+	void BuildHills();
+	void BuildTrees();
+
+	/** Shows destroyed trees as stumps. */
+	void RefreshTrees();
+
+	UFUNCTION()
+	void OnRep_DestroyedTrees();
+
+	TArray<FGridfallHill> Hills;
+	TArray<FGridfallTree> Trees;
+
+	/** One entry per tree, 1 once it has been destroyed. */
+	UPROPERTY(ReplicatedUsing = OnRep_DestroyedTrees)
+	TArray<uint8> DestroyedTrees;
 
 	/** Build areas: one per player, two per team, west and east of the Core. */
 	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
@@ -94,6 +147,12 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> CylinderMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SphereMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> ConeMesh;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> ShapeMaterial;

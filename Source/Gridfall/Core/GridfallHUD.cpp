@@ -5,10 +5,16 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
+#include "CanvasItem.h"
+#include "CanvasTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Map/GridfallArena.h"
+#include "Map/GridfallVision.h"
+#include "RenderUtils.h"
 
 namespace
 {
@@ -58,11 +64,141 @@ void AGridfallHUD::DrawHUD()
 		return;
 	}
 
+	DrawFog();
 	DrawTopPanel();
 	DrawCards();
 	DrawUpgradeChoices();
 	DrawSelectedBuilding();
 	DrawResult();
+}
+
+void AGridfallHUD::DrawFog()
+{
+	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
+	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+	const AGridfallPlayerState* Me = PlayerOwner ? PlayerOwner->GetPlayerState<AGridfallPlayerState>() : nullptr;
+	if (!Vision || !Arena || !Me || !Vision->HasGrid() || Me->GetTeam() == EGridfallTeam::None)
+	{
+		return;
+	}
+
+	const EGridfallTeam MyTeam = Me->GetTeam();
+	const int32 Width = Vision->GetGridWidth();
+	const int32 Height = Vision->GetGridHeight();
+	const float Cell = Vision->GetCellSize();
+	const FVector2D Origin = Vision->GetGridOrigin();
+	const int32 Columns = Width + 1;
+
+	// Fog at each grid corner (the average of the four cells around it), so edges fade smoothly.
+	TArray<float> CornerFog;
+	TArray<FVector2D> CornerScreen;
+	TArray<uint8> CornerValid;
+	CornerFog.SetNumUninitialized(Columns * (Height + 1));
+	CornerScreen.SetNumUninitialized(Columns * (Height + 1));
+	CornerValid.SetNumZeroed(Columns * (Height + 1));
+
+	for (int32 Y = 0; Y <= Height; ++Y)
+	{
+		for (int32 X = 0; X <= Width; ++X)
+		{
+			const int32 Corner = Y * Columns + X;
+			CornerFog[Corner] = 0.25f * (Vision->GetFog(MyTeam, X - 1, Y - 1) + Vision->GetFog(MyTeam, X, Y - 1)
+				+ Vision->GetFog(MyTeam, X - 1, Y) + Vision->GetFog(MyTeam, X, Y));
+			if (CornerFog[Corner] <= 0.01f)
+			{
+				continue;
+			}
+			FVector GroundPoint(Origin.X + X * Cell, Origin.Y + Y * Cell, 0.f);
+			GroundPoint.Z = Arena->GetGroundHeight(GroundPoint) + 15.f;
+			FVector2D Screen;
+			if (PlayerOwner->ProjectWorldLocationToScreen(GroundPoint, Screen, false))
+			{
+				CornerScreen[Corner] = Screen;
+				CornerValid[Corner] = 1;
+			}
+		}
+	}
+
+	const FBox2D ScreenBox(FVector2D(-200.f, -200.f), FVector2D(Canvas->ClipX + 200.f, Canvas->ClipY + 200.f));
+	const float MaxAlpha = 0.82f;
+	auto CornerColor = [&](int32 Corner)
+	{
+		return FLinearColor(0.01f, 0.012f, 0.02f, CornerFog[Corner] * MaxAlpha);
+	};
+
+	TArray<FCanvasUVTri> Triangles;
+	Triangles.Reserve(Width * Height);
+	for (int32 Y = 0; Y < Height; ++Y)
+	{
+		for (int32 X = 0; X < Width; ++X)
+		{
+			const int32 C00 = Y * Columns + X;
+			const int32 C10 = C00 + 1;
+			const int32 C01 = C00 + Columns;
+			const int32 C11 = C01 + 1;
+
+			// Corners with no fog weren't projected. Treat them as clear unless the whole cell is.
+			const bool bAnyFog = CornerFog[C00] > 0.01f || CornerFog[C10] > 0.01f || CornerFog[C01] > 0.01f || CornerFog[C11] > 0.01f;
+			if (!bAnyFog)
+			{
+				continue;
+			}
+
+			// Make sure every corner has a screen position.
+			bool bValid = true;
+			for (const int32 Corner : { C00, C10, C01, C11 })
+			{
+				if (!CornerValid[Corner])
+				{
+					FVector GroundPoint(Origin.X + (Corner % Columns) * Cell, Origin.Y + (Corner / Columns) * Cell, 0.f);
+					GroundPoint.Z = Arena->GetGroundHeight(GroundPoint) + 15.f;
+					FVector2D Screen;
+					if (PlayerOwner->ProjectWorldLocationToScreen(GroundPoint, Screen, false))
+					{
+						CornerScreen[Corner] = Screen;
+						CornerValid[Corner] = 1;
+					}
+					else
+					{
+						bValid = false;
+					}
+				}
+			}
+			if (!bValid)
+			{
+				continue;
+			}
+
+			FBox2D Bounds(ForceInit);
+			Bounds += CornerScreen[C00];
+			Bounds += CornerScreen[C10];
+			Bounds += CornerScreen[C01];
+			Bounds += CornerScreen[C11];
+			if (!Bounds.Intersect(ScreenBox))
+			{
+				continue;
+			}
+
+			FCanvasUVTri First;
+			First.V0_Pos = CornerScreen[C00]; First.V0_Color = CornerColor(C00); First.V0_UV = FVector2D(0.f, 0.f);
+			First.V1_Pos = CornerScreen[C10]; First.V1_Color = CornerColor(C10); First.V1_UV = FVector2D(1.f, 0.f);
+			First.V2_Pos = CornerScreen[C11]; First.V2_Color = CornerColor(C11); First.V2_UV = FVector2D(1.f, 1.f);
+			Triangles.Add(First);
+
+			FCanvasUVTri Second;
+			Second.V0_Pos = CornerScreen[C00]; Second.V0_Color = CornerColor(C00); Second.V0_UV = FVector2D(0.f, 0.f);
+			Second.V1_Pos = CornerScreen[C11]; Second.V1_Color = CornerColor(C11); Second.V1_UV = FVector2D(1.f, 1.f);
+			Second.V2_Pos = CornerScreen[C01]; Second.V2_Color = CornerColor(C01); Second.V2_UV = FVector2D(0.f, 1.f);
+			Triangles.Add(Second);
+		}
+	}
+
+	if (Triangles.Num() > 0)
+	{
+		FCanvasTriangleItem Fog(Triangles, GWhiteTexture);
+		Fog.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Fog);
+	}
 }
 
 void AGridfallHUD::DrawTopPanel()

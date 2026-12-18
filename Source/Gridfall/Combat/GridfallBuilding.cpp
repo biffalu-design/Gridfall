@@ -4,6 +4,7 @@
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerState.h"
+#include "Map/GridfallVision.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -147,6 +148,12 @@ void AGridfallBuilding::Tick(float DeltaSeconds)
 	}
 }
 
+float AGridfallBuilding::GetSightRange() const
+{
+	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
+	return Spec ? Spec->Sight : 0.f;
+}
+
 void AGridfallBuilding::TickTurret(float DeltaSeconds)
 {
 	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
@@ -156,6 +163,7 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		return;
 	}
 
+	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
 	AGridfallCombatant* Best = nullptr;
 	float BestDistance = Spec->TurretRange;
 	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
@@ -165,7 +173,7 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		{
 			continue;
 		}
-		if ((Spec->bTurretAirOnly && !Other->IsFlying()) || Other->IsCloaked())
+		if ((Spec->bTurretAirOnly && !Other->IsFlying()) || Other->IsCloaked() || (Vision && !Vision->CanTeamSee(Team, Other)))
 		{
 			continue;
 		}

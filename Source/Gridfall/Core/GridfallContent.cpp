@@ -275,7 +275,7 @@ namespace
 	const TCHAR* const UpgradableStats[] =
 	{
 		TEXT("Health"), TEXT("Armor"), TEXT("Shield"), TEXT("Damage"), TEXT("AttackInterval"), TEXT("Range"),
-		TEXT("AggroRange"), TEXT("MoveSpeed"), TEXT("ProjectileSpeed"), TEXT("SplashRadius")
+		TEXT("AggroRange"), TEXT("MoveSpeed"), TEXT("ProjectileSpeed"), TEXT("SplashRadius"), TEXT("Sight")
 	};
 
 	/** "Armor+8, AttackInterval*0.8" -> stat changes. Returns false and the bad piece on error. */
@@ -368,6 +368,11 @@ namespace
 			Spec.ProjectileSpeed = FMath::Max(0.f, Table.Number(Row, TEXT("ProjectileSpeed"), Spec.ProjectileSpeed));
 			Spec.SplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("SplashRadius"), Spec.SplashRadius));
 			Spec.Accuracy = FMath::Clamp(Table.Number(Row, TEXT("Accuracy"), 100.f), 0.f, 100.f);
+			Spec.Sight = FMath::Max(0.f, Table.Number(Row, TEXT("Sight"), 0.f));
+			if (Spec.Sight <= 0.f)
+			{
+				Spec.Sight = FMath::Max(Spec.AggroRange, Spec.Range) + 200.f;
+			}
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
 			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
 			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
@@ -447,6 +452,8 @@ namespace
 			Spec.TurretSplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("TurretSplashRadius"), 0.f));
 			Spec.bTurretAirOnly = Table.Flag(Row, TEXT("TurretAirOnly"), false);
 			Spec.TurretAccuracy = FMath::Clamp(Table.Number(Row, TEXT("TurretAccuracy"), 100.f), 0.f, 100.f);
+			// A turret always sees at least as far as it shoots.
+			Spec.Sight = FMath::Max(Table.Number(Row, TEXT("Sight"), Spec.Sight), Spec.TurretRange > 0.f ? Spec.TurretRange + 200.f : 0.f);
 
 			if (Spec.UnitType == INDEX_NONE && Spec.TurretDamage <= 0.f)
 			{
@@ -752,6 +759,7 @@ void GridfallContent::ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallSt
 	else if (Change.Stat == TEXT("MoveSpeed"))       Stat = &Spec.MoveSpeed;
 	else if (Change.Stat == TEXT("ProjectileSpeed")) Stat = &Spec.ProjectileSpeed;
 	else if (Change.Stat == TEXT("SplashRadius"))    Stat = &Spec.SplashRadius;
+	else if (Change.Stat == TEXT("Sight"))           Stat = &Spec.Sight;
 	if (!Stat)
 	{
 		return;

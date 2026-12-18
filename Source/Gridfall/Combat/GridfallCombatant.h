@@ -82,6 +82,19 @@ public:
 	/** Point that shots travel to and from. */
 	FVector GetAimPoint() const;
 
+	/** How far it sees through the fog of war. */
+	virtual float GetSightRange() const { return 0.f; }
+
+	/** Height of its "eyes" above the actor's location, for line of sight over hills and trees. */
+	float GetEyeHeight() const { return BodyTopHeight; }
+
+	/**
+	 * Local only, never replicated: hides it from this machine's player
+	 * because it's in the fog of war. Separate from cloaking.
+	 */
+	void SetFogHidden(bool bHide);
+	bool IsFogHidden() const { return bFogHidden; }
+
 	/** Shows a projectile on every machine; the server's copy deals the damage. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFireProjectile(const FGridfallShot& Shot);
@@ -173,6 +186,7 @@ protected:
 	float LastDamageTime = -100.f;
 
 	float MeasuredSpeed = 0.f;
+	bool bFogHidden = false;
 	FVector LastTickLocation = FVector::ZeroVector;
 	bool bHasLastTickLocation = false;
 

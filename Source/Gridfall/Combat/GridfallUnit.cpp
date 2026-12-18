@@ -9,6 +9,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Map/GridfallArena.h"
+#include "Map/GridfallVision.h"
 #include "Net/UnrealNetwork.h"
 
 namespace
@@ -206,6 +208,29 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 		return;
 	}
 
+	TickBehavior(DeltaSeconds);
+	if (!bDiving && IsAlive())
+	{
+		SnapToGround();
+	}
+}
+
+void AGridfallUnit::SnapToGround()
+{
+	if (const AGridfallArena* Arena = AGridfallArena::Find(GetWorld()))
+	{
+		FVector Location = GetActorLocation();
+		const float Ground = Arena->GetGroundHeight(Location);
+		if (!FMath::IsNearlyEqual(Location.Z, Ground, 0.5f))
+		{
+			Location.Z = Ground;
+			SetActorLocation(Location);
+		}
+	}
+}
+
+void AGridfallUnit::TickBehavior(float DeltaSeconds)
+{
 	const AGridfallGameState* GameState = GetWorld()->GetGameState<AGridfallGameState>();
 	if (GameState && GameState->IsMatchOver())
 	{
@@ -432,9 +457,11 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			// The actor itself drops so everyone sees the dive (movement is replicated).
 			const float Step = Spec.MoveSpeed * 1.8f * DeltaSeconds;
 			FVector Location = GetActorLocation() + Direction * FMath::Min(Step, FMath::Max(0.f, ToTarget.Size()));
-			Location.Z = FMath::Max(-FlyingHeight, Location.Z - 900.f * DeltaSeconds);
+			const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+			const float Bottom = (Arena ? Arena->GetGroundHeight(Location) : 0.f) - FlyingHeight;
+			Location.Z = FMath::Max(Bottom, Location.Z - 900.f * DeltaSeconds);
 			SetActorLocation(Location);
-			if (EdgeDistance <= 30.f || Location.Z <= -FlyingHeight + 1.f)
+			if (EdgeDistance <= 30.f || Location.Z <= Bottom + 1.f)
 			{
 				Explode();
 			}
@@ -548,6 +575,7 @@ void AGridfallUnit::Explode()
 
 void AGridfallUnit::FindTarget()
 {
+	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
 	AGridfallCombatant* Best = nullptr;
 	float BestDistance = Spec.AggroRange;
 	AGridfallCombatant* EnemyCore = nullptr;
@@ -586,6 +614,12 @@ void AGridfallUnit::FindTarget()
 		}
 
 		if ((Other->IsFlying() && !Spec.bCanHitAir) || Other->IsCloaked())
+		{
+			continue;
+		}
+
+		// Fog of war: only go after enemies the team can see.
+		if (Vision && !Vision->CanTeamSee(Team, Other))
 		{
 			continue;
 		}

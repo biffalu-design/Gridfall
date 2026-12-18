@@ -33,6 +33,7 @@ and the map is 40,000 long (top to bottom) and 10,800 wide.
 | ProjectileSpeed | How fast its shots fly. 0 means the hit lands instantly (melee punches and beams). |
 | SplashRadius | Damage radius around the impact. 0 means single target. |
 | Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
+| Sight | How far it sees through the fog of war. Hills and trees block it; standing on a hill adds to it. Blank = AggroRange + 200. Units only attack enemies their team can see. |
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
 | CanHitAir | yes or no. |
 | Healer | yes or no. Healers heal allies instead of attacking. |
@@ -92,6 +93,7 @@ One row per upgrade, so a unit can have as many as you like.
 | TurretDamage, TurretInterval, TurretRange, TurretProjectileSpeed, TurretSplashRadius | Turrets only. |
 | TurretAirOnly | yes means it only shoots flyers. |
 | TurretAccuracy | % chance a turret shot hits, before the modifiers in Combat.csv. |
+| Sight | How far it sees through the fog of war (at least TurretRange + 200 for turrets). Blank = 1200. |
 | Notes | For Claude; the game ignores it. |
 
 Upgrades add +25% health, damage and spawn speed per level.
@@ -120,6 +122,21 @@ unit's Accuracy and is multiplied by each rule that applies (distance,
 moving target, flying target, each obstruction, weather, high ground). A
 missed shot lands beside the target; splash damage still goes off where it
 lands.
+
+## Fog of war and terrain
+
+- Every unit, building and Core sees out to its Sight. Anything outside your
+  team's sight is hidden, and the ground is darkened: lighter where you've
+  been before, darker where you never have. Cores are always known, and an
+  enemy building stays shown once you've spotted it.
+- Units only pick fights with enemies their team can see. With nothing in
+  sight they march on the enemy Core.
+- Hills block sight, and standing on one sees further (HighGroundSightPer100
+  in Combat.csv). Shooting down from a hill is more accurate (HighGroundPer100).
+- Trees block ground units' sight (you can see into the edge of a grove but
+  not through it). Shots with no splash can hit a tree in the way instead
+  (TreeBlockChance). Explosions on the ground destroy trees for good.
+- CoreSight in Combat.csv sets how far a Core sees.
 
 ## Decks.csv
 

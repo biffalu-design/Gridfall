@@ -38,6 +38,7 @@ struct FGridfallUnitSpec
 	float ProjectileSpeed = 0.f;  // 0 = instant hit (melee, beams)
 	float SplashRadius = 0.f;
 	float Accuracy = 100.f;       // % chance a projectile hits, before modifiers
+	float Sight = 0.f;            // how far it sees through the fog of war (0 = AggroRange + 200)
 	bool bFlying = false;
 	bool bCanHitAir = false;
 	bool bHealer = false;         // heals friendly units instead of attacking
@@ -101,6 +102,7 @@ struct FGridfallBuildingSpec
 	float TurretSplashRadius = 0.f;
 	bool bTurretAirOnly = false;
 	float TurretAccuracy = 100.f;  // % chance a turret shot hits, before modifiers
+	float Sight = 1200.f;          // how far it sees through the fog of war
 };
 
 enum class EGridfallCardType : uint8

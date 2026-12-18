@@ -20,6 +20,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual float GetSightRange() const override;
 
 	/** Server only. Call between SpawnActorDeferred and FinishSpawning. */
 	void InitBuilding(EGridfallTeam InTeam, int32 InBuildingType, int32 InCardId, AGridfallPlayerState* InOwner);

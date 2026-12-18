@@ -13,6 +13,8 @@ class GRIDFALL_API AGridfallCore : public AGridfallCombatant
 public:
 	AGridfallCore();
 
+	virtual float GetSightRange() const override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnDeath() override;

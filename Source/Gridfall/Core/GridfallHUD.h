@@ -20,6 +20,9 @@ public:
 	static FBox2D GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
 private:
+	/** Darkens the parts of the map your team can't see (fog of war). */
+	void DrawFog();
+
 	void DrawCards();
 	void DrawUpgradeChoices();
 	void DrawUnitLevels(float Y);

@@ -40,10 +40,17 @@ public:
 	AGridfallPlayerState* GetOwnerState() const { return OwnerState.Get(); }
 
 	virtual bool IsCloaked() const override { return bCloaked; }
+	virtual float GetSightRange() const override { return bHasSpec ? Spec.Sight : 0.f; }
 	virtual void AwardExperience(float Amount) override;
 
 protected:
 	virtual float ModifyIncomingDamage(float Amount) const override;
+
+	/** Server: targeting, moving and fighting. */
+	void TickBehavior(float DeltaSeconds);
+
+	/** Server: keeps the unit on the ground as it walks over hills (flyers keep their height above it). */
+	void SnapToGround();
 
 	UFUNCTION()
 	void OnRep_UnitType();

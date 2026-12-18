@@ -115,8 +115,7 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 	}
 
 	// Weather where the shooter or the target stands (each zone counts once).
-	const AGridfallGameMode* GameMode = World ? World->GetAuthGameMode<AGridfallGameMode>() : nullptr;
-	if (const AGridfallArena* Arena = GameMode ? GameMode->GetArena() : nullptr)
+	if (const AGridfallArena* Arena = AGridfallArena::Find(World))
 	{
 		const FName ShooterWeather = Arena->GetWeatherAt(From);
 		const FName TargetWeather = Arena->GetWeatherAt(To);
@@ -142,6 +141,22 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 
 void GridfallCombat::ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
 {
+	// Trees soak up small-arms fire between ground units. Explosive shots (with splash) arc over them.
+	if (Shooter && Target && Shot.SplashRadius <= 0.f && !Shooter->IsFlying() && !Target->IsFlying())
+	{
+		if (const AGridfallArena* Arena = AGridfallArena::Find(Shooter->GetWorld()))
+		{
+			const int32 TreeIndex = Arena->FindTreeOnLine(Shooter->GetActorLocation(), Target->GetActorLocation());
+			if (TreeIndex != INDEX_NONE && FMath::FRand() < GridfallContent::GetRule(TEXT("TreeBlockChance"), 0.6f))
+			{
+				const FGridfallTree& Tree = Arena->GetTrees()[TreeIndex];
+				Shot.Target = nullptr;
+				Shot.To = Tree.Location + FVector(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-40.f, 40.f), Tree.Height * FMath::FRandRange(0.3f, 0.7f));
+				return;
+			}
+		}
+	}
+
 	if (!Shooter || !Target || FMath::FRand() < ComputeHitChance(Shooter, Target, BaseAccuracy, MaxRange))
 	{
 		return;
@@ -173,6 +188,15 @@ void GridfallCombat::ApplySplashDamage(UWorld* World, const FVector& Center, flo
 	if (!World || World->GetNetMode() == NM_Client || Radius <= 0.f)
 	{
 		return;
+	}
+
+	// Explosions on the ground flatten trees for good.
+	if (bHitGround)
+	{
+		if (AGridfallArena* Arena = AGridfallArena::Find(World))
+		{
+			Arena->DestroyTreesInRadius(Center, Radius);
+		}
 	}
 
 	// Collect first: damage can destroy actors, which must not happen mid-iteration.

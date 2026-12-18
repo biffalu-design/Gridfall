@@ -1,5 +1,6 @@
 #include "Combat/GridfallCombatant.h"
 
+#include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -1003,4 +1004,22 @@ void AGridfallCombatant::TickVisualAnimation(float DeltaSeconds)
 		Rate = FMath::Clamp(CurrentSpeed / Visual.WalkAnimationSpeed, 0.3f, 3.f);
 	}
 	Skeletal->SetPlayRate(Rate);
+}
+
+void AGridfallCombatant::SetFogHidden(bool bHide)
+{
+	if (!bHide && !bFogHidden)
+	{
+		return;
+	}
+
+	// Uses "hidden in game", which cloaking and health bars never touch, so the two don't fight.
+	// Re-applied on every vision update while hidden, because model parts can be built later.
+	TArray<UPrimitiveComponent*> Parts;
+	GetComponents<UPrimitiveComponent>(Parts);
+	for (UPrimitiveComponent* Part : Parts)
+	{
+		Part->SetHiddenInGame(bHide);
+	}
+	bFogHidden = bHide;
 }
