@@ -819,6 +819,7 @@ namespace
 				continue;
 			}
 			Spec.Scale = FMath::Max(0.01f, Table.Number(Row, TEXT("Scale"), 1.f));
+			Spec.Height = FMath::Max(0.f, Table.Number(Row, TEXT("Height"), 0.f));
 			Spec.Count = FMath::Clamp(Table.Integer(Row, TEXT("Count"), 0), 0, 50000);
 			// Tint: "R G B" from 0 to 1 (e.g. "1 0.9 0.8"). Blank = no change.
 			TArray<FString> TintParts;

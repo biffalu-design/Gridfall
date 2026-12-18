@@ -228,6 +228,10 @@ flat-topped mesas (the hills), and mountains around the edge. It's painted with 
 | LaneStone | Stones and pebbles along lane edges | Size multiplier | How many |
 | Grass, Plant, Flower | Ground cover off the lanes (flowers in patches) | Size multiplier | How many |
 
+Height (optional, for the scattered kinds): how tall each model is, in game units (a unit is
+about 150). Packs use different scales, so this is easier than guessing a Scale. Blank = use Scale.
+Grass is the taller shrubs (yucca, creosote); Plant is low scrub and succulents.
+
 Tint (optional): three numbers "R G B" that recolor a texture, e.g. `1.2 1 0.8` for warmer.
 Lower Grass/Plant counts make the game run faster on slower PCs.
 

@@ -1,28 +1,78 @@
-Kind,Asset,Normal,Scale,Count,Tint,Notes
-TerrainSand,PN_FoliageCollection/Textures/LandscapeTextures/ground_VI_albedo,PN_FoliageCollection/Textures/LandscapeTextures/ground_VI_normal,900,,1.25 0.95 0.65,PLACEHOLDER until desert textures arrive. Open ground. Scale = size of one texture tile.
-TerrainLane,PN_FoliageCollection/Textures/LandscapeTextures/ground_II_albedo,PN_FoliageCollection/Textures/LandscapeTextures/ground_II_normal,700,,1.1 0.95 0.8,Lanes: packed dirt and gravel.
-TerrainRock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Textures/T_Stone_Large_BC,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Textures/T_Stone_Large_N,600,,1 0.9 0.8,Steep slopes: mesa sides and the mountains.
-TerrainBase,PN_FoliageCollection/Textures/LandscapeTextures/ground_II_albedo,PN_FoliageCollection/Textures/LandscapeTextures/ground_II_normal,500,,0.8 0.8 0.8,Base floors.
-Pad,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Textures/T_Stone_Large_BC,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Textures/T_Stone_Large_N,400,,0.7 0.7 0.72,Build pads (glowing team edges are added by the game).
-Tree,PN_interactiveSpruceForest/Meshes/full/low/spruce_full_01_low,,1,,,PLACEHOLDER trees until desert trees arrive.
-Tree,PN_interactiveSpruceForest/Meshes/small/spruce_small_05,,1,,,PLACEHOLDER trees until desert trees arrive.
-Tree,PN_interactiveSpruceForest/Meshes/small/spruce_small_06,,1,,,PLACEHOLDER trees until desert trees arrive.
-BorderTree,PN_interactiveSpruceForest/Meshes/full/low/spruce_full_02_low,,1.2,60,,Sparse trees on the ridges around the map.
-Rock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Large_1,,2.5,70,,Big rocks in the rough ground and on mesa rims.
-Rock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Cluster_1,,2,60,,
-Rock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Cluster_2,,2,60,,
-MountainRock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Large_1,,7,220,,Huge boulders on the mountains around the map.
-MountainRock,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Cluster_2,,6,160,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_ScatterPile_1,,1,70,,Small stones along the lane edges.
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Small_1,,1,60,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Small_2,,1,60,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Small_3,,1,60,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Small_4,,1,60,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Small_5,,1,60,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Pebble_1,,1,90,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Pebble_2,,1,90,,
-LaneStone,StyleHex_Studio/Free_Packs/FREE_Stylized_Rocks_and_Stones/Meshes/SM_Stone_Pebble_3,,1,90,,
-Grass,PN_FoliageCollection/Meshes/grassMesh/lowGrass_01_01_SM,,1.3,300,,PLACEHOLDER: sparse tufts until dry desert grass arrives.
-Grass,PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_01_SM,,1.3,300,,PLACEHOLDER: sparse tufts until dry desert grass arrives.
-Plant,PN_FoliageCollection/Meshes/groundPlantMesh/ground_03_01,,1.3,120,,Low scrub.
-Plant,PN_FoliageCollection/Meshes/groundPlantMesh/ground_09_01,,1.3,120,,Low scrub.
+Kind,Asset,Normal,Scale,Height,Count,Tint,Notes
+TerrainSand,Namaqualand/Textures/T_gravelly_sand_diff_4k,Namaqualand/Textures/T_gravelly_sand_nor_dx_4k,600,,,1.05 0.97 0.88,"Open ground: gravelly sand (Poly Haven, CC-BY). Scale = size of one texture tile."
+TerrainLane,DesertValleyMats/Textures/T_desDirtGrnd_light_cR,DesertValleyMats/Textures/T_desDirtGrnd_light_n,800,,,1 1 1,Lanes: packed desert dirt.
+TerrainRock,DesertValleyMats/Textures/T_desRockWall_lightA_cR,DesertValleyMats/Textures/T_desRockWall_lightA_n,1200,,,1 1 1,Steep slopes: layered sandstone on mesa sides and mountains.
+TerrainBase,Namaqualand/Textures/T_sandy_gravel_02_diff_4k,Namaqualand/Textures/T_sandy_gravel_02_nor_dx_4k,500,,,0.95 0.92 0.88,Base floors.
+Pad,Namaqualand/Textures/T_cliff_side_diff_4k,Namaqualand/Textures/T_cliff_side_nor_dx_4k,400,,,0.85 0.85 0.85,Build pads (glowing team edges are added by the game).
+Tree,Namaqualand/Meshes/Foliage/LP/SM_quiver_tree_01_LP,,1,,,,Quiver tree. Trees are sized by the game; Scale multiplies.
+Tree,Namaqualand/Meshes/Foliage/LP/SM_quiver_tree_02_LP,,1,,,,Quiver tree. Trees are sized by the game; Scale multiplies.
+Tree,OldWest/VOL7/Meshes/SM_Joshua_Tree_01a,,1,,,,Joshua tree.
+Tree,OldWest/VOL7/Meshes/SM_Joshua_Tree_02a,,1,,,,Joshua tree.
+Tree,OldWest/VOL7/Meshes/SM_Joshua_Tree_03a,,1,,,,Joshua tree.
+Tree,OldWest/VOL7/Meshes/SM_Joshua_Tree_04a,,1,,,,Joshua tree.
+Tree,OldWest/VOL7/Meshes/SM_Joshua_Tree_05a,,1,,,,Joshua tree.
+Tree,Namaqualand/Meshes/General/LP/SM_dead_quiver_trunk_LP,,0.7,,,,Dead trunk.
+BorderTree,OldWest/VOL7/Meshes/SM_Joshua_Tree_01a,,1,750,40,,Sparse trees around the map. Height = size in units (blank = use Scale).
+BorderTree,OldWest/VOL7/Meshes/SM_Joshua_Tree_03a,,1,650,40,,
+BorderTree,OldWest/VOL7/Meshes/SM_Juniper_Bush_02a,,1,300,60,,
+BorderTree,OldWest/VOL7/Meshes/SM_Juniper_Bush_04a,,1,300,60,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_02_LP,,1,200,35,,Boulders in the open and on mesa rims.
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_03_LP,,1,200,35,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_04_LP,,1,200,35,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_05_LP,,1,200,35,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_06_LP,,1,200,35,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulders_01_a_LP,,1,140,40,,
+Rock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulders_01_b_LP,,1,140,40,,
+MountainRock,Namaqualand/Meshes/General/LP/SM_namaqualand_cliff_01_LP,,1,1800,120,,Cliffs and huge rocks on the mountains around the map.
+MountainRock,Namaqualand/Meshes/General/LP/SM_namaqualand_cliff_02_LP,,1,1800,120,,
+MountainRock,RealisticDesertPack/Meshes/Rocks/SM_Rock_1,,1,1300,60,,
+MountainRock,RealisticDesertPack/Meshes/Rocks/SM_Rock_5,,1,1300,60,,
+MountainRock,RealisticDesertPack/Meshes/Rocks/SM_Rock_10,,1,1300,60,,
+MountainRock,RealisticDesertPack/Meshes/Rocks/SM_Rock_14,,1,1300,60,,
+MountainRock,Namaqualand/Meshes/General/LP/SM_namaqualand_boulder_04_LP,,1,900,100,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_rocks_01_a_LP,,1,50,60,,Small rocks along the lane edges.
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_rocks_01_b_LP,,1,50,60,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_rocks_01_c_LP,,1,50,60,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_rocks_01_d_LP,,1,50,60,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_stones_01_a_LP,,1,25,80,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_stones_01_b_LP,,1,25,80,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_stones_01_c_LP,,1,25,80,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_stones_01_d_LP,,1,25,80,,
+LaneStone,Namaqualand/Meshes/General/LP/SM_namaqualand_stones_01_e_LP,,1,25,80,,
+Grass,OldWest/VOL7/Meshes/SM_Yucca_01a,,1,150,40,,Desert shrubs over open ground (sparse).
+Grass,OldWest/VOL7/Meshes/SM_Yucca_02a,,1,150,40,,
+Grass,OldWest/VOL7/Meshes/SM_Yucca_03a,,1,150,40,,
+Grass,OldWest/VOL7/Meshes/SM_Yucca_04a,,1,150,40,,
+Grass,OldWest/VOL7/Meshes/SM_Yucca_05a,,1,150,40,,
+Grass,OldWest/VOL7/Meshes/SM_Yucca_06a,,1,150,40,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_1,,1,130,40,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_2,,1,130,40,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_3,,1,130,40,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_4,,1,130,40,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Ambrosia_dumosa/SM_Ambrosia_Dumosa_1,,1,90,50,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Acanthogilia_gloriosa/SM_Acanthogilia_gloriosa_1,,1,110,30,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Acanthogilia_gloriosa/SM_Acanthogilia_gloriosa_2,,1,110,30,,
+Grass,RealisticDesertPack/Meshes/Plants/Bushes/Acanthogilia_gloriosa/SM_Acanthogilia_gloriosa_3,,1,110,30,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_wild_rooibos_bush_c_LP,,1,90,40,,Low scrub and succulents.
+Plant,Namaqualand/Meshes/Foliage/LP/SM_wild_rooibos_bush_d_LP,,1,80,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_wild_rooibos_bush_e_LP,,1,70,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_searsia_lucida_f_LP,,1,120,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_searsia_lucida_g_LP,,1,110,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_didelta_spinosa_small_LP,,1,70,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_leipoldtia_schultzei_Small_LP,,1,45,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_leipoldtia_schultzei_Medium_LP,,1,55,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_cheiridopsis_succulent_a_LP,,1,35,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_cheiridopsis_succulent_b_LP,,1,35,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_cheiridopsis_succulent_c_LP,,1,40,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_crystalline_iceplant_a_LP,,1,30,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_crystalline_iceplant_b_LP,,1,30,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_othonna_cerarioides_e_LP,,1,50,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_othonna_cerarioides_f_LP,,1,45,40,,
+Plant,Namaqualand/Meshes/Foliage/LP/SM_othonna_cerarioides_g_LP,,1,45,40,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_gazania_a_LP,,1,30,50,,Small patches of wildflowers.
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_gazania_b_LP,,1,30,50,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_gazania_c_LP,,1,30,50,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_d_LP,,1,30,50,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_e_LP,,1,30,50,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_empodium_a_LP,,1,30,50,,
+Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_heliophila_small_LP,,1,30,50,,

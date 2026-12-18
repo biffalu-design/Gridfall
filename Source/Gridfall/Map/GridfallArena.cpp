@@ -683,6 +683,14 @@ void AGridfallArena::ScatterMesh(const FGridfallEnvironmentSpec& Spec, FRandomSt
 		return;
 	}
 
+	// Height column: size the mesh to that many units tall, whatever scale its pack used.
+	float BaseScale = Spec.Scale;
+	if (Spec.Height > 0.f)
+	{
+		const float MeshHeight = FMath::Max(Mesh->GetBounds().BoxExtent.Z * 2.f, 1.f);
+		BaseScale = Spec.Height / MeshHeight;
+	}
+
 	TArray<FTransform> Instances;
 	Instances.Reserve(Spec.Count);
 	for (int32 Try = 0; Try < Spec.Count * 4 && Instances.Num() < Spec.Count; ++Try)
@@ -694,7 +702,7 @@ void AGridfallArena::ScatterMesh(const FGridfallEnvironmentSpec& Spec, FRandomSt
 		}
 		const FVector Location(Spot.X, Spot.Y, GetGroundHeight(FVector(Spot.X, Spot.Y, 0.f)));
 		const FRotator Rotation(0.f, Random.FRandRange(0.f, 360.f), 0.f);
-		Instances.Add(FTransform(Rotation, Location, FVector(Spec.Scale * Random.FRandRange(0.7f, 1.3f))));
+		Instances.Add(FTransform(Rotation, Location, FVector(BaseScale * Random.FRandRange(0.7f, 1.3f))));
 	}
 	if (Instances.Num() == 0)
 	{
