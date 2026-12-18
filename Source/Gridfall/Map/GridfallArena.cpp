@@ -14,6 +14,13 @@ namespace
 {
 	// Engine basic shapes are 100 units across, centred on their pivot.
 	constexpr float BasicShapeSize = 100.f;
+
+	constexpr float BaseInsetFromEdge = 2000.f;
+	constexpr float BuildAreaOffsetY = 1300.f;
+	const FVector2D BuildAreaSize(2600.f, 1000.f);
+
+	/** Keeps buildings from hanging over the edge of a build area. */
+	constexpr float BuildAreaMargin = 150.f;
 }
 
 AGridfallArena::AGridfallArena()
@@ -61,7 +68,6 @@ void AGridfallArena::BuildBlockout()
 		return;
 	}
 
-	const float HalfX = MapSize.X * 0.5f;
 	const float HalfY = MapSize.Y * 0.5f;
 
 	// Ground, with its top surface at Z = 0.
@@ -72,10 +78,9 @@ void AGridfallArena::BuildBlockout()
 	AddBox(FVector(0.f, -HalfY + ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
 	AddBox(FVector(0.f,  HalfY - ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
 
-	// Team bases at the west and east ends.
-	const float BaseX = HalfX - 2000.f;
-	BuildBase(-BaseX, TeamAColor);
-	BuildBase( BaseX, TeamBColor);
+	// Team bases at the west and east ends. Cores are spawned by the game mode.
+	BuildBase(EGridfallTeam::A);
+	BuildBase(EGridfallTeam::B);
 
 	// Relay Stations.
 	const float RelayY = HalfY - 1300.f;
@@ -86,20 +91,55 @@ void AGridfallArena::BuildBlockout()
 	AddCylinder(FVector( 3900.f, 0.f, 0.f), 600.f, 120.f, RelayColor);  // Team B Outpost
 }
 
-void AGridfallArena::BuildBase(float CenterX, const FLinearColor& Color)
+void AGridfallArena::BuildBase(EGridfallTeam Team)
 {
-	const FLinearColor PadColor = Color * 0.35f;
-	const FLinearColor BuildAreaColor = Color * 0.6f;
+	const FLinearColor Color = GridfallTeams::GetTeamColor(Team);
+	const FVector Center = GetBaseCenter(Team);
 
 	// Base floor.
-	AddBox(FVector(CenterX, 0.f, 0.f), FVector(3100.f, 3900.f, 20.f), PadColor);
+	AddBox(Center, FVector(3100.f, 3900.f, 20.f), Color * 0.35f);
 
 	// One build area per player (two players per team).
-	AddBox(FVector(CenterX, -1300.f, 20.f), FVector(2600.f, 1000.f, 10.f), BuildAreaColor);
-	AddBox(FVector(CenterX,  1300.f, 20.f), FVector(2600.f, 1000.f, 10.f), BuildAreaColor);
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		const FBox2D Area = GetBuildArea(Team, Slot);
+		const FVector2D AreaCenter = Area.GetCenter();
+		const FVector2D AreaSize = Area.GetSize();
+		AddBox(FVector(AreaCenter.X, AreaCenter.Y, 20.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight - 20.f), Color * 0.6f);
+	}
+}
 
-	// The Core: destroy the enemy's to win.
-	AddCylinder(FVector(CenterX, 0.f, 20.f), 700.f, 900.f, Color);
+FVector AGridfallArena::GetBaseCenter(EGridfallTeam Team) const
+{
+	const float BaseX = MapSize.X * 0.5f - BaseInsetFromEdge;
+	return FVector(Team == EGridfallTeam::A ? -BaseX : BaseX, 0.f, 0.f);
+}
+
+FBox2D AGridfallArena::GetBuildArea(EGridfallTeam Team, int32 Slot) const
+{
+	const FVector Base = GetBaseCenter(Team);
+	const FVector2D Center(Base.X, Base.Y + (Slot == 0 ? -BuildAreaOffsetY : BuildAreaOffsetY));
+	return FBox2D(Center - BuildAreaSize * 0.5f, Center + BuildAreaSize * 0.5f);
+}
+
+bool AGridfallArena::IsInBuildArea(EGridfallTeam Team, const FVector& Location) const
+{
+	const FVector2D Point(Location.X, Location.Y);
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		const FBox2D Area = GetBuildArea(Team, Slot).ExpandBy(-BuildAreaMargin);
+		if (Area.IsInside(Point))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FVector AGridfallArena::GetRandomBuildLocation(EGridfallTeam Team) const
+{
+	const FBox2D Area = GetBuildArea(Team, FMath::RandRange(0, 1)).ExpandBy(-BuildAreaMargin - 100.f);
+	return FVector(FMath::FRandRange(Area.Min.X, Area.Max.X), FMath::FRandRange(Area.Min.Y, Area.Max.Y), BuildHeight);
 }
 
 UStaticMeshComponent* AGridfallArena::AddBox(const FVector& Location, const FVector& Size, const FLinearColor& Color)

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Core/GridfallTypes.h"
 #include "GridfallArena.generated.h"
 
 class UStaticMesh;
@@ -28,15 +29,21 @@ class GRIDFALL_API AGridfallArena : public AActor
 public:
 	AGridfallArena();
 
+	/** Centre of a team's base, on the ground. */
+	FVector GetBaseCenter(EGridfallTeam Team) const;
+
+	/** True if a building centred here would sit inside one of the team's build areas. */
+	bool IsInBuildArea(EGridfallTeam Team, const FVector& Location) const;
+
+	/** A random spot inside one of the team's build areas. */
+	FVector GetRandomBuildLocation(EGridfallTeam Team) const;
+
+	/** Height of the build pads' top surface. */
+	float GetBuildHeight() const { return BuildHeight; }
+
 	/** Map size in Unreal units (1 unit = 1 cm). */
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FVector2D MapSize = FVector2D(20000.f, 10800.f);
-
-	UPROPERTY(EditAnywhere, Category = "Arena")
-	FLinearColor TeamAColor = FLinearColor(0.10f, 0.35f, 1.00f);
-
-	UPROPERTY(EditAnywhere, Category = "Arena")
-	FLinearColor TeamBColor = FLinearColor(1.00f, 0.35f, 0.10f);
 
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FLinearColor RelayColor = FLinearColor(0.10f, 0.85f, 0.55f);
@@ -46,7 +53,12 @@ protected:
 
 private:
 	void BuildBlockout();
-	void BuildBase(float CenterX, const FLinearColor& Color);
+	void BuildBase(EGridfallTeam Team);
+
+	/** Build areas: one per player, two per team, north and south of the Core. */
+	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
+
+	static constexpr float BuildHeight = 30.f;
 
 	/** Adds a coloured box whose bottom sits at Location.Z. Size is in units. */
 	UStaticMeshComponent* AddBox(const FVector& Location, const FVector& Size, const FLinearColor& Color);

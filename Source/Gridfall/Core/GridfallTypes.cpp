@@ -1,0 +1,21 @@
+#include "Core/GridfallTypes.h"
+
+FLinearColor GridfallTeams::GetTeamColor(EGridfallTeam Team)
+{
+	switch (Team)
+	{
+	case EGridfallTeam::A: return FLinearColor(0.10f, 0.35f, 1.00f);
+	case EGridfallTeam::B: return FLinearColor(1.00f, 0.35f, 0.10f);
+	default:               return FLinearColor(0.5f, 0.5f, 0.5f);
+	}
+}
+
+EGridfallTeam GridfallTeams::GetOpponent(EGridfallTeam Team)
+{
+	switch (Team)
+	{
+	case EGridfallTeam::A: return EGridfallTeam::B;
+	case EGridfallTeam::B: return EGridfallTeam::A;
+	default:               return EGridfallTeam::None;
+	}
+}

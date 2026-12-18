@@ -1,0 +1,9 @@
+#include "Core/GridfallGameState.h"
+
+#include "Net/UnrealNetwork.h"
+
+void AGridfallGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AGridfallGameState, WinningTeam);
+}
