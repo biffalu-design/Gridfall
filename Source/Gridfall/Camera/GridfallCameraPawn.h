@@ -51,7 +51,7 @@ protected:
 
 	/** How far from the map centre the camera focus may travel (X, Y). */
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	FVector2D PanLimit = FVector2D(5400.f, 20000.f);
+	FVector2D PanLimit = FVector2D(10500.f, 16000.f);
 
 private:
 	void UpdateCameraOffset();

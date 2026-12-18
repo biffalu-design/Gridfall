@@ -146,6 +146,31 @@ struct FGridfallCardSpec
 };
 
 /**
+ * A neutral camp in a side lane, loaded from Data/Neutrals.csv. It shoots
+ * at both teams; the team that destroys it gets the Reward card's effect.
+ */
+struct FGridfallNeutralSpec
+{
+	FString Name;
+	FString Description;
+	FString Model;                 // which code-built building model to use
+	int32 Lane = 0;                // 0 = Left, 1 = Middle, 2 = Right
+	float Along = 0.f;             // distance from the map's centre line; >0 places one on each side
+	float MaxHealth = 1000.f;
+	float MaxArmor = 10.f;
+	float MaxShield = 0.f;
+	FVector Size = FVector(400.f, 400.f, 300.f);
+	float TurretDamage = 0.f;
+	float TurretInterval = 1.f;
+	float TurretRange = 0.f;
+	float TurretProjectileSpeed = 3000.f;
+	float TurretSplashRadius = 0.f;
+	float TurretAccuracy = 100.f;
+	int32 RewardCardId = INDEX_NONE; // card whose effect the destroying team gets
+	float RespawnTime = 0.f;         // seconds until it comes back; 0 = never
+};
+
+/**
  * Game content (units, buildings, cards, starter decks), read from the CSV
  * files in the project's Data folder. They're reloaded every time a match
  * starts, so numbers can be tuned without compiling.
@@ -162,6 +187,8 @@ namespace GridfallContent
 	GRIDFALL_API const TArray<FGridfallBuildingSpec>& GetBuildingSpecs();
 	GRIDFALL_API const TArray<FGridfallCardSpec>& GetCardSpecs();
 	GRIDFALL_API const TArray<FGridfallUnitUpgradeSpec>& GetUnitUpgradeSpecs();
+	GRIDFALL_API const TArray<FGridfallNeutralSpec>& GetNeutralSpecs();
+	GRIDFALL_API const FGridfallNeutralSpec* FindNeutral(int32 NeutralType);
 
 	GRIDFALL_API const FGridfallUnitSpec* FindUnit(int32 UnitType);
 	GRIDFALL_API const FGridfallBuildingSpec* FindBuilding(int32 BuildingType);

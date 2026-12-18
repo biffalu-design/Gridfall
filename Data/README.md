@@ -14,7 +14,7 @@ Units.csv, a card's `Building` column names a row in Buildings.csv, and
 Decks.csv names cards. If you rename something, rename it everywhere.
 
 Distances are in Unreal units (100 = 1 meter). A Trooper is about 140 tall,
-and the map is 40,000 long (top to bottom) and 10,800 wide.
+and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 
 ## Units.csv
 
@@ -126,6 +126,27 @@ unit's Accuracy and is multiplied by each rule that applies (distance,
 moving target, flying target, each obstruction, weather, high ground). A
 missed shot lands beside the target; splash damage still goes off where it
 lands.
+
+## Neutrals.csv (camps in the side lanes)
+
+The map has three lanes. The left lane has camps that give **economy**
+rewards, the right lane has camps that give **military** rewards, and the
+middle lane is for fighting the other team. A building's units fight in the
+lane in front of the build area it was placed in.
+
+Camps shoot at both teams. The team that lands the last hit gets the camp's
+Reward, and the camp comes back after RespawnTime.
+
+| Column | What it does |
+|---|---|
+| Name / Description | The camp's name and what it is. |
+| Lane | Left, Middle or Right. |
+| Along | Distance from the map's centre line. 0 = one camp in the middle; more than 0 = one camp on each team's half, that far from the centre. |
+| Model | Placeholder building model (same names as Buildings.csv). |
+| Health / Armor / Shield / Width / Height | Like buildings. Remember armor stops any hit smaller than it. |
+| TurretDamage ... TurretAccuracy | Its turret, same as Buildings.csv. Shoots the closest unit of either team. |
+| Reward | A card from Cards.csv whose effect the whole team gets: Resource cards give energy and income, Tactic cards a timed boost, Upgrade cards a permanent boost (stacks). Reward cards don't need to be in a deck. |
+| RespawnTime | Seconds until it comes back. 0 = never. |
 
 ## Fog of war and terrain
 

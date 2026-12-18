@@ -8,7 +8,8 @@ enum class EGridfallTeam : uint8
 {
 	None,
 	A,
-	B
+	B,
+	Neutral  // neutral camps in the side lanes; everyone can attack them
 };
 
 namespace GridfallTeams

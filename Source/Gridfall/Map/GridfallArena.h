@@ -36,8 +36,9 @@ struct FGridfallTree
  *
  * Layout (top of screen is north, world -Y). The map runs top to bottom:
  *   Team A base at the south end (+Y), Team B base at the north end (-Y).
- *   West and East Relays (energy), central Uplink (faster spawns),
- *   and one Outpost (vision) in front of each base.
+ *   Three lanes: Left (neutral camps with economy rewards), Middle (player
+ *   vs player) and Right (neutral camps with military rewards), separated
+ *   by hills and trees. Each base has a build area at the back of each lane.
  */
 UCLASS()
 class GRIDFALL_API AGridfallArena : public AActor
@@ -77,17 +78,24 @@ public:
 	FVector GetRandomBuildLocation(EGridfallTeam Team) const;
 
 	/**
-	 * Which weather zone a spot is in: "Fog" (west ridge), "AcidRain"
-	 * (east flats) or NAME_None. Used by combat accuracy.
+	 * Which weather zone a spot is in: "Fog" (middle of the left lane),
+	 * "AcidRain" (middle of the right lane) or NAME_None. Used by combat accuracy.
 	 */
 	FName GetWeatherAt(const FVector& Location) const;
+
+	/** Lanes: 0 = Left (economy camps), 1 = Middle (player vs player), 2 = Right (military camps). */
+	float GetLaneX(int32 Lane) const;
+	int32 GetNearestLane(const FVector& Location) const;
+
+	/** Where a unit with nothing to fight should walk next: up its lane, then at the enemy Core. */
+	FVector GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const;
 
 	/** Height of the build pads' top surface. */
 	float GetBuildHeight() const { return BuildHeight; }
 
 	/** Map size in Unreal units (1 unit = 1 cm). */
 	UPROPERTY(EditAnywhere, Category = "Arena")
-	FVector2D MapSize = FVector2D(10800.f, 40000.f);
+	FVector2D MapSize = FVector2D(21000.f, 32000.f);
 
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FLinearColor RelayColor = FLinearColor(0.10f, 0.85f, 0.55f);
@@ -114,13 +122,11 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_DestroyedTrees)
 	TArray<uint8> DestroyedTrees;
 
-	/** Build areas: one per player, two per team, west and east of the Core. */
+	/** Build areas: one per lane (0 left, 1 middle, 2 right) for each team. */
 	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
 
 	static constexpr float BuildHeight = 30.f;
 
-	/** How much of the map's width each weather band (west and east) covers. */
-	static constexpr float WeatherZoneFraction = 0.23f;
 
 	/** Adds a coloured box whose bottom sits at Location.Z. Size is in units. */
 	UStaticMeshComponent* AddBox(const FVector& Location, const FVector& Size, const FLinearColor& Color);

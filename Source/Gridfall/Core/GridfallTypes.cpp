@@ -6,6 +6,7 @@ FLinearColor GridfallTeams::GetTeamColor(EGridfallTeam Team)
 	{
 	case EGridfallTeam::A: return FLinearColor(0.10f, 0.35f, 1.00f);
 	case EGridfallTeam::B: return FLinearColor(1.00f, 0.35f, 0.10f);
+	case EGridfallTeam::Neutral: return FLinearColor(0.85f, 0.75f, 0.20f);
 	default:               return FLinearColor(0.5f, 0.5f, 0.5f);
 	}
 }

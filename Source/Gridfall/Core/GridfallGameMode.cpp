@@ -4,6 +4,7 @@
 #include "Camera/GridfallCameraPawn.h"
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallNeutral.h"
 #include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
@@ -77,8 +78,143 @@ void AGridfallGameMode::StartPlay()
 		}
 	}
 
+	SpawnNeutrals();
+
 	// Prototype: one bot opponent on Team B.
 	SpawnBot(EGridfallTeam::B);
+}
+
+void AGridfallGameMode::SpawnNeutrals()
+{
+	NeutralSpots.Reset();
+	const TArray<FGridfallNeutralSpec>& Specs = GridfallContent::GetNeutralSpecs();
+	for (int32 Type = 0; Type < Specs.Num(); ++Type)
+	{
+		const FGridfallNeutralSpec& Spec = Specs[Type];
+		const float LaneX = Arena->GetLaneX(Spec.Lane);
+
+		// Along > 0: one camp on each side of the centre line, so both teams have one equally close.
+		TArray<float> Ys;
+		if (Spec.Along > 0.f)
+		{
+			Ys = { Spec.Along, -Spec.Along };
+		}
+		else
+		{
+			Ys = { 0.f };
+		}
+		for (const float Y : Ys)
+		{
+			FNeutralSpot Spot;
+			Spot.NeutralType = Type;
+			Spot.Location = FVector(LaneX, Y, 0.f);
+			Spot.Location.Z = Arena->GetGroundHeight(Spot.Location);
+			SpawnNeutralAt(NeutralSpots.Add(Spot));
+		}
+	}
+}
+
+void AGridfallGameMode::SpawnNeutralAt(int32 SpotIndex)
+{
+	if (!NeutralSpots.IsValidIndex(SpotIndex))
+	{
+		return;
+	}
+	FNeutralSpot& Spot = NeutralSpots[SpotIndex];
+	Spot.RespawnAt = -1.f;
+
+	const FTransform SpawnTransform(FRotator::ZeroRotator, Spot.Location);
+	AGridfallNeutral* Camp = GetWorld()->SpawnActorDeferred<AGridfallNeutral>(
+		AGridfallNeutral::StaticClass(), SpawnTransform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Camp)
+	{
+		Camp->InitNeutral(Spot.NeutralType, SpotIndex);
+		Camp->FinishSpawning(SpawnTransform);
+	}
+}
+
+void AGridfallGameMode::OnNeutralDestroyed(int32 NeutralType, int32 SpotIndex, EGridfallTeam KillerTeam)
+{
+	const FGridfallNeutralSpec* Spec = GridfallContent::FindNeutral(NeutralType);
+	if (!Spec)
+	{
+		return;
+	}
+
+	if ((KillerTeam == EGridfallTeam::A || KillerTeam == EGridfallTeam::B) && Spec->RewardCardId != INDEX_NONE)
+	{
+		GrantCardEffect(KillerTeam, Spec->RewardCardId);
+		const FGridfallCardSpec* Reward = GridfallContent::FindCard(Spec->RewardCardId);
+		BroadcastMessage(FString::Printf(TEXT("%s team destroyed %s: %s"),
+			KillerTeam == EGridfallTeam::A ? TEXT("Blue") : TEXT("Orange"), *Spec->Name,
+			Reward ? *Reward->Description : TEXT("")));
+	}
+
+	if (NeutralSpots.IsValidIndex(SpotIndex) && Spec->RespawnTime > 0.f)
+	{
+		NeutralSpots[SpotIndex].RespawnAt = GetWorld()->GetTimeSeconds() + Spec->RespawnTime;
+	}
+}
+
+void AGridfallGameMode::GrantCardEffect(EGridfallTeam Team, int32 CardId)
+{
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!Card || !MatchState)
+	{
+		return;
+	}
+
+	const int32 TeamSlot = TeamIndex(Team);
+	switch (Card->Type)
+	{
+	case EGridfallCardType::Resource:
+		for (APlayerState* Player : MatchState->PlayerArray)
+		{
+			AGridfallPlayerState* GridfallPlayer = Cast<AGridfallPlayerState>(Player);
+			if (GridfallPlayer && GridfallPlayer->GetTeam() == Team)
+			{
+				GridfallPlayer->AddIncome(Card->IncomeBonus);
+				GridfallPlayer->AddEnergy(Card->InstantEnergy);
+			}
+		}
+		break;
+
+	case EGridfallCardType::Tactic:
+	{
+		const float EndTime = GetWorld()->GetTimeSeconds() + Card->EffectDuration;
+		FActiveBoost* Existing = Boosts[TeamSlot].FindByPredicate([CardId](const FActiveBoost& Boost) { return Boost.CardId == CardId; });
+		if (Existing)
+		{
+			Existing->EndTime = EndTime;
+		}
+		else
+		{
+			Boosts[TeamSlot].Add(FActiveBoost{ CardId, EndTime });
+		}
+		break;
+	}
+
+	case EGridfallCardType::Upgrade:
+		// Camp rewards stack: each kill adds another copy.
+		Boosts[TeamSlot].Add(FActiveBoost{ CardId, -1.f });
+		break;
+
+	default:
+		break;
+	}
+}
+
+void AGridfallGameMode::BroadcastMessage(const FString& Message)
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AGridfallPlayerController* Controller = Cast<AGridfallPlayerController>(It->Get()))
+		{
+			Controller->ClientShowMessage(Message);
+		}
+	}
 }
 
 void AGridfallGameMode::SpawnBot(EGridfallTeam Team)
@@ -121,6 +257,16 @@ void AGridfallGameMode::Tick(float DeltaSeconds)
 			{
 				GridfallPlayer->TickEnergy(DeltaSeconds);
 			}
+		}
+	}
+
+	// Bring destroyed neutral camps back.
+	const float Now = GetWorld()->GetTimeSeconds();
+	for (int32 SpotIndex = 0; SpotIndex < NeutralSpots.Num(); ++SpotIndex)
+	{
+		if (NeutralSpots[SpotIndex].RespawnAt >= 0.f && Now >= NeutralSpots[SpotIndex].RespawnAt)
+		{
+			SpawnNeutralAt(SpotIndex);
 		}
 	}
 }

@@ -12,6 +12,7 @@ namespace
 		TArray<FGridfallBuildingSpec> Buildings;
 		TArray<FGridfallCardSpec> Cards;
 		TArray<FGridfallUnitUpgradeSpec> Upgrades;
+		TArray<FGridfallNeutralSpec> Neutrals;
 		TMap<FString, float> Rules;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
@@ -573,6 +574,59 @@ namespace
 		}
 	}
 
+	void LoadNeutrals(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Neutrals.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallNeutralSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Name"));
+			if (Spec.Name.IsEmpty())
+			{
+				continue;
+			}
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+			Spec.Model = Table.Text(Row, TEXT("Model"));
+
+			const FString LaneText = Table.Text(Row, TEXT("Lane")).ToLower();
+			if (LaneText == TEXT("left"))         Spec.Lane = 0;
+			else if (LaneText == TEXT("middle"))  Spec.Lane = 1;
+			else if (LaneText == TEXT("right"))   Spec.Lane = 2;
+			else
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Lane should be Left, Middle or Right, not \"%s\""), *LaneText));
+				continue;
+			}
+			Spec.Along = FMath::Max(0.f, Table.Number(Row, TEXT("Along"), 0.f));
+			Spec.MaxHealth = FMath::Max(1.f, Table.Number(Row, TEXT("Health"), Spec.MaxHealth));
+			Spec.MaxArmor = FMath::Max(0.f, Table.Number(Row, TEXT("Armor"), Spec.MaxArmor));
+			Spec.MaxShield = FMath::Max(0.f, Table.Number(Row, TEXT("Shield"), Spec.MaxShield));
+			const float Width = FMath::Max(50.f, Table.Number(Row, TEXT("Width"), 400.f));
+			const float Height = FMath::Max(50.f, Table.Number(Row, TEXT("Height"), 300.f));
+			Spec.Size = FVector(Width, Width, Height);
+			Spec.TurretDamage = Table.Number(Row, TEXT("TurretDamage"), 0.f);
+			Spec.TurretInterval = FMath::Max(0.05f, Table.Number(Row, TEXT("TurretInterval"), Spec.TurretInterval));
+			Spec.TurretRange = Table.Number(Row, TEXT("TurretRange"), 0.f);
+			Spec.TurretProjectileSpeed = FMath::Max(100.f, Table.Number(Row, TEXT("TurretProjectileSpeed"), Spec.TurretProjectileSpeed));
+			Spec.TurretSplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("TurretSplashRadius"), 0.f));
+			Spec.TurretAccuracy = FMath::Clamp(Table.Number(Row, TEXT("TurretAccuracy"), 100.f), 0.f, 100.f);
+			Spec.RespawnTime = FMath::Max(0.f, Table.Number(Row, TEXT("RespawnTime"), 0.f));
+
+			const FString RewardName = Table.Text(Row, TEXT("Reward"));
+			Spec.RewardCardId = FindByName(Content.Cards, RewardName);
+			if (!RewardName.IsEmpty() && Spec.RewardCardId == INDEX_NONE)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Reward \"%s\" isn't in Cards.csv"), *RewardName));
+			}
+			else if (Spec.RewardCardId != INDEX_NONE && Content.Cards[Spec.RewardCardId].Type == EGridfallCardType::Building)
+			{
+				Table.Problem(Row, TEXT("Reward can't be a building card"));
+				Spec.RewardCardId = INDEX_NONE;
+			}
+			Content.Neutrals.Add(Spec);
+		}
+	}
+
 	void LoadRules(FContentStore& Content, TArray<FString>& Errors)
 	{
 		FCsvTable Table(TEXT("Combat.csv"), Errors);
@@ -659,6 +713,7 @@ TArray<FString> GridfallContent::Reload()
 		Unit.LevelUpCardId = Fresh.Cards.Add(Card);
 	}
 	LoadDecks(Fresh, Errors);
+	LoadNeutrals(Fresh, Errors);
 	LoadRules(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
@@ -694,6 +749,17 @@ const TArray<FGridfallCardSpec>& GridfallContent::GetCardSpecs()
 const TArray<FGridfallUnitUpgradeSpec>& GridfallContent::GetUnitUpgradeSpecs()
 {
 	return LoadedStore().Upgrades;
+}
+
+const TArray<FGridfallNeutralSpec>& GridfallContent::GetNeutralSpecs()
+{
+	return LoadedStore().Neutrals;
+}
+
+const FGridfallNeutralSpec* GridfallContent::FindNeutral(int32 NeutralType)
+{
+	const TArray<FGridfallNeutralSpec>& Specs = GetNeutralSpecs();
+	return Specs.IsValidIndex(NeutralType) ? &Specs[NeutralType] : nullptr;
 }
 
 const FGridfallUnitSpec* GridfallContent::FindUnit(int32 UnitType)

@@ -42,6 +42,9 @@ public:
 	/** Called by a Core when it is destroyed. */
 	void OnCoreDestroyed(EGridfallTeam LosingTeam);
 
+	/** Called by a neutral camp when it is destroyed: rewards the team that finished it and schedules its return. */
+	void OnNeutralDestroyed(int32 NeutralType, int32 SpotIndex, EGridfallTeam KillerTeam);
+
 	/** Team-wide effects from Tactic and Upgrade cards. */
 	float GetAttackSpeedMultiplier(EGridfallTeam Team, int32 UnitType) const;
 	float GetDamageTakenMultiplier(EGridfallTeam Team, int32 UnitType) const;
@@ -56,6 +59,23 @@ private:
 	bool CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const;
 	void PlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, int32 CardId, const FVector& Location);
 	void SpawnBot(EGridfallTeam Team);
+	void SpawnNeutrals();
+	void SpawnNeutralAt(int32 SpotIndex);
+
+	/** Gives every player on Team the effect of a card (neutral camp rewards). */
+	void GrantCardEffect(EGridfallTeam Team, int32 CardId);
+
+	/** Tells every human player something. */
+	void BroadcastMessage(const FString& Message);
+
+	/** A spot that holds a neutral camp. */
+	struct FNeutralSpot
+	{
+		int32 NeutralType = INDEX_NONE;
+		FVector Location = FVector::ZeroVector;
+		float RespawnAt = -1.f; // world time to bring it back; negative = not waiting
+	};
+	TArray<FNeutralSpot> NeutralSpots;
 
 	static int32 TeamIndex(EGridfallTeam Team) { return static_cast<int32>(Team); }
 
@@ -72,7 +92,7 @@ private:
 	};
 
 	/** Active boosts, indexed by team. */
-	TArray<FActiveBoost> Boosts[3];
+	TArray<FActiveBoost> Boosts[4];
 
 	/** Calls Visit for each boost on Team that applies to UnitType right now. */
 	template <typename VisitorType>

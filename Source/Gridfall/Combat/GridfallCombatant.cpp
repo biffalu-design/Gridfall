@@ -157,6 +157,10 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount, AActor* DamageInstiga
 	}
 
 	LastDamageTime = GetWorld()->GetTimeSeconds();
+	if (const AGridfallCombatant* Source = Cast<AGridfallCombatant>(DamageInstigator))
+	{
+		LastAttackerTeam = Source->GetTeam();
+	}
 	float Remaining = ModifyIncomingDamage(Amount);
 
 	const float HealthBefore = Health;
@@ -795,10 +799,10 @@ void AGridfallCombatant::TickModel(float DeltaSeconds)
 
 	ModelTime += DeltaSeconds;
 
-	// Face the enemy side at first.
+	// Face the enemy side at first: Team A's base is at the bottom (+Y) and faces north (-Y).
 	if (!bFacingSet && Team != EGridfallTeam::None)
 	{
-		FacingYaw = DesiredYaw = AimYaw = (Team == EGridfallTeam::B) ? 180.f : 0.f;
+		FacingYaw = DesiredYaw = AimYaw = (Team == EGridfallTeam::A) ? -90.f : 90.f;
 		bFacingSet = true;
 	}
 

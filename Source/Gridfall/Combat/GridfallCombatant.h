@@ -182,6 +182,9 @@ protected:
 	float BodyTopHeight = 100.f;
 	float BarWidth = 120.f;
 
+	/** Server: team of whoever hit it last (for neutral camp rewards). */
+	EGridfallTeam LastAttackerTeam = EGridfallTeam::None;
+
 	/** Server: world time of the last hit, for shield recharge. */
 	float LastDamageTime = -100.f;
 

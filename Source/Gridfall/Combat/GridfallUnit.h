@@ -56,6 +56,9 @@ protected:
 	/** Server: targeting, moving and fighting. */
 	void TickBehavior(float DeltaSeconds);
 
+	/** Server: with nothing to fight, walk up the unit's lane toward the enemy base. */
+	void MarchAlongLane(float DeltaSeconds);
+
 	/** Server: keeps the unit on the ground as it walks over hills (flyers keep their height above it). */
 	void SnapToGround();
 
@@ -119,6 +122,11 @@ protected:
 	float PowerScale = 1.f;
 
 	TWeakObjectPtr<AGridfallCombatant> Target;
+	bool bHadTarget = false;
+
+	/** Lane it fights in (0 left, 1 middle, 2 right); set from where it spawned. */
+	int32 Lane = INDEX_NONE;
+	FVector MarchPoint = FVector::ZeroVector;
 	TArray<TWeakObjectPtr<AGridfallUnit>> NearbyFriends;
 
 	float RetargetTimer = 0.f;

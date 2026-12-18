@@ -308,7 +308,8 @@ bool UGridfallVisionSubsystem::CanTeamSee(EGridfallTeam Team, const AGridfallCom
 	{
 		return false;
 	}
-	if (Target->GetTeam() == Team || Target->IsA<AGridfallCore>())
+	// Your own side, Cores and neutral camps are always known.
+	if (Target->GetTeam() == Team || Target->GetTeam() == EGridfallTeam::Neutral || Target->IsA<AGridfallCore>())
 	{
 		return true;
 	}

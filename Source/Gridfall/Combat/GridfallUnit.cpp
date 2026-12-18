@@ -175,13 +175,13 @@ void AGridfallUnit::TickExtraAbilities(AGridfallCombatant* CurrentTarget, float 
 bool AGridfallUnit::UseUtilityAbility(EGridfallAbility Ability, const TMap<FString, FString>& Settings, float& Cooldown, int32& UsesLeft,
 	AGridfallCombatant* CurrentTarget, float EdgeDistance)
 {
-	if (Cooldown > 0.f || UsesLeft == 0 || !CurrentTarget)
+	if (Cooldown > 0.f || UsesLeft == 0 || (!CurrentTarget && Ability != EGridfallAbility::Flare))
 	{
 		return false;
 	}
 
-	// "In a fight": going after something other than the far-off enemy Core, or close to it.
-	const bool bEngaged = !CurrentTarget->IsA<AGridfallCore>() || EdgeDistance <= Spec.AggroRange;
+	// "In a fight": has an enemy to go after.
+	const bool bEngaged = CurrentTarget != nullptr;
 	const float CooldownSetting = GridfallContent::GetSetting(Settings, TEXT("Cooldown"), 0.f);
 	UWorld* World = GetWorld();
 
@@ -189,10 +189,11 @@ bool AGridfallUnit::UseUtilityAbility(EGridfallAbility Ability, const TMap<FStri
 	{
 	case EGridfallAbility::Flare:
 	{
-		// Fire a flare ahead, toward whatever it's heading for, to light up the way.
-		FVector ToTarget = CurrentTarget->GetActorLocation() - GetActorLocation();
+		// Fire a flare ahead, at its target or up the lane, to light up the way.
+		const float MaxReach = GridfallContent::GetSetting(Settings, TEXT("Range"), 1600.f);
+		FVector ToTarget = (CurrentTarget ? CurrentTarget->GetActorLocation() : MarchPoint) - GetActorLocation();
 		ToTarget.Z = 0.f;
-		const float Reach = FMath::Min(ToTarget.Size(), GridfallContent::GetSetting(Settings, TEXT("Range"), 1600.f));
+		const float Reach = CurrentTarget ? FMath::Min(ToTarget.Size(), MaxReach) : MaxReach;
 		FVector Spot = GetActorLocation() + ToTarget.GetSafeNormal() * Reach;
 		if (const AGridfallArena* Arena = AGridfallArena::Find(World))
 		{
@@ -352,6 +353,36 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 	}
 }
 
+void AGridfallUnit::MarchAlongLane(float DeltaSeconds)
+{
+	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+	if (!Arena)
+	{
+		return;
+	}
+	if (Lane == INDEX_NONE)
+	{
+		// A unit fights in the lane in front of the build area it came from.
+		Lane = Arena->GetNearestLane(GetActorLocation());
+	}
+
+	MarchPoint = Arena->GetLaneMarchPoint(Team, Lane, GetActorLocation());
+	if (!Spec.bHealer)
+	{
+		TickExtraAbilities(nullptr, TNumericLimits<float>::Max());
+	}
+
+	FVector ToPoint = MarchPoint - GetActorLocation();
+	ToPoint.Z = 0.f;
+	if (ToPoint.Size() < 50.f)
+	{
+		return;
+	}
+	FVector Direction = ToPoint.GetSafeNormal() + ComputeSeparation();
+	Direction.Z = 0.f;
+	SetActorLocation(GetActorLocation() + Direction.GetSafeNormal() * Spec.MoveSpeed * DeltaSeconds);
+}
+
 void AGridfallUnit::SnapToGround()
 {
 	if (const AGridfallArena* Arena = AGridfallArena::Find(GetWorld()))
@@ -393,7 +424,8 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 
 	// Don't switch targets mid-charge or mid-dive.
 	const bool bCommitted = bCharging || bDiving;
-	if (!bCommitted && (RetargetTimer <= 0.f || !Target.IsValid() || !Target->IsAlive()))
+	const bool bLostTarget = bHadTarget && (!Target.IsValid() || !Target->IsAlive());
+	if (!bCommitted && (RetargetTimer <= 0.f || bLostTarget))
 	{
 		if (Spec.bHealer)
 		{
@@ -403,6 +435,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 		{
 			FindTarget();
 		}
+		bHadTarget = Target.IsValid();
 		RetargetTimer = RetargetInterval;
 	}
 
@@ -411,6 +444,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 	{
 		bCharging = false;
 		bDiving = false;
+		MarchAlongLane(DeltaSeconds);
 		return;
 	}
 
@@ -745,7 +779,6 @@ void AGridfallUnit::FindTarget()
 	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
 	AGridfallCombatant* Best = nullptr;
 	float BestDistance = Spec.AggroRange;
-	AGridfallCombatant* EnemyCore = nullptr;
 
 	NearbyFriends.Reset();
 
@@ -775,11 +808,6 @@ void AGridfallUnit::FindTarget()
 			continue;
 		}
 
-		if (Other->IsA<AGridfallCore>())
-		{
-			EnemyCore = Other;
-		}
-
 		if ((Other->IsFlying() && !Spec.bCanHitAir) || Other->IsCloaked())
 		{
 			continue;
@@ -798,8 +826,8 @@ void AGridfallUnit::FindTarget()
 		}
 	}
 
-	// Nothing nearby: march on the enemy Core.
-	Target = Best ? Best : EnemyCore;
+	// Nothing in reach: no target, so the unit marches up its lane (see MarchAlongLane).
+	Target = Best;
 }
 
 void AGridfallUnit::FindHealTarget()

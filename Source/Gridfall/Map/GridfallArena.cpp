@@ -19,17 +19,24 @@ namespace
 	// Engine basic shapes are 100 units across, centred on their pivot.
 	constexpr float BasicShapeSize = 100.f;
 
-	// Bases sit at the north and south ends. Each player gets a big build
-	// area on one side of their Core (west or east).
-	constexpr float BaseInsetFromEdge = 2600.f;
-	constexpr float BuildAreaOffsetX = 2700.f;
-	const FVector2D BuildAreaSize(3800.f, 3400.f);
+	// Three lanes run from base to base: Left (economy camps), Middle (player
+	// vs player) and Right (military camps). Lane centres along X:
+	const float LaneCenters[] = { -7000.f, 0.f, 7000.f };
+	constexpr float LaneWidth = 4200.f;
 
-	/** Weather bands stop this far from each end, so bases stay clear. */
-	constexpr float WeatherBaseClearance = 5500.f;
+	// Each base has one build area at the back of each lane, and the Core behind them.
+	constexpr float CoreInsetFromEdge = 1800.f;
+	constexpr float BuildAreaInsetFromEdge = 4400.f;
+	const FVector2D BuildAreaSize(4000.f, 3000.f);
+
+	/** Where a base's lanes start: units walk the lane until they pass the enemy's front line. */
+	constexpr float FrontLineInsetFromEdge = 6600.f;
 
 	/** Keeps buildings from hanging over the edge of a build area. */
 	constexpr float BuildAreaMargin = 150.f;
+
+	/** Weather covers the side lanes, away from the bases. */
+	constexpr float WeatherHalfLength = 7000.f;
 }
 
 AGridfallArena::AGridfallArena()
@@ -85,33 +92,58 @@ void AGridfallArena::BuildBlockout()
 		return;
 	}
 
-	const float HalfX = MapSize.X * 0.5f;
-	const float HalfY = MapSize.Y * 0.5f;
-
 	// Ground, with its top surface at Z = 0.
-	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.18f, 0.19f, 0.21f));
+	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.16f, 0.17f, 0.17f));
 
-	// Weather zones along the sides: western ridge (fog) and eastern flats (acid rain).
-	const float ZoneWidth = MapSize.X * WeatherZoneFraction;
-	const float ZoneLength = MapSize.Y - WeatherBaseClearance * 2.f;
-	AddBox(FVector(-HalfX + ZoneWidth * 0.5f, 0.f, 0.f), FVector(ZoneWidth, ZoneLength, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
-	AddBox(FVector( HalfX - ZoneWidth * 0.5f, 0.f, 0.f), FVector(ZoneWidth, ZoneLength, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
+	// Lane floors, slightly lighter so the three lanes read clearly.
+	const float LaneLength = MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f;
+	for (int32 Lane = 0; Lane < 3; ++Lane)
+	{
+		AddBox(FVector(LaneCenters[Lane], 0.f, 0.f), FVector(LaneWidth, LaneLength, 2.f), FLinearColor(0.22f, 0.23f, 0.24f));
+	}
+
+	// Weather over the middle of the side lanes: fog on the left, acid rain on the right.
+	AddBox(FVector(LaneCenters[0], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.27f, 0.28f, 0.31f));
+	AddBox(FVector(LaneCenters[2], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.23f, 0.25f, 0.18f));
 
 	// Team bases at the south (Team A) and north (Team B) ends. Cores are spawned by the game mode.
 	BuildBase(EGridfallTeam::A);
 	BuildBase(EGridfallTeam::B);
 
-	// Relay Stations.
-	const float RelayX = HalfX - 1300.f;
-	const float OutpostY = MapSize.Y * 0.195f;
-	AddCylinder(FVector(-RelayX, 0.f, 0.f), 800.f, 150.f, RelayColor);   // West Relay
-	AddCylinder(FVector( RelayX, 0.f, 0.f), 800.f, 150.f, RelayColor);   // East Relay
-	AddCylinder(FVector(0.f, 0.f, 0.f), 1200.f, 250.f, RelayColor);      // Uplink
-	AddCylinder(FVector(0.f,  OutpostY, 0.f), 600.f, 120.f, RelayColor); // Team A Outpost
-	AddCylinder(FVector(0.f, -OutpostY, 0.f), 600.f, 120.f, RelayColor); // Team B Outpost
-
 	BuildHills();
 	BuildTrees();
+}
+
+float AGridfallArena::GetLaneX(int32 Lane) const
+{
+	return LaneCenters[FMath::Clamp(Lane, 0, 2)];
+}
+
+int32 AGridfallArena::GetNearestLane(const FVector& Location) const
+{
+	int32 Best = 1;
+	for (int32 Lane = 0; Lane < 3; ++Lane)
+	{
+		if (FMath::Abs(Location.X - LaneCenters[Lane]) < FMath::Abs(Location.X - LaneCenters[Best]))
+		{
+			Best = Lane;
+		}
+	}
+	return Best;
+}
+
+FVector AGridfallArena::GetLaneMarchPoint(EGridfallTeam Team, int32 Lane, const FVector& Location) const
+{
+	// Team A starts at the bottom (+Y) and marches north (-Y); Team B the other way.
+	const float Forward = (Team == EGridfallTeam::A) ? -1.f : 1.f;
+	const float EnemyFront = Forward * (MapSize.Y * 0.5f - FrontLineInsetFromEdge);
+	if ((EnemyFront - Location.Y) * Forward > 300.f)
+	{
+		// Walk up the lane, drifting back to its centre line.
+		return FVector(GetLaneX(Lane), Location.Y + Forward * 800.f, 0.f);
+	}
+	// Past the enemy's front line: head for their Core.
+	return GetBaseCenter(GridfallTeams::GetOpponent(Team));
 }
 
 void AGridfallArena::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -141,14 +173,18 @@ AGridfallArena* AGridfallArena::Find(const UWorld* World)
 
 void AGridfallArena::BuildHills()
 {
-	// Test hills, mirrored through the map centre so both sides are fair.
+	// Test hills, mirrored north-south so both teams get the same map.
+	// Most sit in the rough ground between lanes; a couple give high ground in the middle lane.
 	// Center X, Center Y, Radius, Height.
 	const FVector4f Layout[] =
 	{
-		FVector4f(-2600.f,  4500.f, 1800.f, 450.f),
-		FVector4f( 3000.f, 10500.f, 1500.f, 380.f),
-		FVector4f( 1200.f,  1800.f, 1200.f, 300.f),
-		FVector4f(-3500.f, 12800.f, 1000.f, 260.f),
+		FVector4f(-3500.f, 3000.f, 1300.f, 420.f),
+		FVector4f( 3500.f, 3000.f, 1300.f, 420.f),
+		FVector4f(-3500.f, 7600.f, 1000.f, 320.f),
+		FVector4f( 3500.f, 7600.f, 1000.f, 320.f),
+		FVector4f(  900.f, 4600.f,  800.f, 220.f),
+		FVector4f(-9800.f, 1500.f, 1100.f, 380.f),
+		FVector4f( 9800.f, 1500.f, 1100.f, 380.f),
 	};
 
 	Hills.Reset();
@@ -157,7 +193,7 @@ void AGridfallArena::BuildHills()
 		for (const float Mirror : { 1.f, -1.f })
 		{
 			FGridfallHill Hill;
-			Hill.Center = FVector2D(Entry.X * Mirror, Entry.Y * Mirror);
+			Hill.Center = FVector2D(Entry.X, Entry.Y * Mirror);
 			Hill.Radius = Entry.Z;
 			Hill.Height = Entry.W;
 			Hills.Add(Hill);
@@ -171,14 +207,19 @@ void AGridfallArena::BuildHills()
 
 void AGridfallArena::BuildTrees()
 {
-	// Groves: Center X, Center Y, Radius, tree count. Mirrored like the hills.
+	// Groves: Center X, Center Y, Radius, tree count. Mirrored north-south like the hills.
 	const FVector4f Groves[] =
 	{
-		FVector4f( 1800.f,  5600.f, 900.f, 14.f),
-		FVector4f(-3700.f,  8600.f, 800.f, 12.f),
-		FVector4f( -600.f, 12400.f, 650.f,  9.f),
-		FVector4f( 3700.f,  1300.f, 700.f,  9.f),
-		FVector4f(-1900.f,  -600.f, 500.f,  6.f),
+		FVector4f(-3500.f,  800.f, 700.f, 10.f),
+		FVector4f( 3500.f,  800.f, 700.f, 10.f),
+		FVector4f(-3500.f, 5300.f, 650.f,  9.f),
+		FVector4f( 3500.f, 5300.f, 650.f,  9.f),
+		FVector4f(-1300.f, 7000.f, 450.f,  5.f),
+		FVector4f( 1500.f, 1800.f, 400.f,  4.f),
+		FVector4f(-7000.f, 3400.f, 500.f,  6.f),
+		FVector4f( 7000.f, 3400.f, 500.f,  6.f),
+		FVector4f(-9900.f, 5600.f, 550.f,  6.f),
+		FVector4f( 9900.f, 5600.f, 550.f,  6.f),
 	};
 
 	// Fixed seed: every machine must grow the same trees.
@@ -215,7 +256,7 @@ void AGridfallArena::BuildTrees()
 			for (const FVector2D& Spot : Spots)
 			{
 				FGridfallTree Tree;
-				Tree.Location = FVector(Spot.X * Mirror, Spot.Y * Mirror, 0.f);
+				Tree.Location = FVector(Spot.X, Spot.Y * Mirror, 0.f);
 				Tree.Location.Z = GetGroundHeight(Tree.Location);
 				Tree.Height = Random.FRandRange(440.f, 600.f);
 				Tree.Radius = Tree.Height * 0.25f;
@@ -338,13 +379,15 @@ void AGridfallArena::RefreshTrees()
 void AGridfallArena::BuildBase(EGridfallTeam Team)
 {
 	const FLinearColor Color = GridfallTeams::GetTeamColor(Team);
-	const FVector Center = GetBaseCenter(Team);
+	const float Side = (Team == EGridfallTeam::A) ? 1.f : -1.f;
+	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
+	const float FloorDepth = MapSize.Y * 0.5f - FloorFront;
 
-	// Base floor.
-	AddBox(Center, FVector(BuildAreaOffsetX * 2.f + BuildAreaSize.X + 400.f, BuildAreaSize.Y + 600.f, 20.f), Color * 0.35f);
+	// Base floor across the whole width.
+	AddBox(FVector(0.f, Side * (FloorFront + FloorDepth * 0.5f), 0.f), FVector(MapSize.X - 400.f, FloorDepth, 20.f), Color * 0.3f);
 
-	// One build area per player (two players per team).
-	for (int32 Slot = 0; Slot < 2; ++Slot)
+	// One build area per lane. A building's units fight in the lane in front of it.
+	for (int32 Slot = 0; Slot < 3; ++Slot)
 	{
 		const FBox2D Area = GetBuildArea(Team, Slot);
 		const FVector2D AreaCenter = Area.GetCenter();
@@ -355,18 +398,15 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 
 FName AGridfallArena::GetWeatherAt(const FVector& Location) const
 {
-	const float HalfX = MapSize.X * 0.5f;
-	const float HalfY = MapSize.Y * 0.5f;
-	if (FMath::Abs(Location.Y) > HalfY - WeatherBaseClearance)
+	if (FMath::Abs(Location.Y) > WeatherHalfLength)
 	{
 		return NAME_None;
 	}
-	const float ZoneWidth = MapSize.X * WeatherZoneFraction;
-	if (Location.X < -HalfX + ZoneWidth)
+	if (FMath::Abs(Location.X - LaneCenters[0]) <= LaneWidth * 0.5f)
 	{
 		return TEXT("Fog");
 	}
-	if (Location.X > HalfX - ZoneWidth)
+	if (FMath::Abs(Location.X - LaneCenters[2]) <= LaneWidth * 0.5f)
 	{
 		return TEXT("AcidRain");
 	}
@@ -376,21 +416,21 @@ FName AGridfallArena::GetWeatherAt(const FVector& Location) const
 FVector AGridfallArena::GetBaseCenter(EGridfallTeam Team) const
 {
 	// Team A is at the south end (bottom of the screen), Team B at the north end.
-	const float BaseY = MapSize.Y * 0.5f - BaseInsetFromEdge;
-	return FVector(0.f, Team == EGridfallTeam::A ? BaseY : -BaseY, 0.f);
+	const float CoreY = MapSize.Y * 0.5f - CoreInsetFromEdge;
+	return FVector(0.f, Team == EGridfallTeam::A ? CoreY : -CoreY, 0.f);
 }
 
 FBox2D AGridfallArena::GetBuildArea(EGridfallTeam Team, int32 Slot) const
 {
-	const FVector Base = GetBaseCenter(Team);
-	const FVector2D Center(Base.X + (Slot == 0 ? -BuildAreaOffsetX : BuildAreaOffsetX), Base.Y);
+	const float AreaY = MapSize.Y * 0.5f - BuildAreaInsetFromEdge;
+	const FVector2D Center(GetLaneX(Slot), Team == EGridfallTeam::A ? AreaY : -AreaY);
 	return FBox2D(Center - BuildAreaSize * 0.5f, Center + BuildAreaSize * 0.5f);
 }
 
 bool AGridfallArena::IsInBuildArea(EGridfallTeam Team, const FVector& Location) const
 {
 	const FVector2D Point(Location.X, Location.Y);
-	for (int32 Slot = 0; Slot < 2; ++Slot)
+	for (int32 Slot = 0; Slot < 3; ++Slot)
 	{
 		const FBox2D Area = GetBuildArea(Team, Slot).ExpandBy(-BuildAreaMargin);
 		if (Area.IsInside(Point))
@@ -403,7 +443,7 @@ bool AGridfallArena::IsInBuildArea(EGridfallTeam Team, const FVector& Location) 
 
 FVector AGridfallArena::GetRandomBuildLocation(EGridfallTeam Team) const
 {
-	const FBox2D Area = GetBuildArea(Team, FMath::RandRange(0, 1)).ExpandBy(-BuildAreaMargin - 100.f);
+	const FBox2D Area = GetBuildArea(Team, FMath::RandRange(0, 2)).ExpandBy(-BuildAreaMargin - 100.f);
 	return FVector(FMath::FRandRange(Area.Min.X, Area.Max.X), FMath::FRandRange(Area.Min.Y, Area.Max.Y), BuildHeight);
 }
 

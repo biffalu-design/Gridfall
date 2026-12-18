@@ -12,3 +12,7 @@ Capacitor Burst,Resource,0,,,90,,,,,+90 energy now.
 Reactor Coupling,Resource,40,,4,,,,,,+4 energy per second for the rest of the match.
 Elite Barracks,Building,160,Elite Barracks,,,,,,,Spawns Elites: cloaked melee assassins whose first hit crits.
 Motor Pool,Building,90,Motor Pool,,,,,,,Spawns Wheels: a fast scout with long sight.
+Scrap Salvage,Resource,0,,1,75,,,,,+75 energy now and +1 energy per second for the rest of the match. (Reward from Scrap Depot camps.)
+Reactor Salvage,Resource,0,,3,150,,,,,+150 energy now and +3 energy per second for the rest of the match. (Reward from the Reactor Ruin.)
+Armory Cache,Tactic,0,,,,,90,1.2,1,Your units attack 20% faster for 90 seconds. (Reward from Armory Outpost camps.)
+War Forge Plans,Upgrade,0,,,,,,1.1,0.9,Your units attack 10% faster and take 10% less damage for the rest of the match. Stacks. (Reward from the War Forge.)
