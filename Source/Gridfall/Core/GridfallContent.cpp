@@ -795,6 +795,7 @@ namespace
 			Spec.Brightness = FMath::Max(0.f, Table.Number(Row, TEXT("Brightness"), 1.f));
 			Spec.ColorParam = Table.Text(Row, TEXT("ColorParam")).TrimStartAndEnd();
 			Spec.ScaleParam = Table.Text(Row, TEXT("ScaleParam")).TrimStartAndEnd();
+			Spec.Lifetime = FMath::Clamp(Table.Number(Row, TEXT("Lifetime"), 1.5f), 0.1f, 30.f);
 			Content.Effects.Add(Spec.Name.ToLower(), Spec);
 		}
 	}

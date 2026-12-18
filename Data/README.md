@@ -204,6 +204,7 @@ missing on this PC, or a blank row, falls back to the game's built-in effect.
 | Brightness | Multiplies the team color handed to the effect. |
 | ColorParam | The effect's own color setting that gets the team color (the laser pack's is `Color`). Blank = keep its colors. |
 | ScaleParam | The effect's own size setting, if it has one (the laser pack's is `Scale`). Blank = resize the whole effect. |
+| Lifetime | Seconds until the effect is removed (it stops making new smoke/sparks at 60% of this). Default 1.5. |
 
 ## Environment.csv (ground, trees, rocks, plants)
 

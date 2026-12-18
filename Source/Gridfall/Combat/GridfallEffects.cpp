@@ -137,6 +137,21 @@ namespace
 			Effect->SetVariableLinearColor(FName(*Spec->ColorParam), EffectColor * Spec->Brightness);
 		}
 		Effect->Activate(true);
+
+		// Cut it short: stop making new particles at 60% of Lifetime, then remove it at Lifetime.
+		// Many of these packs leave smoke hanging around for ages, which clutters the battlefield.
+		const float Lifetime = Spec->Lifetime;
+		FTimerHandle StopHandle;
+		World->GetTimerManager().SetTimer(StopHandle, FTimerDelegate::CreateWeakLambda(Effect, [Effect]()
+		{
+			Effect->Deactivate();
+		}), Lifetime * 0.6f, false);
+		FTimerHandle RemoveHandle;
+		World->GetTimerManager().SetTimer(RemoveHandle, FTimerDelegate::CreateWeakLambda(Effect, [Effect]()
+		{
+			Effect->DeactivateImmediate();
+			Effect->DestroyComponent();
+		}), Lifetime, false);
 		return Effect;
 	}
 

@@ -168,6 +168,7 @@ struct FGridfallEffectSpec
 	float Brightness = 1.f;  // multiplies the team color passed to the effect
 	FString ColorParam;      // the effect's color setting that gets the team color (blank = none)
 	FString ScaleParam;      // the effect's size setting, if it has one (blank = resize the whole effect)
+	float Lifetime = 1.5f;   // seconds until it's removed, however long the effect itself would run
 };
 
 /** One map dressing entry from Data/Environment.csv: a ground texture, tree, rock or plant. */
