@@ -9,9 +9,20 @@ enum class EGridfallAbility : uint8
 	FragGrenade,   // Trooper: lobs a grenade that splashes and knocks back
 	Charge,        // Bruiser: dashes into melee, first hit is doubled and knocks back
 	DiveBomb,      // Wasp Drone: crashes into an enemy building and explodes
-	PiercingShot,  // Railgunner: every shot passes through everything in a line
-	ShieldPulse    // Medic Bot: recharges the shields of nearby allies
+	PiercingShot,  // every shot passes through everything in a line
+	ShieldPulse,   // Medic Bot: recharges the shields of nearby allies
+
+	// Designed in the data but not built yet (they do nothing in game).
+	Mark,          // Railgunner: marked target loses armor as its armor blocks damage
+	CloakedStrike, // Elite: cloaked until its first attack, which crits
+	Summon         // calls in other units (e.g. The Trio's Cyber Hound)
 };
+
+/** Whether the game can actually perform this ability yet. */
+inline bool IsAbilityBuilt(EGridfallAbility Ability)
+{
+	return Ability != EGridfallAbility::Mark && Ability != EGridfallAbility::CloakedStrike && Ability != EGridfallAbility::Summon;
+}
 
 /**
  * Stats for one unit type, loaded from Data/Units.csv.
@@ -39,10 +50,36 @@ struct FGridfallUnitSpec
 	bool bCylinder = false;       // placeholder body shape
 	FVector BodySize = FVector(100.f);
 	EGridfallAbility Ability = EGridfallAbility::None;
-	float AbilityCooldown = 10.f;
-	float AbilityDamage = 0.f;    // meaning depends on the ability, see Data/README.md
-	float AbilityRadius = 0.f;
-	float AbilityRange = 0.f;
+	/** Everything in the AbilitySettings column, e.g. "Cooldown=8, Damage=35". Keys are lower case. */
+	TMap<FString, FString> AbilitySettings;
+
+	// Common settings, filled from AbilitySettings.
+	float AbilityCooldown = 0.f;  // Cooldown
+	float AbilityDamage = 0.f;    // Damage (Restore for ShieldPulse)
+	float AbilityRadius = 0.f;    // Radius (Width for PiercingShot)
+	float AbilityRange = 0.f;     // Range
+};
+
+/** One change to a stat, e.g. "Armor+8" or "AttackInterval*0.8". */
+struct FGridfallStatChange
+{
+	FString Stat;
+	TCHAR Operation = TEXT('+'); // + - * =
+	float Value = 0.f;
+};
+
+/** One upgrade a unit can get, from Data/UnitUpgrades.csv. */
+struct FGridfallUnitUpgradeSpec
+{
+	FString Name;
+	int32 UnitType = INDEX_NONE;
+	int32 Order = 1;          // which upgrade this is for the unit (1st, 2nd, ...)
+	int32 SquadMember = 0;    // 0 = every squad member, 1..N = only that member
+	int32 Cost = 0;           // energy
+	FString Description;
+	TArray<FGridfallStatChange> StatChanges;
+	EGridfallAbility Ability = EGridfallAbility::None; // ability it adds, if any
+	TMap<FString, FString> AbilitySettings;
 };
 
 /** Stats for one building type, loaded from Data/Buildings.csv. */
@@ -102,6 +139,7 @@ namespace GridfallContent
 	GRIDFALL_API const TArray<FGridfallUnitSpec>& GetUnitSpecs();
 	GRIDFALL_API const TArray<FGridfallBuildingSpec>& GetBuildingSpecs();
 	GRIDFALL_API const TArray<FGridfallCardSpec>& GetCardSpecs();
+	GRIDFALL_API const TArray<FGridfallUnitUpgradeSpec>& GetUnitUpgradeSpecs();
 
 	GRIDFALL_API const FGridfallUnitSpec* FindUnit(int32 UnitType);
 	GRIDFALL_API const FGridfallBuildingSpec* FindBuilding(int32 BuildingType);

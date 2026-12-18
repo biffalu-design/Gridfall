@@ -170,8 +170,10 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 
 	if (Spec.ProjectileSpeed <= 0.f)
 	{
-		// Melee: a short, thick flash and an immediate hit.
-		MulticastShowBeam(GetAimPoint(), Victim->GetAimPoint(), FLinearColor(1.f, 0.85f, 0.5f), 40.f);
+		// Instant hit: a thin rail beam at range, a short thick flash in melee.
+		const bool bRanged = Spec.Range > 300.f;
+		MulticastShowBeam(GetAimPoint(), Victim->GetAimPoint(),
+			bRanged ? FLinearColor(0.5f, 0.9f, 1.f) : FLinearColor(1.f, 0.85f, 0.5f), bRanged ? 18.f : 40.f);
 		Victim->ReceiveCombatDamage(Amount);
 		return;
 	}

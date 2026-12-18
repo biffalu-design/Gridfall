@@ -11,6 +11,7 @@ namespace
 		TArray<FGridfallUnitSpec> Units;
 		TArray<FGridfallBuildingSpec> Buildings;
 		TArray<FGridfallCardSpec> Cards;
+		TArray<FGridfallUnitUpgradeSpec> Upgrades;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
 		bool bLoaded = false;
@@ -219,6 +220,9 @@ namespace
 			{ TEXT("divebomb"), EGridfallAbility::DiveBomb },
 			{ TEXT("piercingshot"), EGridfallAbility::PiercingShot },
 			{ TEXT("shieldpulse"), EGridfallAbility::ShieldPulse },
+			{ TEXT("mark"), EGridfallAbility::Mark },
+			{ TEXT("cloakedstrike"), EGridfallAbility::CloakedStrike },
+			{ TEXT("summon"), EGridfallAbility::Summon },
 		};
 		const FString Key = Text.Replace(TEXT(" "), TEXT("")).ToLower();
 		if (Key.IsEmpty())
@@ -235,6 +239,91 @@ namespace
 			}
 		}
 		return false;
+	}
+
+	/** "Cooldown=8, Damage=35" -> { cooldown: 8, damage: 35 }. Returns false on a malformed piece. */
+	bool ParseSettings(const FString& Text, TMap<FString, FString>& Out, FString& OutBadPiece)
+	{
+		TArray<FString> Pieces;
+		Text.Replace(TEXT(";"), TEXT(",")).ParseIntoArray(Pieces, TEXT(","), true);
+		for (const FString& RawPiece : Pieces)
+		{
+			const FString Piece = RawPiece.TrimStartAndEnd();
+			FString Key, Value;
+			if (Piece.IsEmpty())
+			{
+				continue;
+			}
+			if (!Piece.Split(TEXT("="), &Key, &Value))
+			{
+				OutBadPiece = Piece;
+				return false;
+			}
+			Out.Add(Key.TrimStartAndEnd().Replace(TEXT(" "), TEXT("")).ToLower(), Value.TrimStartAndEnd());
+		}
+		return true;
+	}
+
+	float SettingNumber(const TMap<FString, FString>& Settings, const TCHAR* Key, float Default)
+	{
+		const FString* Text = Settings.Find(FString(Key).ToLower());
+		float Value = Default;
+		return (Text && LexTryParseString(Value, **Text)) ? Value : Default;
+	}
+
+	const TCHAR* const UpgradableStats[] =
+	{
+		TEXT("Health"), TEXT("Armor"), TEXT("Shield"), TEXT("Damage"), TEXT("AttackInterval"), TEXT("Range"),
+		TEXT("AggroRange"), TEXT("MoveSpeed"), TEXT("ProjectileSpeed"), TEXT("SplashRadius")
+	};
+
+	/** "Armor+8, AttackInterval*0.8" -> stat changes. Returns false and the bad piece on error. */
+	bool ParseStatChanges(const FString& Text, TArray<FGridfallStatChange>& Out, FString& OutBadPiece)
+	{
+		TArray<FString> Pieces;
+		Text.Replace(TEXT(";"), TEXT(",")).ParseIntoArray(Pieces, TEXT(","), true);
+		for (const FString& RawPiece : Pieces)
+		{
+			const FString Piece = RawPiece.Replace(TEXT(" "), TEXT(""));
+			if (Piece.IsEmpty())
+			{
+				continue;
+			}
+			int32 OpIndex = INDEX_NONE;
+			for (int32 Index = 1; Index < Piece.Len(); ++Index)
+			{
+				const TCHAR Char = Piece[Index];
+				if (Char == TEXT('+') || Char == TEXT('-') || Char == TEXT('*') || Char == TEXT('='))
+				{
+					OpIndex = Index;
+					break;
+				}
+			}
+			FGridfallStatChange Change;
+			if (OpIndex == INDEX_NONE || !LexTryParseString(Change.Value, *Piece.Mid(OpIndex + 1)))
+			{
+				OutBadPiece = Piece;
+				return false;
+			}
+			Change.Stat = Piece.Left(OpIndex);
+			Change.Operation = Piece[OpIndex];
+			bool bKnown = false;
+			for (const TCHAR* Stat : UpgradableStats)
+			{
+				if (Change.Stat.Equals(Stat, ESearchCase::IgnoreCase))
+				{
+					Change.Stat = Stat;
+					bKnown = true;
+				}
+			}
+			if (!bKnown)
+			{
+				OutBadPiece = Piece;
+				return false;
+			}
+			Out.Add(Change);
+		}
+		return true;
 	}
 
 	bool ParseCardType(const FString& Text, EGridfallCardType& Out)
@@ -280,10 +369,15 @@ namespace
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
 			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
 			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
-			Spec.AbilityCooldown = FMath::Max(0.f, Table.Number(Row, TEXT("AbilityCooldown"), Spec.AbilityCooldown));
-			Spec.AbilityDamage = Table.Number(Row, TEXT("AbilityDamage"), 0.f);
-			Spec.AbilityRadius = Table.Number(Row, TEXT("AbilityRadius"), 0.f);
-			Spec.AbilityRange = Table.Number(Row, TEXT("AbilityRange"), 0.f);
+			FString BadPiece;
+			if (!ParseSettings(Table.Text(Row, TEXT("AbilitySettings")), Spec.AbilitySettings, BadPiece))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("AbilitySettings piece \"%s\" should look like Name=Number"), *BadPiece));
+			}
+			Spec.AbilityCooldown = FMath::Max(0.f, SettingNumber(Spec.AbilitySettings, TEXT("Cooldown"), 0.f));
+			Spec.AbilityDamage = SettingNumber(Spec.AbilitySettings, TEXT("Damage"), SettingNumber(Spec.AbilitySettings, TEXT("Restore"), 0.f));
+			Spec.AbilityRadius = SettingNumber(Spec.AbilitySettings, TEXT("Radius"), SettingNumber(Spec.AbilitySettings, TEXT("Width"), 0.f));
+			Spec.AbilityRange = SettingNumber(Spec.AbilitySettings, TEXT("Range"), 0.f);
 			const float Width = FMath::Max(10.f, Table.Number(Row, TEXT("Width"), 80.f));
 			const float Height = FMath::Max(10.f, Table.Number(Row, TEXT("Height"), 120.f));
 			Spec.BodySize = FVector(Width, Width, Height);
@@ -291,7 +385,7 @@ namespace
 			const FString AbilityText = Table.Text(Row, TEXT("Ability"));
 			if (!ParseAbility(AbilityText, Spec.Ability))
 			{
-				Table.Problem(Row, FString::Printf(TEXT("unknown Ability \"%s\" (use None, FragGrenade, Charge, DiveBomb, PiercingShot or ShieldPulse)"), *AbilityText));
+				Table.Problem(Row, FString::Printf(TEXT("unknown Ability \"%s\" (see Data/README.md for the list)"), *AbilityText));
 				Spec.Ability = EGridfallAbility::None;
 			}
 			Content.Units.Add(Spec);
@@ -396,6 +490,52 @@ namespace
 		}
 	}
 
+	void LoadUpgrades(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("UnitUpgrades.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallUnitUpgradeSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Upgrade"));
+			const FString UnitName = Table.Text(Row, TEXT("Unit"));
+			Spec.UnitType = FindByName(Content.Units, UnitName);
+			if (Spec.UnitType == INDEX_NONE)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("Unit \"%s\" isn't in Units.csv, skipped"), *UnitName));
+				continue;
+			}
+			if (Spec.Name.IsEmpty())
+			{
+				Table.Problem(Row, TEXT("has no Upgrade name, skipped"));
+				continue;
+			}
+			Spec.Order = FMath::Max(1, Table.Integer(Row, TEXT("Order"), 1));
+			Spec.SquadMember = FMath::Max(0, Table.Integer(Row, TEXT("SquadMember"), 0));
+			if (Spec.SquadMember > Content.Units[Spec.UnitType].SquadSize)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("SquadMember %d, but %s only has %d per squad"), Spec.SquadMember, *UnitName, Content.Units[Spec.UnitType].SquadSize));
+			}
+			Spec.Cost = FMath::Max(0, Table.Integer(Row, TEXT("Cost"), 0));
+			Spec.Description = Table.Text(Row, TEXT("Description"));
+
+			FString BadPiece;
+			if (!ParseStatChanges(Table.Text(Row, TEXT("StatChanges")), Spec.StatChanges, BadPiece))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("StatChanges piece \"%s\" should look like Armor+8 (a stat name, + - * or =, a number)"), *BadPiece));
+			}
+			const FString AbilityText = Table.Text(Row, TEXT("Ability"));
+			if (!ParseAbility(AbilityText, Spec.Ability))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("unknown Ability \"%s\""), *AbilityText));
+			}
+			if (!ParseSettings(Table.Text(Row, TEXT("AbilitySettings")), Spec.AbilitySettings, BadPiece))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("AbilitySettings piece \"%s\" should look like Name=Number"), *BadPiece));
+			}
+			Content.Upgrades.Add(Spec);
+		}
+	}
+
 	void LoadDecks(FContentStore& Content, TArray<FString>& Errors)
 	{
 		FCsvTable Table(TEXT("Decks.csv"), Errors);
@@ -450,6 +590,7 @@ TArray<FString> GridfallContent::Reload()
 	LoadUnits(Fresh, Errors);
 	LoadBuildings(Fresh, Errors);
 	LoadCards(Fresh, Errors);
+	LoadUpgrades(Fresh, Errors);
 	LoadDecks(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
@@ -474,6 +615,11 @@ const TArray<FGridfallBuildingSpec>& GridfallContent::GetBuildingSpecs()
 const TArray<FGridfallCardSpec>& GridfallContent::GetCardSpecs()
 {
 	return LoadedStore().Cards;
+}
+
+const TArray<FGridfallUnitUpgradeSpec>& GridfallContent::GetUnitUpgradeSpecs()
+{
+	return LoadedStore().Upgrades;
 }
 
 const FGridfallUnitSpec* GridfallContent::FindUnit(int32 UnitType)

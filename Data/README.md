@@ -1,6 +1,6 @@
 # Gridfall game data
 
-Everything about units, buildings and cards lives in these four files.
+Everything about units, buildings and cards lives in these five files.
 Open them in Excel, Google Sheets or any text editor. The game reads them
 every time you press **Play**, so you don't need to compile or restart
 Unreal after changing a number. Save the file and press Play again.
@@ -35,21 +35,44 @@ and the map is 20,000 wide.
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
 | CanHitAir | yes or no. |
 | Healer | yes or no. Healers heal allies instead of attacking. |
-| Ability | The unit's signature ability: None, FragGrenade, Charge, DiveBomb, PiercingShot or ShieldPulse. |
-| AbilityCooldown | Seconds between uses. |
-| AbilityDamage / AbilityRadius / AbilityRange | Ability numbers. What they mean depends on the ability (see below). |
+| Ability | The unit's signature ability (list below). |
+| AbilitySettings | The ability's numbers, written like `Cooldown=8, Damage=35, Radius=220`. Which names an ability uses is in the list below. |
 | Width / Height | The unit's size. This sets the collision size and the health bar position. |
 | Notes | Anything you want to tell Claude, such as a new ability idea. The game ignores this column. |
 
-What the ability numbers mean:
+Abilities and their settings:
 
-| Ability | AbilityDamage | AbilityRadius | AbilityRange |
-|---|---|---|---|
-| FragGrenade | grenade damage | blast radius | throwing range |
-| Charge | damage of the slam at the end of the charge | (unused) | how close it must be to start charging |
-| DiveBomb | explosion damage (the unit dies) | blast radius | how close to a building it must be to dive |
-| PiercingShot | (unused, uses Damage) | width of the line it hits | (unused, uses Range) |
-| ShieldPulse | % of max shield restored | pulse radius | (unused) |
+| Ability | Settings | Built? |
+|---|---|---|
+| None | | yes |
+| FragGrenade | Cooldown, Damage, Radius (blast), Range (throw) | yes |
+| Charge | Cooldown, Damage (the slam at the end), Range (how close it must be to start) | yes |
+| DiveBomb | Damage, Radius (blast), Range (how close to a building to dive). The unit dies. | yes |
+| PiercingShot | Width (of the line it hits). Uses the unit's Damage and Range. | yes |
+| ShieldPulse | Cooldown, Restore (% of max shield), Radius | yes |
+| Mark | ArmorLoss, PerBlocked, Cooldown, Duration | not yet |
+| CloakedStrike | CritMultiplier | not yet |
+| Summon | Unit, Count, Uses | not yet |
+
+Abilities marked "not yet" load fine but do nothing in a match until Claude builds them.
+
+## UnitUpgrades.csv
+
+One row per upgrade, so a unit can have as many as you like.
+
+| Column | What it does |
+|---|---|
+| Unit | Which unit it upgrades (a name from Units.csv). |
+| Upgrade | The upgrade's name. |
+| Order | 1 for the unit's first upgrade, 2 for the second, and so on. |
+| SquadMember | 0 or blank = the whole squad. 1, 2, 3... = only that member of the squad. |
+| Cost | Energy cost. |
+| Description | What it does, in your words. |
+| StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius. |
+| Ability / AbilitySettings | An ability the upgrade adds, same names as in Units.csv. |
+| Notes | For Claude; the game ignores it. |
+
+Upgrades are read and checked for mistakes, but they can't be bought in a match yet.
 
 ## Buildings.csv
 
