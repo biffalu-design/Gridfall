@@ -306,7 +306,12 @@ void AGridfallCombatant::MulticastShowDeath_Implementation()
 	{
 		if (UAnimSequence* Death = GetVisualAnimation(4))
 		{
-			AGridfallEffect::SpawnCorpse(GetWorld(), Skeletal->GetComponentTransform(), Skeletal->GetSkeletalMeshAsset(), Death, 4.f);
+			TArray<UMaterialInterface*> CorpseMaterials;
+			for (int32 Slot = 0; Slot < Skeletal->GetNumMaterials(); ++Slot)
+			{
+				CorpseMaterials.Add(Skeletal->GetMaterial(Slot)); // keeps the team-colored neon
+			}
+			AGridfallEffect::SpawnCorpse(GetWorld(), Skeletal->GetComponentTransform(), Skeletal->GetSkeletalMeshAsset(), Death, 4.f, CorpseMaterials);
 			AGridfallEffect::SpawnExplosion(GetWorld(), GetAimPoint(), FMath::Max(BodySize.X, BodySize.Y) * 0.5f, FLinearColor(1.f, 0.55f, 0.15f));
 			return;
 		}
@@ -676,8 +681,29 @@ FLinearColor AGridfallCombatant::GetModelColor(EGridfallPartMaterial Slot) const
 	}
 }
 
+void AGridfallCombatant::ApplyVisualTeamGlow()
+{
+	// Covers the usual names: glTF/Meshy imports (EmissiveFactor, BaseColorFactor) and hand-made materials.
+	const FLinearColor TeamColor = IsAlive() ? GridfallTeams::GetTeamColor(Team) : FLinearColor::Black;
+	const FLinearColor GlowColor = TeamColor * Visual.GlowStrength;
+	for (UMaterialInstanceDynamic* Material : VisualGlowMaterials)
+	{
+		if (!Material)
+		{
+			continue;
+		}
+		Material->SetVectorParameterValue(TEXT("EmissiveFactor"), GlowColor);
+		Material->SetVectorParameterValue(TEXT("EmissiveColor"), GlowColor);
+		Material->SetVectorParameterValue(TEXT("Emissive"), GlowColor);
+		Material->SetVectorParameterValue(TEXT("GlowColor"), GlowColor);
+		Material->SetVectorParameterValue(TEXT("TeamColor"), TeamColor);
+		Material->SetVectorParameterValue(TEXT("BaseColorFactor"), FMath::Lerp(TeamColor, FLinearColor::White, 0.2f));
+	}
+}
+
 void AGridfallCombatant::ApplyModelColors(float FlashStrength)
 {
+	ApplyVisualTeamGlow();
 	if (ModelMaterials.Num() < static_cast<int32>(EGridfallPartMaterial::Count))
 	{
 		return;
@@ -955,6 +981,31 @@ bool AGridfallCombatant::BuildVisualMesh()
 	Mesh->SetRelativeScale3D(FVector(FinalScale));
 	Mesh->RegisterComponent();
 	VisualMesh = Mesh;
+
+	// Neon parts glow in the team color: swap those materials for adjustable copies.
+	VisualGlowMaterials.Reset();
+	TArray<FString> GlowWords;
+	(Visual.TeamMaterials.IsEmpty() ? FString(TEXT("Glow,Neon,Team,Emissive")) : Visual.TeamMaterials).ParseIntoArray(GlowWords, TEXT(","), true);
+	for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* SlotMaterial = Mesh->GetMaterial(Slot);
+		if (!SlotMaterial)
+		{
+			continue;
+		}
+		const FString MaterialName = SlotMaterial->GetName();
+		const bool bIsGlow = GlowWords.ContainsByPredicate([&MaterialName](const FString& Word)
+		{
+			return MaterialName.Contains(Word.TrimStartAndEnd());
+		});
+		if (bIsGlow)
+		{
+			UMaterialInstanceDynamic* GlowMaterial = UMaterialInstanceDynamic::Create(SlotMaterial, this);
+			Mesh->SetMaterial(Slot, GlowMaterial);
+			VisualGlowMaterials.Add(GlowMaterial);
+		}
+	}
+	ApplyVisualTeamGlow();
 
 	// Team ring: a glowing disc with a dark middle, flat on the ground.
 	if (Visual.bShowTeamRing && ModelMaterials.Num() == static_cast<int32>(EGridfallPartMaterial::Count))

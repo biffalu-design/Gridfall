@@ -13,6 +13,8 @@ class UMaterialInstanceDynamic;
 class AGridfallCombatant;
 class USkeletalMesh;
 class UAnimSequence;
+class UPointLightComponent;
+class USceneComponent;
 
 /** How a shot looks in flight. */
 UENUM()
@@ -83,7 +85,15 @@ private:
 	void Land();
 
 	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+
+	/** The bright bolt itself. */
+	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/** A longer, fainter streak behind it. */
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Trail;
 
 	FGridfallShot Shot;
 	TWeakObjectPtr<AActor> Target;
@@ -110,11 +120,14 @@ public:
 	static void SpawnExplosion(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color);
 	static void SpawnPulse(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color);
 	static void SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& Color);
+	/** A quick flash where a shot leaves the gun. */
+	static void SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& Color, float Size);
 	static void SpawnWreckage(UWorld* World, const FVector& Location, const FVector& Size, const FLinearColor& Color, bool bFlying);
 
 	/** One tumbling piece, e.g. an armor plate blown off. Size is in units. */
 	/** Leaves a copy of a dying model behind to play its death animation. */
-	static void SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float Duration);
+	static void SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float Duration,
+		const TArray<UMaterialInterface*>& Materials = TArray<UMaterialInterface*>());
 
 	static void SpawnDebris(UWorld* World, const FVector& Location, const FRotator& Rotation, const FVector& Size, const FLinearColor& Color, const FVector& Outward);
 
@@ -122,7 +135,29 @@ private:
 	enum class EKind : uint8 { Beam, Explosion, Pulse, Wreckage };
 
 	static AGridfallEffect* SpawnEffect(UWorld* World, const FVector& Location);
+
+	/** A plain colored part (wreckage, debris). Not animated by Tick. */
 	UStaticMeshComponent* AddPart(UStaticMesh* Mesh, const FLinearColor& Color);
+
+	/** Animation for one glowing or smoke part: it grows/shrinks, drifts and fades over Life seconds. */
+	struct FPartAnim
+	{
+		FVector StartScale = FVector(0.01f);
+		FVector EndScale = FVector(1.f);
+		FVector Velocity = FVector::ZeroVector;
+		float Gravity = 0.f;
+		float StartStrength = 1.f;
+		float EndStrength = 0.f;
+		float Life = 0.3f;
+		FName Param;            // the material value that fades (glow strength or smoke opacity)
+		bool bShrinkToFade = false; // no fading material available: shrink away instead
+	};
+
+	/** A glowing part (Color * Strength light, soft edges). Size in units; returns the anim to fill in. */
+	FPartAnim& AddGlow(UStaticMesh* Mesh, const FLinearColor& Color, float Strength, float Life);
+	FPartAnim& AddSmoke(const FLinearColor& Color, float Opacity, float Life);
+	void AddSparks(int32 Count, const FLinearColor& Color, float Speed, float Size, float Life);
+	void AddLight(const FLinearColor& Color, float Intensity, float AttenuationRadius, float Life);
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Root;
@@ -133,9 +168,23 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> PartMaterials;
 
+	/** Animated parts and their materials (same order as Anims). */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> AnimParts;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> AnimMaterials;
+
+	TArray<FPartAnim> Anims;
+
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> Light;
+
+	float LightIntensity = 0.f;
+	float LightLife = 0.f;
+
 	EKind Kind = EKind::Explosion;
 	float Age = 0.f;
 	float Duration = 0.2f;
 	float Radius = 100.f;
-	FLinearColor Color = FLinearColor::White;
 };

@@ -824,6 +824,8 @@ namespace
 			Visual.Offset = FVector(0.f, 0.f, Table.Number(Row, TEXT("OffsetZ"), 0.f));
 			Visual.WalkAnimationSpeed = FMath::Max(0.f, Table.Number(Row, TEXT("WalkAnimSpeed"), 0.f));
 			Visual.bShowTeamRing = Table.Flag(Row, TEXT("TeamRing"), true);
+			Visual.TeamMaterials = Table.Text(Row, TEXT("TeamMaterials"));
+			Visual.GlowStrength = FMath::Max(0.f, Table.Number(Row, TEXT("GlowStrength"), Visual.GlowStrength));
 			Content.Models.Add(Name.ToLower(), Visual);
 		}
 	}

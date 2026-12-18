@@ -66,6 +66,17 @@ struct FGridfallVisual
 	UPROPERTY(EditAnywhere, Category = "Visual|Placement")
 	FVector Offset = FVector::ZeroVector;
 
+	/**
+	 * Materials whose name contains any of these words (comma-separated) are the model's
+	 * neon parts and glow in the owner's team color. Blank = Glow, Neon, Team, Emissive.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Visual|Team Color")
+	FString TeamMaterials;
+
+	/** How bright the team-colored neon glows. */
+	UPROPERTY(EditAnywhere, Category = "Visual|Team Color", meta = (ClampMin = "0"))
+	float GlowStrength = 3.f;
+
 	/** A glowing team-colored ring on the ground, so you can tell sides apart. */
 	UPROPERTY(EditAnywhere, Category = "Visual|Placement")
 	bool bShowTeamRing = true;

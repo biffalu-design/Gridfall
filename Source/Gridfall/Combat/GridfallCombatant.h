@@ -270,6 +270,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMeshComponent> VisualMesh;
 
+	/** The imported model's neon materials, recolored to the team color. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> VisualGlowMaterials;
+
+	void ApplyVisualTeamGlow();
+
 	/** Team ring parts under imported models. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> TeamRingParts;

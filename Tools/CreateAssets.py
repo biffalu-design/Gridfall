@@ -1,6 +1,7 @@
 """
 Creates the editor assets Gridfall needs that can't be written as text:
-for now, the shared surface material used by every robot and building.
+the shared surface material used by every robot and building, plus the
+glow and smoke materials used by weapon effects and explosions.
 
 Run automatically by Update.bat through the editor's Python commandlet.
 Re-run whenever Tools/AssetsVersion.txt changes.
@@ -57,6 +58,60 @@ def create_surface_material():
     unreal.log(f"Gridfall: created {full_path}")
 
 
+def new_material(name):
+    full_path = f"{PACKAGE_PATH}/{name}"
+    if eal.does_asset_exist(full_path):
+        eal.delete_asset(full_path)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    return full_path, tools.create_asset(name, PACKAGE_PATH, unreal.Material, unreal.MaterialFactoryNew())
+
+
+def soft_edge(material, x, y):
+    """1 - Fresnel: bright in the middle of a sphere, fading to nothing at its edges."""
+    fresnel = mel.create_material_expression(material, unreal.MaterialExpressionFresnel, x, y)
+    fresnel.set_editor_property("exponent", 2.0)
+    one_minus = mel.create_material_expression(material, unreal.MaterialExpressionOneMinus, x + 200, y)
+    mel.connect_material_expressions(fresnel, "", one_minus, "")
+    return one_minus
+
+
+def create_glow_material():
+    """Unlit additive light for bolts, flashes and fireballs: Color * Strength, soft edges."""
+    full_path, material = new_material("M_GridfallGlow")
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    color = vector_param(material, "Color", unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -900, -100)
+    strength = scalar_param(material, "Strength", 5.0, -900, 100)
+    edge = soft_edge(material, -900, 300)
+    first = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -500, 0)
+    mel.connect_material_expressions(color, "", first, "A")
+    mel.connect_material_expressions(strength, "", first, "B")
+    second = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, 100)
+    mel.connect_material_expressions(first, "", second, "A")
+    mel.connect_material_expressions(edge, "", second, "B")
+    mel.connect_material_property(second, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(material)
+    eal.save_asset(full_path, only_if_is_dirty=False)
+    unreal.log(f"Gridfall: created {full_path}")
+
+
+def create_smoke_material():
+    """Lit translucent smoke: Color, Opacity, soft edges."""
+    full_path, material = new_material("M_GridfallSmoke")
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    color = vector_param(material, "Color", unreal.LinearColor(0.1, 0.1, 0.1, 1.0), -900, -100)
+    opacity = scalar_param(material, "Opacity", 0.6, -900, 100)
+    edge = soft_edge(material, -900, 300)
+    multiply = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -400, 150)
+    mel.connect_material_expressions(opacity, "", multiply, "A")
+    mel.connect_material_expressions(edge, "", multiply, "B")
+    mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(multiply, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(material)
+    eal.save_asset(full_path, only_if_is_dirty=False)
+    unreal.log(f"Gridfall: created {full_path}")
+
+
 def write_version_marker():
     project_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
     with open(os.path.join(project_dir, "Tools", "AssetsVersion.txt"), "r") as source:
@@ -68,4 +123,6 @@ def write_version_marker():
 
 
 create_surface_material()
+create_glow_material()
+create_smoke_material()
 write_version_marker()

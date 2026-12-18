@@ -8,6 +8,7 @@
 #include "Core/GridfallGameMode.h"
 #include "Map/GridfallArena.h"
 #include "Components/SceneComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -44,15 +45,68 @@ namespace
 		Mesh->SetCastShadow(false);
 	}
 
+	/** Shots glow in the shooter's team color; heavier shots burn a little whiter. */
 	FLinearColor StyleColor(const FGridfallShot& Shot)
 	{
 		const FLinearColor Team = GridfallTeams::GetTeamColor(Shot.Team);
 		switch (Shot.Style)
 		{
-		case EGridfallShotStyle::Grenade: return FLinearColor(0.15f, 0.15f, 0.15f);
-		case EGridfallShotStyle::Flak:    return FLinearColor(1.f, 0.8f, 0.3f);
-		default:                          return FLinearColor::LerpUsingHSV(Team, FLinearColor::White, 0.5f);
+		case EGridfallShotStyle::Flak:    return FMath::Lerp(Team, FLinearColor::White, 0.3f);
+		default:                          return FMath::Lerp(Team, FLinearColor::White, 0.12f);
 		}
+	}
+
+	/** Explosions: hot white-orange core, tinted toward the shooter's color. */
+	FLinearColor BlastColor(const FGridfallShot& Shot)
+	{
+		return FMath::Lerp(FLinearColor(1.f, 0.45f, 0.1f), GridfallTeams::GetTeamColor(Shot.Team), 0.45f);
+	}
+
+	UMaterialInterface* LoadGenerated(const TCHAR* Path, TWeakObjectPtr<UMaterialInterface>& Cache, bool& bLookedUp)
+	{
+		if (!bLookedUp)
+		{
+			bLookedUp = true;
+			Cache = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		return Cache.Get();
+	}
+
+	/** Additive glow made by Tools/CreateAssets.py (Color, Strength). Null until Update.bat has made it. */
+	UMaterialInterface* GlowMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cache;
+		static bool bLookedUp = false;
+		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallGlow.M_GridfallGlow"), Cache, bLookedUp);
+	}
+
+	/** Soft translucent smoke made by Tools/CreateAssets.py (Color, Opacity). */
+	UMaterialInterface* SmokeMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cache;
+		static bool bLookedUp = false;
+		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallSmoke.M_GridfallSmoke"), Cache, bLookedUp);
+	}
+
+	/** A material that glows Color * Strength, with whatever is available. Sets OutParam to the value that fades it. */
+	UMaterialInstanceDynamic* MakeGlowMaterial(UObject* Outer, const FLinearColor& GlowColor, float Strength, FName& OutParam)
+	{
+		if (UMaterialInterface* Glow = GlowMaterial())
+		{
+			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Glow, Outer);
+			Material->SetVectorParameterValue(TEXT("Color"), GlowColor);
+			Material->SetScalarParameterValue(TEXT("Strength"), Strength);
+			OutParam = TEXT("Strength");
+			return Material;
+		}
+		OutParam = NAME_None;
+		if (UMaterialInterface* Base = ShapeMaterial())
+		{
+			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, Outer);
+			Material->SetVectorParameterValue(TEXT("Color"), GlowColor);
+			return Material;
+		}
+		return nullptr;
 	}
 }
 
@@ -242,9 +296,16 @@ AGridfallProjectile::AGridfallProjectile()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = false;
 
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	RootComponent = Mesh;
+	Mesh->SetupAttachment(Root);
 	MakeVisualOnly(Mesh);
+
+	Trail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Trail"));
+	Trail->SetupAttachment(Root);
+	MakeVisualOnly(Trail);
 }
 
 void AGridfallProjectile::Launch(const FGridfallShot& InShot)
@@ -259,18 +320,59 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 	FlightTime = FMath::Max(0.05f, Distance / FMath::Max(100.f, Shot.Speed));
 	ArcHeight = (Shot.Style == EGridfallShotStyle::Grenade) ? FMath::Clamp(Distance * 0.35f, 100.f, 400.f) : 0.f;
 
-	const float Size = (Shot.Style == EGridfallShotStyle::Bullet) ? 18.f : 40.f;
-	Mesh->SetStaticMesh(SphereMesh());
-	Mesh->SetWorldScale3D(FVector(Size / EffectShapeSize));
-
-	if (UMaterialInterface* Base = ShapeMaterial())
+	// Bolt sizes (length along the flight, width across).
+	float Length = 70.f, Width = 12.f, Strength = 14.f;
+	switch (Shot.Style)
 	{
-		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, this);
-		Material->SetVectorParameterValue(TEXT("Color"), StyleColor(Shot));
-		Mesh->SetMaterial(0, Material);
+	case EGridfallShotStyle::Flak:    Length = 90.f; Width = 36.f; Strength = 18.f; break;
+	case EGridfallShotStyle::Grenade: Length = 26.f; Width = 26.f; Strength = 6.f; break;
+	default: break;
+	}
+	const FLinearColor BoltColor = StyleColor(Shot);
+	FName Unused;
+
+	Mesh->SetStaticMesh(SphereMesh());
+	Mesh->SetRelativeScale3D(FVector(Length, Width, Width) / EffectShapeSize);
+	if (Shot.Style == EGridfallShotStyle::Grenade)
+	{
+		// A dark shell with a faint team-colored trail.
+		if (UMaterialInterface* Base = ShapeMaterial())
+		{
+			UMaterialInstanceDynamic* Shell = UMaterialInstanceDynamic::Create(Base, this);
+			Shell->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.05f, 0.05f, 0.05f));
+			Mesh->SetMaterial(0, Shell);
+		}
+	}
+	else if (UMaterialInstanceDynamic* BoltMaterial = MakeGlowMaterial(this, FMath::Lerp(BoltColor, FLinearColor::White, 0.35f), Strength, Unused))
+	{
+		Mesh->SetMaterial(0, BoltMaterial);
+	}
+
+	// The streak only makes sense with the glow material (it would be a solid blob otherwise).
+	if (GlowMaterial())
+	{
+		const float TrailLength = Length * 3.f;
+		Trail->SetStaticMesh(SphereMesh());
+		Trail->SetRelativeLocation(FVector(-TrailLength * 0.45f, 0.f, 0.f));
+		Trail->SetRelativeScale3D(FVector(TrailLength, Width * 1.6f, Width * 1.6f) / EffectShapeSize);
+		Trail->SetMaterial(0, MakeGlowMaterial(this, BoltColor, Strength * 0.3f, Unused));
+	}
+	else
+	{
+		Trail->SetVisibility(false);
 	}
 
 	SetActorLocation(Start);
+	FVector Direction = Destination - Start;
+	if (!Direction.IsNearlyZero())
+	{
+		SetActorRotation(Direction.Rotation());
+	}
+
+	if (Shot.Style != EGridfallShotStyle::Grenade)
+	{
+		AGridfallEffect::SpawnMuzzleFlash(GetWorld(), Start, BoltColor, Width * 3.f);
+	}
 }
 
 void AGridfallProjectile::Tick(float DeltaSeconds)
@@ -290,6 +392,13 @@ void AGridfallProjectile::Tick(float DeltaSeconds)
 	const float Alpha = FMath::Clamp(Elapsed / FlightTime, 0.f, 1.f);
 	FVector Position = FMath::Lerp(Start, Destination, Alpha);
 	Position.Z += ArcHeight * 4.f * Alpha * (1.f - Alpha);
+
+	// Point along the flight path (matters for arcs and moving targets).
+	const FVector Step = Position - GetActorLocation();
+	if (!Step.IsNearlyZero(0.1f))
+	{
+		SetActorRotation(Step.Rotation());
+	}
 	SetActorLocation(Position);
 
 	if (Alpha >= 1.f)
@@ -310,7 +419,7 @@ void AGridfallProjectile::Land()
 			GridfallCombat::ApplySplashDamage(World, Destination, Shot.SplashRadius, Shot.Damage, Shot.Team,
 				Shot.bSplashHitsAir, Shot.bSplashHitsGround, Shot.Knockback, ShotInstigator.Get());
 		}
-		AGridfallEffect::SpawnExplosion(World, Destination, Shot.SplashRadius, StyleColor(Shot) * 1.5f);
+		AGridfallEffect::SpawnExplosion(World, Destination, Shot.SplashRadius, BlastColor(Shot));
 	}
 	else
 	{
@@ -376,6 +485,94 @@ UStaticMeshComponent* AGridfallEffect::AddPart(UStaticMesh* Mesh, const FLinearC
 	return Part;
 }
 
+AGridfallEffect::FPartAnim& AGridfallEffect::AddGlow(UStaticMesh* Mesh, const FLinearColor& GlowColor, float Strength, float Life)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+	Part->SetupAttachment(Root);
+	Part->SetStaticMesh(Mesh);
+	MakeVisualOnly(Part);
+	Part->SetRelativeScale3D(FVector(0.01f));
+	Part->RegisterComponent();
+
+	FPartAnim Anim;
+	UMaterialInstanceDynamic* Material = MakeGlowMaterial(this, GlowColor, Strength, Anim.Param);
+	Part->SetMaterial(0, Material);
+	Anim.StartStrength = Strength;
+	Anim.EndStrength = 0.f;
+	Anim.Life = FMath::Max(Life, 0.02f);
+	Anim.bShrinkToFade = Anim.Param.IsNone();
+
+	AnimParts.Add(Part);
+	AnimMaterials.Add(Material);
+	Duration = FMath::Max(Duration, Anim.Life);
+	return Anims.Add_GetRef(Anim);
+}
+
+AGridfallEffect::FPartAnim& AGridfallEffect::AddSmoke(const FLinearColor& SmokeColor, float Opacity, float Life)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+	Part->SetupAttachment(Root);
+	Part->SetStaticMesh(SphereMesh());
+	MakeVisualOnly(Part);
+	Part->SetRelativeScale3D(FVector(0.01f));
+	Part->RegisterComponent();
+
+	FPartAnim Anim;
+	UMaterialInstanceDynamic* Material = nullptr;
+	if (UMaterialInterface* Smoke = SmokeMaterial())
+	{
+		Material = UMaterialInstanceDynamic::Create(Smoke, this);
+		Material->SetVectorParameterValue(TEXT("Color"), SmokeColor);
+		Material->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+		Anim.Param = TEXT("Opacity");
+	}
+	else if (UMaterialInterface* Base = ShapeMaterial())
+	{
+		Material = UMaterialInstanceDynamic::Create(Base, this);
+		Material->SetVectorParameterValue(TEXT("Color"), SmokeColor);
+		Anim.bShrinkToFade = true;
+	}
+	Part->SetMaterial(0, Material);
+	Anim.StartStrength = Opacity;
+	Anim.EndStrength = 0.f;
+	Anim.Life = FMath::Max(Life, 0.02f);
+
+	AnimParts.Add(Part);
+	AnimMaterials.Add(Material);
+	Duration = FMath::Max(Duration, Anim.Life);
+	return Anims.Add_GetRef(Anim);
+}
+
+void AGridfallEffect::AddSparks(int32 Count, const FLinearColor& SparkColor, float Speed, float Size, float Life)
+{
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FVector Direction = FMath::VRand();
+		Direction.Z = FMath::Abs(Direction.Z) * 0.8f + 0.2f;
+		Direction.Normalize();
+		FPartAnim& Spark = AddGlow(SphereMesh(), SparkColor, 12.f, Life * FMath::FRandRange(0.6f, 1.f));
+		Spark.Velocity = Direction * Speed * FMath::FRandRange(0.5f, 1.f);
+		Spark.Gravity = 1600.f;
+		Spark.StartScale = FVector(Size * 2.5f, Size, Size) / EffectShapeSize;
+		Spark.EndScale = FVector(Size * 0.8f, Size * 0.4f, Size * 0.4f) / EffectShapeSize;
+	}
+}
+
+void AGridfallEffect::AddLight(const FLinearColor& LightColor, float Intensity, float AttenuationRadius, float Life)
+{
+	Light = NewObject<UPointLightComponent>(this);
+	Light->SetupAttachment(Root);
+	Light->SetCastShadows(false);
+	Light->SetIntensityUnits(ELightUnits::Candelas);
+	Light->SetIntensity(Intensity);
+	Light->SetLightColor(LightColor);
+	Light->SetAttenuationRadius(AttenuationRadius);
+	Light->RegisterComponent();
+	LightIntensity = Intensity;
+	LightLife = FMath::Max(Life, 0.02f);
+	Duration = FMath::Max(Duration, LightLife);
+}
+
 void AGridfallEffect::SpawnBeam(UWorld* World, const FVector& From, const FVector& To, const FLinearColor& BeamColor, float Width, float InDuration)
 {
 	AGridfallEffect* Effect = SpawnEffect(World, (From + To) * 0.5f);
@@ -384,13 +581,23 @@ void AGridfallEffect::SpawnBeam(UWorld* World, const FVector& From, const FVecto
 		return;
 	}
 	Effect->Kind = EKind::Beam;
-	Effect->Duration = InDuration;
+	Effect->Duration = 0.f;
 	Effect->Radius = Width;
 
-	UStaticMeshComponent* Part = Effect->AddPart(CylinderShape(), BeamColor);
 	const FVector Direction = (To - From).GetSafeNormal();
 	Effect->SetActorRotation(FRotationMatrix::MakeFromZ(Direction).Rotator());
-	Part->SetRelativeScale3D(FVector(Width / EffectShapeSize, Width / EffectShapeSize, FVector::Dist(From, To) / EffectShapeSize));
+	const float Length = FVector::Dist(From, To) / EffectShapeSize;
+
+	// A white-hot core inside a wider colored glow; both thin out and fade.
+	FPartAnim& Core = Effect->AddGlow(CylinderShape(), FMath::Lerp(BeamColor, FLinearColor::White, 0.6f), 20.f, InDuration);
+	Core.StartScale = FVector(Width * 0.4f / EffectShapeSize, Width * 0.4f / EffectShapeSize, Length);
+	Core.EndScale = FVector(0.01f, 0.01f, Length);
+	FPartAnim& Halo = Effect->AddGlow(CylinderShape(), BeamColor, 6.f, InDuration * 1.5f);
+	Halo.StartScale = FVector(Width * 1.4f / EffectShapeSize, Width * 1.4f / EffectShapeSize, Length);
+	Halo.EndScale = FVector(Width * 0.2f / EffectShapeSize, Width * 0.2f / EffectShapeSize, Length);
+
+	SpawnMuzzleFlash(World, From, BeamColor, Width * 3.f);
+	SpawnImpact(World, To, BeamColor);
 }
 
 void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, float InRadius, const FLinearColor& BlastColor)
@@ -401,9 +608,43 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 		return;
 	}
 	Effect->Kind = EKind::Explosion;
-	Effect->Duration = 0.35f;
-	Effect->Radius = InRadius;
-	Effect->AddPart(SphereMesh(), BlastColor)->SetRelativeScale3D(FVector(0.01f));
+	Effect->Duration = 0.f;
+	const float R = FMath::Max(InRadius, 30.f);
+	Effect->Radius = R;
+	const float Diameter = 2.f * R / EffectShapeSize;
+
+	// 1. Blinding white core.
+	FPartAnim& Flash = Effect->AddGlow(SphereMesh(), FMath::Lerp(BlastColor, FLinearColor::White, 0.7f), 30.f, 0.18f);
+	Flash.StartScale = FVector(Diameter * 0.3f);
+	Flash.EndScale = FVector(Diameter * 0.9f);
+
+	// 2. Fireball that swells and cools.
+	FPartAnim& Fireball = Effect->AddGlow(SphereMesh(), BlastColor, 10.f, 0.5f);
+	Fireball.StartScale = FVector(Diameter * 0.4f);
+	Fireball.EndScale = FVector(Diameter * 1.25f);
+	Fireball.Velocity = FVector(0.f, 0.f, R * 0.6f);
+
+	// 3. Shockwave across the ground.
+	FPartAnim& Shock = Effect->AddGlow(CylinderShape(), FMath::Lerp(BlastColor, FLinearColor::White, 0.3f), 4.f, 0.35f);
+	Shock.StartScale = FVector(Diameter * 0.3f, Diameter * 0.3f, 0.02f);
+	Shock.EndScale = FVector(Diameter * 2.2f, Diameter * 2.2f, 0.01f);
+
+	// 4. Sparks and lingering smoke, more for bigger blasts.
+	const int32 SparkCount = FMath::Clamp(FMath::RoundToInt(R / 25.f), 4, 14);
+	Effect->AddSparks(SparkCount, FMath::Lerp(BlastColor, FLinearColor::White, 0.4f), R * 4.f + 300.f, FMath::Clamp(R * 0.08f, 5.f, 18.f), 0.7f);
+
+	const int32 SmokeCount = FMath::Clamp(FMath::RoundToInt(R / 60.f), 2, 6);
+	for (int32 Index = 0; Index < SmokeCount; ++Index)
+	{
+		FPartAnim& Smoke = Effect->AddSmoke(FLinearColor(0.06f, 0.055f, 0.05f), 0.55f, FMath::FRandRange(1.2f, 2.0f));
+		const FVector Drift = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f) * R * 0.5f;
+		Smoke.StartScale = FVector(Diameter * 0.35f);
+		Smoke.EndScale = FVector(Diameter * FMath::FRandRange(0.9f, 1.4f));
+		Smoke.Velocity = Drift + FVector(0.f, 0.f, R * FMath::FRandRange(0.4f, 0.8f));
+	}
+
+	// 5. A flash of light on everything around it.
+	Effect->AddLight(BlastColor, FMath::Clamp(R * 6.f, 300.f, 6000.f), R * 5.f, 0.3f);
 }
 
 void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& SparkColor)
@@ -414,9 +655,27 @@ void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const 
 		return;
 	}
 	Effect->Kind = EKind::Explosion;
-	Effect->Duration = 0.12f;
+	Effect->Duration = 0.f;
 	Effect->Radius = 45.f;
-	Effect->AddPart(SphereMesh(), SparkColor)->SetRelativeScale3D(FVector(0.01f));
+
+	FPartAnim& Flash = Effect->AddGlow(SphereMesh(), FMath::Lerp(SparkColor, FLinearColor::White, 0.5f), 16.f, 0.12f);
+	Flash.StartScale = FVector(0.35f);
+	Flash.EndScale = FVector(0.9f);
+	Effect->AddSparks(3, SparkColor, 450.f, 5.f, 0.3f);
+}
+
+void AGridfallEffect::SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& FlashColor, float Size)
+{
+	AGridfallEffect* Effect = SpawnEffect(World, Location);
+	if (!Effect)
+	{
+		return;
+	}
+	Effect->Kind = EKind::Explosion;
+	Effect->Duration = 0.f;
+	FPartAnim& Flash = Effect->AddGlow(SphereMesh(), FMath::Lerp(FlashColor, FLinearColor::White, 0.5f), 14.f, 0.07f);
+	Flash.StartScale = FVector(Size / EffectShapeSize);
+	Flash.EndScale = FVector(Size * 0.4f / EffectShapeSize);
 }
 
 void AGridfallEffect::SpawnPulse(UWorld* World, const FVector& Location, float InRadius, const FLinearColor& PulseColor)
@@ -427,9 +686,12 @@ void AGridfallEffect::SpawnPulse(UWorld* World, const FVector& Location, float I
 		return;
 	}
 	Effect->Kind = EKind::Pulse;
-	Effect->Duration = 0.45f;
+	Effect->Duration = 0.f;
 	Effect->Radius = InRadius;
-	Effect->AddPart(CylinderShape(), PulseColor)->SetRelativeScale3D(FVector(0.01f, 0.01f, 0.08f));
+	const float Diameter = 2.f * InRadius / EffectShapeSize;
+	FPartAnim& Ring = Effect->AddGlow(CylinderShape(), PulseColor, 5.f, 0.5f);
+	Ring.StartScale = FVector(0.05f, 0.05f, 0.04f);
+	Ring.EndScale = FVector(Diameter, Diameter, 0.01f);
 }
 
 void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, const FVector& Size, const FLinearColor& WreckColor, bool bFlying)
@@ -464,7 +726,7 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 	}
 }
 
-void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float InDuration)
+void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float InDuration, const TArray<UMaterialInterface*>& Materials)
 {
 	if (!Mesh || !DeathAnimation)
 	{
@@ -485,6 +747,13 @@ void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform
 	Corpse->SetCanEverAffectNavigation(false);
 	Corpse->RegisterComponent();
 	Corpse->SetWorldTransform(MeshTransform);
+	for (int32 Index = 0; Index < Materials.Num(); ++Index)
+	{
+		if (Materials[Index])
+		{
+			Corpse->SetMaterial(Index, Materials[Index]);
+		}
+	}
 	Corpse->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	Corpse->PlayAnimation(DeathAnimation, false);
 }
@@ -515,48 +784,62 @@ void AGridfallEffect::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	Age += DeltaSeconds;
-	const float Alpha = FMath::Clamp(Age / Duration, 0.f, 1.f);
 
-	switch (Kind)
+	// Glow and smoke parts: grow, drift and fade, each on its own clock.
+	for (int32 Index = 0; Index < Anims.Num(); ++Index)
 	{
-	case EKind::Beam:
-		for (UStaticMeshComponent* Part : Parts)
+		FPartAnim& Anim = Anims[Index];
+		UStaticMeshComponent* Part = AnimParts.IsValidIndex(Index) ? AnimParts[Index].Get() : nullptr;
+		if (!Part || !Part->IsVisible())
 		{
-			FVector Scale = Part->GetRelativeScale3D();
-			const float Width = Radius * (1.f - Alpha) / EffectShapeSize;
-			Part->SetRelativeScale3D(FVector(Width, Width, Scale.Z));
+			continue;
 		}
-		break;
-
-	case EKind::Explosion:
-	{
-		// Grow quickly, then collapse.
-		const float Size = (Alpha < 0.5f) ? FMath::Lerp(0.2f, 1.f, Alpha * 2.f) : FMath::Lerp(1.f, 0.f, (Alpha - 0.5f) * 2.f);
-		for (UStaticMeshComponent* Part : Parts)
+		const float Alpha = FMath::Clamp(Age / Anim.Life, 0.f, 1.f);
+		if (Alpha >= 1.f)
 		{
-			Part->SetRelativeScale3D(FVector(2.f * Radius * FMath::Max(Size, 0.01f) / EffectShapeSize));
+			Part->SetVisibility(false);
+			continue;
 		}
-		break;
-	}
-
-	case EKind::Pulse:
-		for (UStaticMeshComponent* Part : Parts)
+		const float Eased = 1.f - FMath::Square(1.f - Alpha); // fast start, gentle finish
+		FVector Scale = FMath::Lerp(Anim.StartScale, Anim.EndScale, Eased);
+		if (Anim.bShrinkToFade)
 		{
-			const float Diameter = 2.f * Radius * Alpha / EffectShapeSize;
-			Part->SetRelativeScale3D(FVector(FMath::Max(Diameter, 0.01f), FMath::Max(Diameter, 0.01f), 0.08f * (1.f - Alpha) + 0.01f));
+			Scale *= FMath::Max(1.f - Alpha, 0.01f);
 		}
-		break;
+		Part->SetRelativeScale3D(Scale.ComponentMax(FVector(0.001f)));
 
-	case EKind::Wreckage:
-		// Sink away during the last second.
-		if (Duration - Age < 1.f)
+		if (!Anim.Velocity.IsNearlyZero() || Anim.Gravity > 0.f)
 		{
-			for (UStaticMeshComponent* Part : Parts)
+			Part->AddRelativeLocation(Anim.Velocity * DeltaSeconds);
+			Anim.Velocity.Z -= Anim.Gravity * DeltaSeconds;
+			Anim.Velocity *= FMath::Max(0.f, 1.f - DeltaSeconds * 1.5f); // air drag
+			if (Anim.Gravity > 0.f && !Anim.Velocity.IsNearlyZero())
 			{
-				Part->SetWorldScale3D(Part->GetComponentScale() * FMath::Max(0.f, 1.f - DeltaSeconds * 2.f));
+				Part->SetWorldRotation(Anim.Velocity.Rotation()); // sparks streak along their path
 			}
 		}
-		break;
+
+		if (!Anim.Param.IsNone() && AnimMaterials.IsValidIndex(Index) && AnimMaterials[Index])
+		{
+			// Fade on a curve so light lingers a little.
+			const float Fade = FMath::Square(1.f - Alpha);
+			AnimMaterials[Index]->SetScalarParameterValue(Anim.Param, FMath::Lerp(Anim.EndStrength, Anim.StartStrength, Fade));
+		}
+	}
+
+	if (Light)
+	{
+		const float LightAlpha = FMath::Clamp(Age / LightLife, 0.f, 1.f);
+		Light->SetIntensity(LightIntensity * FMath::Square(1.f - LightAlpha));
+	}
+
+	if (Kind == EKind::Wreckage && Duration - Age < 1.f)
+	{
+		// Sink away during the last second.
+		for (UStaticMeshComponent* Part : Parts)
+		{
+			Part->SetWorldScale3D(Part->GetComponentScale() * FMath::Max(0.f, 1.f - DeltaSeconds * 2.f));
+		}
 	}
 
 	if (Age >= Duration)

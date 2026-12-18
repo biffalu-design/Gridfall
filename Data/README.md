@@ -184,6 +184,8 @@ Asset paths are from the project's Content folder, with or without `/Game/` in f
 | OffsetZ | Moves it up (positive) or down. |
 | WalkAnimSpeed | How fast the walk animation's feet move, in units per second, so feet don't slide. Blank = normal speed. |
 | TeamRing | yes/no: glowing team-colored ring on the ground. |
+| TeamMaterials | Words that pick out the model's neon materials, comma-separated (e.g. `TeamGlow`). Those parts glow in the owner's team color (cyan, red...). Blank = any material named with Glow, Neon, Team or Emissive. |
+| GlowStrength | How bright that neon glows. Default 3. |
 
 New FBX models go in the repo's `Models` folder (see `Models/README.md`); Update.bat imports them.
 A filled-in row in Project Settings > Game > Gridfall Visuals still wins over this file.
