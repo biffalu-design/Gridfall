@@ -76,3 +76,11 @@ Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_d_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_e_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_empodium_a_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_heliophila_small_LP,,1,30,50,,
+LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_2,,1,1400,,,"Broken old road down the middle of each lane. Height = road width; pieces are laid end to end with gaps."
+LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_1,,1,1400,,,
+LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_1,,1,120,25,,Shrubs and rocks inside the lanes (kept off the road).
+LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_3,,1,110,25,,
+LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Ambrosia_dumosa/SM_Ambrosia_Dumosa_1,,1,80,30,,
+LaneShrub,Namaqualand/Meshes/Foliage/LP/SM_wild_rooibos_bush_d_LP,,1,80,30,,
+LaneShrub,Namaqualand/Meshes/Foliage/LP/SM_cheiridopsis_succulent_b_LP,,1,35,40,,
+LaneShrub,Namaqualand/Meshes/General/LP/SM_namaqualand_boulders_01_a_LP,,1,90,20,,

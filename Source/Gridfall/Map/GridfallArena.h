@@ -136,6 +136,7 @@ private:
 
 	/** Grass, plants, flowers, rocks and the forest around the map, from Data/Environment.csv. Looks only. */
 	void BuildScatter();
+	void BuildLaneRoads(float LaneLength);
 
 	/** Spreads Count copies of a mesh over spots chosen by Pick (which returns false to skip a try). */
 	void ScatterMesh(const FGridfallEnvironmentSpec& Spec, FRandomStream& Random, bool bCastShadows,

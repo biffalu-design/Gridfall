@@ -16,6 +16,14 @@ mel = unreal.MaterialEditingLibrary
 eal = unreal.EditorAssetLibrary
 
 
+
+def compile_material(material):
+    """Compile now if this editor can; otherwise the editor compiles it the first time it loads."""
+    try:
+        mel.recompile_material(material)
+    except Exception as error:
+        unreal.log_warning(f"Gridfall: compiling {material.get_name()} later ({error})")
+
 def scalar_param(material, name, default, x, y):
     node = mel.create_material_expression(material, unreal.MaterialExpressionScalarParameter, x, y)
     node.set_editor_property("parameter_name", name)
@@ -53,7 +61,7 @@ def create_surface_material():
     mel.connect_material_expressions(strength, "", multiply, "B")
     mel.connect_material_property(multiply, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
-    mel.recompile_material(material)
+    compile_material(material)
     eal.save_asset(full_path, only_if_is_dirty=False)
     unreal.log(f"Gridfall: created {full_path}")
 
@@ -90,7 +98,7 @@ def create_glow_material():
     mel.connect_material_expressions(first, "", second, "A")
     mel.connect_material_expressions(edge, "", second, "B")
     mel.connect_material_property(second, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.recompile_material(material)
+    compile_material(material)
     eal.save_asset(full_path, only_if_is_dirty=False)
     unreal.log(f"Gridfall: created {full_path}")
 
@@ -107,7 +115,7 @@ def create_smoke_material():
     mel.connect_material_expressions(edge, "", multiply, "B")
     mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(multiply, "", unreal.MaterialProperty.MP_OPACITY)
-    mel.recompile_material(material)
+    compile_material(material)
     eal.save_asset(full_path, only_if_is_dirty=False)
     unreal.log(f"Gridfall: created {full_path}")
 
@@ -160,7 +168,7 @@ def create_ground_material():
     mel.connect_material_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(normal, "RGB", unreal.MaterialProperty.MP_NORMAL)
     mel.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    mel.recompile_material(material)
+    compile_material(material)
     eal.save_asset(full_path, only_if_is_dirty=False)
     unreal.log(f"Gridfall: created {full_path}")
 
@@ -235,7 +243,7 @@ def create_terrain_material():
     mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
     mel.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    mel.recompile_material(material)
+    compile_material(material)
     eal.save_asset(full_path, only_if_is_dirty=False)
     unreal.log(f"Gridfall: created {full_path}")
 
@@ -250,9 +258,16 @@ def write_version_marker():
         marker.write(version)
 
 
-create_surface_material()
-create_glow_material()
-create_smoke_material()
-create_ground_material()
-create_terrain_material()
-write_version_marker()
+failed = []
+for step in (create_surface_material, create_glow_material, create_smoke_material,
+             create_ground_material, create_terrain_material):
+    try:
+        step()
+    except Exception as error:
+        unreal.log_error(f"Gridfall: {step.__name__} failed: {error}")
+        failed.append(step.__name__)
+
+if failed:
+    unreal.log_error("Gridfall: some materials were not created: " + ", ".join(failed))
+else:
+    write_version_marker()

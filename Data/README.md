@@ -227,6 +227,8 @@ flat-topped mesas (the hills), and mountains around the edge. It's painted with 
 | MountainRock | Boulders on the mountains outside the map | Size multiplier | How many |
 | LaneStone | Stones and pebbles along lane edges | Size multiplier | How many |
 | Grass, Plant, Flower | Ground cover off the lanes (flowers in patches) | Size multiplier | How many |
+| LaneRoad | Broken road pieces down the middle of each lane (Height = road width) | - | - |
+| LaneShrub | Shrubs and small rocks inside the lanes, off the road | Size multiplier | How many |
 
 Height (optional, for the scattered kinds): how tall each model is, in game units (a unit is
 about 150). Packs use different scales, so this is easier than guessing a Scale. Blank = use Scale.

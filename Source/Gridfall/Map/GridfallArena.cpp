@@ -795,6 +795,20 @@ void AGridfallArena::BuildScatter()
 		});
 	}
 
+	// A few shrubs and rocks inside the lanes, kept off the middle so the fighting stays readable.
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("LaneShrub")))
+	{
+		ScatterMesh(*Spec, Random, true, [LaneLength](FRandomStream& Rand, FVector2D& Out)
+		{
+			const float LaneX = LaneCenters[Rand.RandRange(0, 2)];
+			const float Side = Rand.FRand() < 0.5f ? -1.f : 1.f;
+			Out = FVector2D(LaneX + Side * Rand.FRandRange(LaneWidth * 0.2f, LaneWidth * 0.48f), Rand.FRandRange(-LaneLength * 0.5f, LaneLength * 0.5f));
+			return true;
+		});
+	}
+
+	BuildLaneRoads(LaneLength);
+
 	// Trees and boulders on the ridges and mountains all around the outside of the map.
 	for (const TCHAR* Kind : { TEXT("BorderTree"), TEXT("MountainRock") })
 	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(Kind))
@@ -811,6 +825,68 @@ void AGridfallArena::BuildScatter()
 			}
 			return true;
 		});
+	}
+}
+
+void AGridfallArena::BuildLaneRoads(float LaneLength)
+{
+	// An old, broken road down the middle of each lane: pieces laid end to end with gaps,
+	// a little crooked. Height column = road width in units.
+	TArray<UStaticMesh*> Meshes;
+	TArray<float> Widths;
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("LaneRoad")))
+	{
+		if (UStaticMesh* Mesh = Cast<UStaticMesh>(Spec->Asset.TryLoad()))
+		{
+			Meshes.Add(Mesh);
+			Widths.Add(Spec->Height > 0.f ? Spec->Height : 1200.f);
+		}
+	}
+	if (Meshes.Num() == 0)
+	{
+		return;
+	}
+
+	FRandomStream Random(9012);
+	TArray<TArray<FTransform>> Instances;
+	Instances.SetNum(Meshes.Num());
+	for (const float LaneX : LaneCenters)
+	{
+		float Y = -LaneLength * 0.5f;
+		while (Y < LaneLength * 0.5f)
+		{
+			const int32 Pick = Random.RandRange(0, Meshes.Num() - 1);
+			// The road's stripes run along the mesh's X axis; turn it so X points down the lane (world Y).
+			const FVector Extent = Meshes[Pick]->GetBounds().BoxExtent;
+			const float Scale = Widths[Pick] / FMath::Max(static_cast<float>(Extent.Y) * 2.f, 1.f);
+			const float PieceLength = FMath::Max(static_cast<float>(Extent.X) * 2.f * Scale, 200.f);
+			if (Random.FRand() < 0.7f)
+			{
+				const FVector2D Spot(LaneX + Random.FRandRange(-60.f, 60.f), Y + PieceLength * 0.5f);
+				const FVector Location(Spot.X, Spot.Y, GetGroundHeight(FVector(Spot.X, Spot.Y, 0.f)) + 3.f);
+				const float Yaw = 90.f + Random.FRandRange(-3.f, 3.f) + (Random.FRand() < 0.5f ? 180.f : 0.f);
+				Instances[Pick].Add(FTransform(FRotator(0.f, Yaw, 0.f), Location, FVector(Scale)));
+			}
+			Y += PieceLength + (Random.FRand() < 0.35f ? Random.FRandRange(150.f, 900.f) : 0.f);
+		}
+	}
+
+	for (int32 Index = 0; Index < Meshes.Num(); ++Index)
+	{
+		if (Instances[Index].Num() == 0)
+		{
+			continue;
+		}
+		UHierarchicalInstancedStaticMeshComponent* Road = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		Road->SetMobility(EComponentMobility::Movable);
+		Road->SetupAttachment(Root);
+		Road->SetStaticMesh(Meshes[Index]);
+		Road->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Road->SetCanEverAffectNavigation(false);
+		Road->SetCastShadow(false);
+		Road->RegisterComponent();
+		Road->AddInstances(Instances[Index], false);
+		ScatterComponents.Add(Road);
 	}
 }
 

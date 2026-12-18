@@ -91,13 +91,16 @@ if exist "Saved\GridfallAssets.version" set /p HAVE_ASSETS=<"Saved\GridfallAsset
 if not "%WANT_ASSETS%"=="%HAVE_ASSETS%" (
     echo.
     echo [2b] Creating materials. This runs only when they change...
-    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\CreateAssets.py" -unattended -nop4 -nosplash
-    if errorlevel 1 (
-        echo.
-        echo Creating materials failed. The game still works with plain colors.
-        echo Send Claude a screenshot of the messages above.
-        pause
-    )
+    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\CreateAssets.py" -AllowCommandletRendering -unattended -nop4 -nosplash
+    set "ASSETS_RAN=1"
+)
+set "HAVE_ASSETS="
+if exist "Saved\GridfallAssets.version" set /p HAVE_ASSETS=<"Saved\GridfallAssets.version"
+if defined ASSETS_RAN if not "%WANT_ASSETS%"=="%HAVE_ASSETS%" (
+    echo.
+    echo Creating materials failed. The game still works with plain colors.
+    echo Send Claude the file Saved\Logs\Gridfall.log or a screenshot of the messages above.
+    pause
 )
 
 rem Import new or changed FBX files from the Models folder (only when something there changed).
@@ -108,7 +111,7 @@ if exist "Saved\GridfallModels.version" set /p HAVE_MODELS=<"Saved\GridfallModel
 if not "%WANT_MODELS%"=="none" if not "%WANT_MODELS%"=="%HAVE_MODELS%" (
     echo.
     echo [2c] Importing new or changed models. This runs only when they change...
-    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\ImportModels.py" -unattended -nop4 -nosplash
+    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\ImportModels.py" -AllowCommandletRendering -unattended -nop4 -nosplash
     if exist "Saved\GridfallModels.failed" (
         echo.
         echo Importing models failed. Units keep their placeholder models.
