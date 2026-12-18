@@ -196,6 +196,7 @@ void AGridfallGameMode::GrantCardEffect(EGridfallTeam Team, int32 CardId)
 		{
 			Boosts[TeamSlot].Add(FActiveBoost{ CardId, EndTime });
 		}
+		ApplyCardShield(Team, *Card);
 		break;
 	}
 
@@ -206,6 +207,21 @@ void AGridfallGameMode::GrantCardEffect(EGridfallTeam Team, int32 CardId)
 
 	default:
 		break;
+	}
+}
+
+void AGridfallGameMode::ApplyCardShield(EGridfallTeam Team, const FGridfallCardSpec& Card)
+{
+	if (Card.ShieldPercent <= 0.f)
+	{
+		return;
+	}
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Team && It->IsAlive())
+		{
+			It->AddTemporaryShield(It->GetMaxHealth() * Card.ShieldPercent * 0.01f, Card.EffectDuration);
+		}
 	}
 }
 
@@ -581,6 +597,7 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 		{
 			Boosts[TeamSlot].Add(FActiveBoost{ CardId, EndTime });
 		}
+		ApplyCardShield(Team, *Card);
 		break;
 	}
 

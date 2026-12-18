@@ -51,6 +51,11 @@ public:
 	/** Server only. Adds to max armor and shield (and the current values by the same amount). */
 	void AddMaxArmorAndShield(float ArmorDelta, float ShieldDelta);
 
+	/** Extra shield on top of the normal one (e.g. Shield Surge) that goes away after Duration seconds. */
+	void AddTemporaryShield(float Amount, float Duration);
+	/** Removes temporary shield whose time is up. Server only; call every tick. */
+	void TickTemporaryShield();
+
 	/**
 	 * Server only. Marks this combatant: for every PerBlocked damage its armor
 	 * blocks during Duration seconds, it loses ArmorLoss armor.
@@ -73,6 +78,7 @@ public:
 	EGridfallTeam GetTeam() const { return Team; }
 	bool IsAlive() const { return Health > 0.f; }
 	bool IsWounded() const { return IsAlive() && Health < MaxHealth; }
+	float GetMaxHealth() const { return MaxHealth; }
 	float GetHealthFraction() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
 	bool IsFlying() const { return bIsFlying; }
 	float GetCollisionRadius() const { return CollisionRadius; }
@@ -173,6 +179,10 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Shield)
 	float Shield = 0.f;
+
+	/** Temporary shield added to MaxShield, and when it runs out (server only). */
+	float TemporaryShield = 0.f;
+	float TemporaryShieldEndTime = 0.f;
 
 	UPROPERTY(Replicated)
 	float MaxShield = 0.f;

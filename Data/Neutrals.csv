@@ -1,5 +1,5 @@
 Name,Description,Lane,Along,Model,Health,Armor,Shield,Width,Height,TurretDamage,TurretInterval,TurretRange,TurretProjectileSpeed,TurretSplashRadius,TurretAccuracy,Reward,RespawnTime,Notes
 Scrap Depot,Abandoned salvage yard guarded by an old turret. Economy reward.,Left,6000,AssemblyBay,1500,4,0,450,250,20,1,900,3500,0,80,Scrap Salvage,90,Along 6000 = one camp on each team's half of the lane.
 Reactor Ruin,Wrecked reactor in the middle of the left lane. Heavily defended. Big economy reward.,Left,0,RepairSpire,4000,12,300,500,500,40,1.4,1200,2500,150,80,Reactor Salvage,180,
-Armory Outpost,Abandoned armory guarded by an old turret. Military reward.,Right,6000,RailForge,1500,4,0,450,350,20,1,900,3500,0,80,Armory Cache,90,
+Armory Outpost,Abandoned armory guarded by an old turret. Military reward.,Right,6000,RailForge,1500,4,0,450,350,20,1,900,3500,0,80,Shield Surge,90,
 War Forge,Automated weapons forge in the middle of the right lane. Heavily defended. Big military reward.,Right,0,ServoWorks,4000,12,300,550,350,40,1.4,1200,2500,150,80,War Forge Plans,180,All numbers are Claude's first draft.

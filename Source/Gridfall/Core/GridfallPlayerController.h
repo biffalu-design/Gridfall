@@ -7,6 +7,7 @@
 
 class AGridfallBuilding;
 class AGridfallPlayerState;
+class FGridfallIdeasPanel;
 
 /**
  * One per human player. Turns clicks into requests (play a card, upgrade or
@@ -50,6 +51,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(Server, Reliable)
 	void ServerPlayCard(int32 HandIndex, int32 CardId, FVector_NetQuantize Location);
@@ -106,6 +108,8 @@ private:
 	int32 SandboxUnits[2] = { 0, 0 };
 	int32 SandboxCounts[2] = { 1, 1 };
 	int32 SandboxEditSide = 0;
+	/** The sandbox's Unit ideas window (local only). */
+	TSharedPtr<FGridfallIdeasPanel> IdeasPanel;
 	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;
 
 	FString StatusMessage;

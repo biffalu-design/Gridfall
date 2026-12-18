@@ -136,9 +136,9 @@ void AGridfallPlayerState::ConsumeHandCard(int32 HandIndex)
 	const int32 CardId = Hand[HandIndex];
 	Hand.RemoveAt(HandIndex);
 
-	// Level Up cards are used up; everything else goes to its discard pile.
+	// Level Up and one-use cards are used up; everything else goes to its discard pile.
 	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
-	if (!Card || Card->Type != EGridfallCardType::LevelUp)
+	if (!Card || (Card->Type != EGridfallCardType::LevelUp && !Card->bOneUse))
 	{
 		(IsUnitCard(CardId) ? UnitDiscard : ResourceDiscard).Add(CardId);
 	}

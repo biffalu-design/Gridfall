@@ -6,6 +6,7 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
+#include "UI/GridfallIdeasPanel.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
@@ -35,6 +36,16 @@ void AGridfallPlayerController::BeginPlay()
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		SetInputMode(InputMode);
 	}
+}
+
+void AGridfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (IdeasPanel.IsValid())
+	{
+		IdeasPanel->Close();
+		IdeasPanel.Reset();
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 AGridfallPlayerState* AGridfallPlayerController::GetGridfallPlayerState() const
@@ -517,6 +528,13 @@ bool AGridfallPlayerController::HandleSandboxClick()
 	case AGridfallHUD::SandboxSpawnYours: ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false); break;
 	case AGridfallHUD::SandboxSpawnEnemy: ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true); break;
 	case AGridfallHUD::SandboxClear:      ServerSandboxClear(); break;
+	case AGridfallHUD::SandboxIdeas:
+		if (!IdeasPanel.IsValid())
+		{
+			IdeasPanel = MakeShared<FGridfallIdeasPanel>();
+		}
+		IdeasPanel->Open(this, SandboxUnits[SandboxEditSide]);
+		break;
 	default: break;
 	}
 	return true;

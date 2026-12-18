@@ -4,6 +4,8 @@
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/FileManager.h"
+#include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -506,12 +508,20 @@ namespace
 				Table.Problem(Row, FString::Printf(TEXT("unknown Type \"%s\" (use Building, Upgrade, Tactic or Resource), skipped"), *TypeText));
 				continue;
 			}
+			if (!Table.Text(Row, TEXT("Building")).IsEmpty() && Spec.Type != EGridfallCardType::Building)
+			{
+				// A card that names a building is always a building card (guards against an Excel fill-down).
+				Table.Problem(Row, FString::Printf(TEXT("names a Building but its Type is \"%s\"; treated as Building"), *TypeText));
+				Spec.Type = EGridfallCardType::Building;
+			}
 			Spec.Cost = FMath::Max(0, Table.Integer(Row, TEXT("Cost"), 0));
 			Spec.IncomeBonus = Table.Number(Row, TEXT("IncomeBonus"), 0.f);
 			Spec.InstantEnergy = Table.Number(Row, TEXT("InstantEnergy"), 0.f);
 			Spec.EffectDuration = FMath::Max(0.f, Table.Number(Row, TEXT("EffectDuration"), 0.f));
 			Spec.AttackSpeedMultiplier = FMath::Max(0.05f, Table.Number(Row, TEXT("AttackSpeedMultiplier"), 1.f));
 			Spec.DamageTakenMultiplier = FMath::Max(0.f, Table.Number(Row, TEXT("DamageTakenMultiplier"), 1.f));
+			Spec.ShieldPercent = FMath::Max(0.f, Table.Number(Row, TEXT("ShieldPercent"), 0.f));
+			Spec.bOneUse = Table.Flag(Row, TEXT("OneUse"), false);
 			Spec.Description = Table.Text(Row, TEXT("Description"));
 
 			const FString BuildingName = Table.Text(Row, TEXT("Building"));
@@ -1647,4 +1657,80 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 	}
 	OutMessage = FString::Printf(TEXT("Saved %s's stats to Data/Units.csv."), *Spec.Name);
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sandbox idea list (Data/Ideas.csv)
+
+namespace
+{
+	FString IdeasPath()
+	{
+		return FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), TEXT("Ideas.csv"));
+	}
+}
+
+bool GridfallContent::SaveIdea(const FString& UnitName, const FString& Idea, FString& OutMessage)
+{
+	// One line per idea so it reads well in Excel.
+	FString Clean = Idea.Replace(TEXT("\r\n"), TEXT(" / ")).Replace(TEXT("\n"), TEXT(" / ")).Replace(TEXT("\r"), TEXT(" / ")).TrimStartAndEnd();
+	if (Clean.IsEmpty())
+	{
+		OutMessage = TEXT("Type an idea first.");
+		return false;
+	}
+
+	const FString Path = IdeasPath();
+	FString Existing;
+	const bool bHadFile = FFileHelper::LoadFileToString(Existing, *Path) && !Existing.TrimStartAndEnd().IsEmpty();
+	FString Out;
+	if (!bHadFile)
+	{
+		Out = TEXT("Date,Unit,Idea,Status\r\n");
+	}
+	else if (!Existing.EndsWith(TEXT("\n")))
+	{
+		Out = TEXT("\r\n");
+	}
+	const FString Date = FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M"));
+	Out += FString::Join(TArray<FString>{ CsvEscape(Date), CsvEscape(UnitName), CsvEscape(Clean), TEXT("New") }, TEXT(",")) + TEXT("\r\n");
+
+	const uint32 WriteFlags = bHadFile ? static_cast<uint32>(FILEWRITE_Append) : 0u;
+	if (!FFileHelper::SaveStringToFile(Out, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), WriteFlags))
+	{
+		OutMessage = TEXT("Couldn't write Data/Ideas.csv. Close it in Excel and try again.");
+		return false;
+	}
+	OutMessage = FString::Printf(TEXT("Saved. %d ideas waiting in Data/Ideas.csv."), CountOpenIdeas());
+	return true;
+}
+
+int32 GridfallContent::CountOpenIdeas()
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *IdeasPath()))
+	{
+		return 0;
+	}
+	const TArray<TArray<FString>> Rows = ParseCsv(Text);
+	if (Rows.Num() == 0)
+	{
+		return 0;
+	}
+	const int32 StatusColumn = Rows[0].IndexOfByPredicate([](const FString& Cell) { return Cell.Equals(TEXT("Status"), ESearchCase::IgnoreCase); });
+	int32 Count = 0;
+	for (int32 Index = 1; Index < Rows.Num(); ++Index)
+	{
+		const TArray<FString>& Row = Rows[Index];
+		if (Row.Num() == 0 || (Row.Num() == 1 && Row[0].TrimStartAndEnd().IsEmpty()))
+		{
+			continue;
+		}
+		const bool bDone = Row.IsValidIndex(StatusColumn) && Row[StatusColumn].TrimStartAndEnd().StartsWith(TEXT("Done"), ESearchCase::IgnoreCase);
+		if (!bDone)
+		{
+			++Count;
+		}
+	}
+	return Count;
 }

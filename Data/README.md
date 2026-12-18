@@ -122,13 +122,15 @@ and aren't drawn until you unlock their tier.
 | Name | The card's name. |
 | Type | Building, Upgrade (permanent boost), Tactic (timed boost) or Resource. (Level Up cards are made automatically.) |
 | Cost | Energy cost. |
-| Building | Building cards: which building it places. |
+| Building | Building cards: which building it places. A card with a Building filled in is always a Building card, whatever Type says. |
 | IncomeBonus | Resource cards: extra energy per second for the rest of the match. |
 | InstantEnergy | Resource cards: energy right away. |
 | EffectUnit | Upgrades and Tactics: which unit it boosts. Leave blank to boost all your units. |
 | EffectDuration | Tactics: how many seconds it lasts. |
 | AttackSpeedMultiplier | Upgrades and Tactics: 1.3 means 30% faster attacks. |
 | DamageTakenMultiplier | Upgrades and Tactics: 0.7 means 30% less damage taken. |
+| ShieldPercent | Tactics: every unit on your team (you and your ally) gets this % of its max health as extra shield, gone after EffectDuration seconds (Shield Surge: 20). |
+| OneUse | `yes` = the card leaves your deck once played instead of going to the discard pile (Capacitor Burst). |
 | Description | The text shown on the card. |
 
 ## Combat.csv
@@ -323,3 +325,10 @@ lane. On the right:
 
 Combat.csv `SandboxCenterY` (default 4500) and `SandboxGap` (2400) set where the two sides spawn.
 Click **Exit Sandbox** to carry on with the match.
+
+### Unit ideas
+
+**Unit ideas...** (under Clear all units) opens a window: pick a unit (or General) with < and >,
+type the idea in your own words and click **Save idea**. Each idea becomes a row in
+`Data/Ideas.csv` (Date, Unit, Idea, Status = New). Push it with GitHub Desktop like the other
+CSVs. Claude reads it before every update, builds what it can and marks those rows `Done`.

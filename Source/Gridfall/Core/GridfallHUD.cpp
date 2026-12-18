@@ -80,7 +80,8 @@ FBox2D AGridfallHUD::GetSandboxRect(int32 Element, const FVector2D& ViewportSize
 	case SandboxSpawnYours: return Box(Left, Top + 300.f, Width * 0.5f - 5.f, 42.f);
 	case SandboxSpawnEnemy: return Box(Left + Width * 0.5f + 5.f, Top + 300.f, Width * 0.5f - 5.f, 42.f);
 	case SandboxClear:      return Box(Left, Top + 350.f, Width, 42.f);
-	default:                return Box(Left - 12.f, Top - 12.f, Width + 24.f, 416.f); // SandboxPanel
+	case SandboxIdeas:      return Box(Left, Top + 410.f, Width, 42.f);
+	default:                return Box(Left - 12.f, Top - 12.f, Width + 24.f, 476.f); // SandboxPanel
 	}
 }
 
@@ -219,6 +220,15 @@ void AGridfallHUD::DrawSandbox()
 	Button(SandboxSpawnYours, TEXT("Spawn yours"), FLinearColor(0.08f, 0.22f, 0.30f, 0.95f));
 	Button(SandboxSpawnEnemy, TEXT("Spawn enemy"), FLinearColor(0.30f, 0.10f, 0.08f, 0.95f));
 	Button(SandboxClear, TEXT("Clear all units"), FLinearColor(0.22f, 0.22f, 0.24f, 0.95f));
+	// Re-count the idea list every couple of seconds rather than reading the file every frame.
+	static double NextIdeasCount = 0.0;
+	static int32 OpenIdeas = 0;
+	if (FPlatformTime::Seconds() >= NextIdeasCount)
+	{
+		OpenIdeas = GridfallContent::CountOpenIdeas();
+		NextIdeasCount = FPlatformTime::Seconds() + 2.0;
+	}
+	Button(SandboxIdeas, FString::Printf(TEXT("Unit ideas... (%d waiting)"), OpenIdeas), FLinearColor(0.28f, 0.22f, 0.08f, 0.95f));
 
 	DrawStatEditor();
 }

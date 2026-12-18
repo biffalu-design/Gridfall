@@ -279,6 +279,33 @@ void AGridfallCombatant::AddMaxArmorAndShield(float ArmorDelta, float ShieldDelt
 	UpdateArmorPlates(false);
 }
 
+void AGridfallCombatant::AddTemporaryShield(float Amount, float Duration)
+{
+	if (!HasAuthority() || !IsAlive() || Amount <= 0.f)
+	{
+		return;
+	}
+	// Playing it again tops it up and restarts the timer rather than stacking forever.
+	const float Added = FMath::Max(0.f, Amount - TemporaryShield);
+	TemporaryShield += Added;
+	MaxShield += Added;
+	Shield = FMath::Min(MaxShield, Shield + Amount);
+	TemporaryShieldEndTime = GetWorld()->GetTimeSeconds() + FMath::Max(0.1f, Duration);
+	UpdateBars();
+}
+
+void AGridfallCombatant::TickTemporaryShield()
+{
+	if (TemporaryShield <= 0.f || !HasAuthority() || GetWorld()->GetTimeSeconds() < TemporaryShieldEndTime)
+	{
+		return;
+	}
+	MaxShield = FMath::Max(0.f, MaxShield - TemporaryShield);
+	Shield = FMath::Min(Shield, MaxShield);
+	TemporaryShield = 0.f;
+	UpdateBars();
+}
+
 void AGridfallCombatant::ApplyMark(float Duration, float ArmorLoss, float PerBlocked)
 {
 	if (!HasAuthority() || !IsAlive())

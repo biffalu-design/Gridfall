@@ -37,8 +37,9 @@ public:
 	static constexpr int32 SandboxSpawnYours = 10;
 	static constexpr int32 SandboxSpawnEnemy = 11;
 	static constexpr int32 SandboxClear = 12;
-	static constexpr int32 SandboxElementCount = 13;
-	static constexpr int32 SandboxPanel = 13; // the whole panel's background
+	static constexpr int32 SandboxIdeas = 13;
+	static constexpr int32 SandboxElementCount = 14;
+	static constexpr int32 SandboxPanel = 14; // the whole panel's background
 
 	/** Sandbox stat editor: side toggle, save button, the panel, and a -/+ pair per stat. */
 	static constexpr int32 StatEditSide = 0;

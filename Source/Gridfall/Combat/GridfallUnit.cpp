@@ -597,6 +597,7 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 		return;
 	}
 
+	TickTemporaryShield();
 	TickBehavior(DeltaSeconds);
 	if (!bDiving && IsAlive())
 	{

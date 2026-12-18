@@ -156,6 +156,8 @@ struct FGridfallCardSpec
 	float AttackSpeedMultiplier = 1.f; // upgrades/tactics
 	float DamageTakenMultiplier = 1.f; // upgrades/tactics
 	int32 Tier = 1;                    // can't be drawn until its owner unlocks this tier
+	float ShieldPercent = 0.f;         // tactics: every unit on the team gets this % of its max health as extra shield for EffectDuration
+	bool bOneUse = false;              // removed from the deck once played (doesn't go to the discard pile)
 	FString Description;
 };
 
@@ -302,6 +304,14 @@ namespace GridfallContent
 	 * everything else in the file. OutMessage says what happened.
 	 */
 	GRIDFALL_API bool SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutMessage);
+
+	/**
+	 * Adds a row (Date, Unit, Idea, Status=New) to Data/Ideas.csv, the sandbox's idea list
+	 * that Claude reads, tidies up and builds before each update.
+	 */
+	GRIDFALL_API bool SaveIdea(const FString& UnitName, const FString& Idea, FString& OutMessage);
+	/** Ideas in Data/Ideas.csv not marked Done yet. */
+	GRIDFALL_API int32 CountOpenIdeas();
 
 	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
 	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);

@@ -8,6 +8,7 @@
 class AGridfallArena;
 class AGridfallBuilding;
 class AGridfallPlayerState;
+struct FGridfallCardSpec;
 
 /**
  * Runs a Gridfall match. Lives only on the server (or the host), which is
@@ -104,6 +105,9 @@ private:
 
 	/** Gives every player on Team the effect of a card (neutral camp rewards). */
 	void GrantCardEffect(EGridfallTeam Team, int32 CardId);
+
+	/** Shield Surge and similar: gives every living unit on a team extra shield for a while. */
+	void ApplyCardShield(EGridfallTeam Team, const FGridfallCardSpec& Card);
 
 	/** Tells every human player something. */
 	void BroadcastMessage(const FString& Message);
