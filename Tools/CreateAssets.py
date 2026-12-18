@@ -112,6 +112,59 @@ def create_smoke_material():
     unreal.log(f"Gridfall: created {full_path}")
 
 
+def create_ground_material():
+    """Lit ground that tiles a texture by world position, so it looks right on boxes of any size.
+    Albedo/Normal textures, TileSize (units per tile), Tint. A second, much larger sample breaks up repeats."""
+    full_path, material = new_material("M_GridfallGround")
+    world = mel.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -1400, 0)
+    mask = mel.create_material_expression(material, unreal.MaterialExpressionComponentMask, -1200, 0)
+    mask.set_editor_property("r", True)
+    mask.set_editor_property("g", True)
+    mask.set_editor_property("b", False)
+    mask.set_editor_property("a", False)
+    mel.connect_material_expressions(world, "", mask, "")
+    tile = scalar_param(material, "TileSize", 800.0, -1200, 200)
+    uv = mel.create_material_expression(material, unreal.MaterialExpressionDivide, -1000, 100)
+    mel.connect_material_expressions(mask, "", uv, "A")
+    mel.connect_material_expressions(tile, "", uv, "B")
+    big_uv = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -1000, 300)
+    big_uv.set_editor_property("const_b", 0.137)
+    mel.connect_material_expressions(uv, "", big_uv, "A")
+
+    default_color = unreal.load_asset("/Engine/EngineResources/DefaultTexture")
+    default_normal = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+
+    def sampler(name, uv_node, default, sampler_type, x, y):
+        node = mel.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        node.set_editor_property("parameter_name", name)
+        if default:
+            node.set_editor_property("texture", default)
+        node.set_editor_property("sampler_type", sampler_type)
+        mel.connect_material_expressions(uv_node, "", node, "UVs")
+        return node
+
+    albedo = sampler("Albedo", uv, default_color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -700, -200)
+    albedo_big = sampler("Albedo", big_uv, default_color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -700, 100)
+    normal = sampler("Normal", uv, default_normal, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -700, 400)
+
+    blend = mel.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -400, -50)
+    blend.set_editor_property("const_alpha", 0.35)
+    mel.connect_material_expressions(albedo, "RGB", blend, "A")
+    mel.connect_material_expressions(albedo_big, "RGB", blend, "B")
+    tint = vector_param(material, "Tint", unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -400, -250)
+    tinted = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -200, -100)
+    mel.connect_material_expressions(blend, "", tinted, "A")
+    mel.connect_material_expressions(tint, "", tinted, "B")
+    roughness = scalar_param(material, "Roughness", 0.9, -400, 250)
+
+    mel.connect_material_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(normal, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(material)
+    eal.save_asset(full_path, only_if_is_dirty=False)
+    unreal.log(f"Gridfall: created {full_path}")
+
+
 def write_version_marker():
     project_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
     with open(os.path.join(project_dir, "Tools", "AssetsVersion.txt"), "r") as source:
@@ -125,4 +178,5 @@ def write_version_marker():
 create_surface_material()
 create_glow_material()
 create_smoke_material()
+create_ground_material()
 write_version_marker()

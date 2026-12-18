@@ -190,6 +190,37 @@ Asset paths are from the project's Content folder, with or without `/Game/` in f
 New FBX models go in the repo's `Models` folder (see `Models/README.md`); Update.bat imports them.
 A filled-in row in Project Settings > Game > Gridfall Visuals still wins over this file.
 
+## Effects.csv (explosions, muzzle flashes, hits, lasers)
+
+Realistic effects from the free Fab packs (Niagara systems). A row whose asset is
+missing on this PC, or a blank row, falls back to the game's built-in effect.
+
+| Column | Meaning |
+|---|---|
+| Name | Which effect: Explosion Small / Medium / Large, Muzzle Flash, Impact, Beam. |
+| Asset | The Niagara system, a path from Content (e.g. `NiagaraExamples/FX_Explosions/NS_Explosion`). |
+| Scale | Size multiplier. |
+| Radius | Explosions: the blast radius this effect looks right at. It's resized to match each blast. |
+| Brightness | Multiplies the team color handed to the effect. |
+| ColorParam | The effect's own color setting that gets the team color (the laser pack's is `Color`). Blank = keep its colors. |
+| ScaleParam | The effect's own size setting, if it has one (the laser pack's is `Scale`). Blank = resize the whole effect. |
+
+## Environment.csv (ground, trees, rocks, plants)
+
+Dresses the map. Gameplay shapes (lanes, hills, bases, where trees stand) stay in code;
+this only says what they look like. Missing packs fall back to plain shapes.
+
+| Kind | What it is | Scale | Count |
+|---|---|---|---|
+| Ground, Lane, Base, Hill | Albedo texture (+ Normal) for that surface | Size of one texture tile | - |
+| Tree | Models for the groves (several rows = mixed) | Size multiplier | - |
+| BorderTree | The forest outside the map | Size multiplier | How many |
+| Rock | Big rocks on hill rims and in the rough | Size multiplier | How many |
+| LaneStone | Stones and pebbles along lane edges | Size multiplier | How many |
+| Grass, Plant, Flower | Ground cover off the lanes (flowers in patches) | Size multiplier | How many |
+
+Fewer Grass/Plant counts make the game run faster on slower PCs.
+
 ## Fog of war and terrain
 
 - Every unit, building and Core sees out to its Sight. Anything outside your

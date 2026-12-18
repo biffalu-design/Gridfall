@@ -11,6 +11,10 @@ class UStaticMeshComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class USkyAtmosphereComponent;
+class UExponentialHeightFogComponent;
+class UHierarchicalInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+struct FGridfallEnvironmentSpec;
 
 /** A round hill. Its surface is the top half of an ellipsoid. */
 struct FGridfallHill
@@ -26,13 +30,15 @@ struct FGridfallTree
 	FVector Location = FVector::ZeroVector;  // base of the trunk, on the ground
 	float Radius = 130.f;                    // crown radius
 	float Height = 520.f;
-	TWeakObjectPtr<UStaticMeshComponent> Trunk;
-	TWeakObjectPtr<UStaticMeshComponent> Crown;
+	TWeakObjectPtr<UStaticMeshComponent> Trunk;   // placeholder trunk, or the stump once destroyed
+	TWeakObjectPtr<UStaticMeshComponent> Crown;   // placeholder crown
+	TWeakObjectPtr<UStaticMeshComponent> Model;   // a real tree model from Data/Environment.csv
 };
 
 /**
- * Placeholder blockout of the first map, Fracture Basin, built from basic
- * shapes at runtime. It will be replaced by a real level once we have art.
+ * The first map, Fracture Basin, built at runtime. Gameplay shapes (hills,
+ * lanes, bases) come from code; textures, trees, rocks and plants come from
+ * Data/Environment.csv, falling back to plain shapes if a pack is missing.
  *
  * Layout (top of screen is north, world -Y). The map runs top to bottom:
  *   Team A base at the south end (+Y), Team B base at the north end (-Y).
@@ -112,6 +118,25 @@ private:
 	void BuildHills();
 	void BuildTrees();
 
+	/** Grass, plants, flowers, rocks and the forest around the map, from Data/Environment.csv. Looks only. */
+	void BuildScatter();
+
+	/** Spreads Count copies of a mesh over spots chosen by Pick (which returns false to skip a try). */
+	void ScatterMesh(const FGridfallEnvironmentSpec& Spec, FRandomStream& Random, bool bCastShadows,
+		TFunctionRef<bool(FRandomStream&, FVector2D&)> Pick);
+
+	/** True on open ground: not on a lane, a base or right next to them. */
+	bool IsOpenGround(const FVector2D& Point, float Margin) const;
+
+	/**
+	 * The textured ground material for a kind of surface in Data/Environment.csv (Ground, Lane,
+	 * Base, Hill), tinted. Null if the textures or Update.bat's ground material are missing.
+	 */
+	UMaterialInstanceDynamic* MakeGroundMaterial(const TCHAR* Kind, const FLinearColor& Tint);
+
+	/** Puts the ground material on a shape, if there is one. */
+	void ApplyGround(UStaticMeshComponent* Shape, const TCHAR* Kind, const FLinearColor& Tint = FLinearColor::White);
+
 	/** Shows destroyed trees as stumps. */
 	void RefreshTrees();
 
@@ -150,6 +175,13 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena")
 	TObjectPtr<USkyAtmosphereComponent> SkyAtmosphere;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena")
+	TObjectPtr<UExponentialHeightFogComponent> HeightFog;
+
+	/** One instanced component per scattered mesh (thousands of copies, drawn cheaply). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> ScatterComponents;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> CubeMesh;

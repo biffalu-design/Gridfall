@@ -121,7 +121,7 @@ public:
 	static void SpawnPulse(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color);
 	static void SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& Color);
 	/** A quick flash where a shot leaves the gun. */
-	static void SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& Color, float Size);
+	static void SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& Color, float Size, const FRotator& Direction = FRotator::ZeroRotator);
 	static void SpawnWreckage(UWorld* World, const FVector& Location, const FVector& Size, const FLinearColor& Color, bool bFlying);
 
 	/** One tumbling piece, e.g. an armor plate blown off. Size is in units. */

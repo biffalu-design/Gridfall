@@ -20,6 +20,8 @@ namespace
 		TArray<FGridfallNeutralSpec> Neutrals;
 		TArray<FGridfallCoreLevelSpec> CoreLevels;
 		TMap<FString, FGridfallVisual> Models; // key: lower-case unit/building name, or "core"
+		TMap<FString, FGridfallEffectSpec> Effects; // key: lower-case name
+		TArray<FGridfallEnvironmentSpec> Environment;
 		TMap<FString, float> Rules;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
@@ -749,6 +751,78 @@ namespace
 		return Text;
 	}
 
+	/**
+	 * Reads an asset path from a cell and checks the asset exists, so a typo or a pack that
+	 * isn't on this PC shows on screen instead of silently falling back. Empty cell = null.
+	 */
+	FSoftObjectPath CheckedAsset(const FCsvTable& Table, int32 Row, const TCHAR* Column, bool& bMissing)
+	{
+		const FString Path = ToAssetPath(Table.Text(Row, Column));
+		if (Path.IsEmpty())
+		{
+			return FSoftObjectPath();
+		}
+		const FString Package = FPackageName::ObjectPathToPackageName(Path);
+		// Skipped during engine start-up (settings load the data very early); checked on every Play.
+		if (!GIsInitialLoad && !FPackageName::DoesPackageExist(Package))
+		{
+			Table.Problem(Row, FString::Printf(TEXT("%s: can't find %s in Content. Is the pack on this PC?"), Column, *Package));
+			bMissing = true;
+			return FSoftObjectPath();
+		}
+		return FSoftObjectPath(Path);
+	}
+
+	void LoadEffects(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Effects.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallEffectSpec Spec;
+			Spec.Name = Table.Text(Row, TEXT("Name"));
+			if (Spec.Name.IsEmpty())
+			{
+				continue;
+			}
+			bool bMissing = false;
+			Spec.Asset = CheckedAsset(Table, Row, TEXT("Asset"), bMissing);
+			if (Spec.Asset.IsNull())
+			{
+				continue; // blank or missing: the built-in effect is used
+			}
+			Spec.Scale = FMath::Max(0.01f, Table.Number(Row, TEXT("Scale"), 1.f));
+			Spec.Radius = FMath::Max(0.f, Table.Number(Row, TEXT("Radius"), 0.f));
+			Spec.Brightness = FMath::Max(0.f, Table.Number(Row, TEXT("Brightness"), 1.f));
+			Spec.ColorParam = Table.Text(Row, TEXT("ColorParam")).TrimStartAndEnd();
+			Spec.ScaleParam = Table.Text(Row, TEXT("ScaleParam")).TrimStartAndEnd();
+			Content.Effects.Add(Spec.Name.ToLower(), Spec);
+		}
+	}
+
+	void LoadEnvironment(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Environment.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			FGridfallEnvironmentSpec Spec;
+			Spec.Kind = Table.Text(Row, TEXT("Kind")).TrimStartAndEnd();
+			if (Spec.Kind.IsEmpty())
+			{
+				continue;
+			}
+			bool bMissing = false;
+			Spec.Asset = CheckedAsset(Table, Row, TEXT("Asset"), bMissing);
+			Spec.Normal = CheckedAsset(Table, Row, TEXT("Normal"), bMissing);
+			if (Spec.Asset.IsNull())
+			{
+				continue;
+			}
+			Spec.Scale = FMath::Max(0.01f, Table.Number(Row, TEXT("Scale"), 1.f));
+			Spec.Count = FMath::Clamp(Table.Integer(Row, TEXT("Count"), 0), 0, 50000);
+			Content.Environment.Add(Spec);
+		}
+	}
+
 	void LoadModels(FContentStore& Content, TArray<FString>& Errors)
 	{
 		FCsvTable Table(TEXT("Models.csv"), Errors);
@@ -768,24 +842,10 @@ namespace
 				continue;
 			}
 
-			// Checks each asset exists, so a typo shows on screen instead of silently using the placeholder.
 			bool bMissing = false;
 			auto Asset = [&](const TCHAR* Column) -> FSoftObjectPath
 			{
-				const FString Path = ToAssetPath(Table.Text(Row, Column));
-				if (Path.IsEmpty())
-				{
-					return FSoftObjectPath();
-				}
-				const FString Package = FPackageName::ObjectPathToPackageName(Path);
-				// Skipped during engine start-up (settings load the data very early); checked on every Play.
-				if (!GIsInitialLoad && !FPackageName::DoesPackageExist(Package))
-				{
-					Table.Problem(Row, FString::Printf(TEXT("%s: can't find %s in Content. Did it get imported and pulled?"), Column, *Package));
-					bMissing = true;
-					return FSoftObjectPath();
-				}
-				return FSoftObjectPath(Path);
+				return CheckedAsset(Table, Row, Column, bMissing);
 			};
 
 			FGridfallVisual Visual;
@@ -871,6 +931,8 @@ TArray<FString> GridfallContent::Reload()
 	LoadCoreLevels(Fresh, Errors);
 	LoadRules(Fresh, Errors);
 	LoadModels(Fresh, Errors);
+	LoadEffects(Fresh, Errors);
+	LoadEnvironment(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
 
@@ -905,6 +967,24 @@ const TArray<FGridfallCardSpec>& GridfallContent::GetCardSpecs()
 const TArray<FGridfallUnitUpgradeSpec>& GridfallContent::GetUnitUpgradeSpecs()
 {
 	return LoadedStore().Upgrades;
+}
+
+const FGridfallEffectSpec* GridfallContent::FindEffect(const FString& Name)
+{
+	return LoadedStore().Effects.Find(Name.ToLower());
+}
+
+TArray<const FGridfallEnvironmentSpec*> GridfallContent::GetEnvironment(const FString& Kind)
+{
+	TArray<const FGridfallEnvironmentSpec*> Matches;
+	for (const FGridfallEnvironmentSpec& Spec : LoadedStore().Environment)
+	{
+		if (Spec.Kind.Equals(Kind, ESearchCase::IgnoreCase))
+		{
+			Matches.Add(&Spec);
+		}
+	}
+	return Matches;
 }
 
 const FGridfallVisual* GridfallContent::FindModel(const FString& Name)

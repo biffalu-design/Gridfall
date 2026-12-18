@@ -25,7 +25,8 @@ public class Gridfall : ModuleRules
 			"Slate",
 			"SlateCore",
 			"DeveloperSettings",
-			"RenderCore"
+			"RenderCore",
+			"Niagara"
 		});
 	}
 }

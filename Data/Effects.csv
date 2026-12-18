@@ -1,0 +1,7 @@
+Name,Asset,Scale,Radius,Brightness,ColorParam,ScaleParam,Notes
+Explosion Small,NiagaraExamples/FX_Explosions/NS_Explosion_Small,1,150,1,,,"Splash shots under 160 radius (Arm Cannon, grenades). Radius = the blast size this effect looks right at; it is resized to match."
+Explosion Medium,NiagaraExamples/FX_Explosions/NS_Explosion_Medium,1,350,1,,,"Blasts 160 to 450 (mines, unit deaths)."
+Explosion Large,NiagaraExamples/FX_Explosions/NS_Explosion,1,800,1,,,"Big blasts (buildings, the Core)."
+Muzzle Flash,FreeStylizedLaserBeamVFX/VFX/MuzzleFlash/NS_MuzzleFlash_01,0.35,,2,Color,Scale,Flash at the gun when a blaster or beam fires. Team colored.
+Impact,FreeStylizedLaserBeamVFX/VFX/Hit/NS_Hit_01,0.3,,2,Color,Scale,Where a blaster bolt or beam hits. Team colored.
+Beam,FreeStylizedLaserBeamVFX/VFX/NS_Laser_01,1,,2,Color,Scale,"Instant beams (heals, piercing shots). Team colored."

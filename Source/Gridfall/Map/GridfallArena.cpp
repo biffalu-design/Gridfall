@@ -1,6 +1,10 @@
 #include "Map/GridfallArena.h"
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Core/GridfallContent.h"
+#include "Engine/Texture.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -54,7 +58,7 @@ AGridfallArena::AGridfallArena()
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(Root);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetRelativeRotation(FRotator(-45.f, -60.f, 0.f));
+	Sun->SetRelativeRotation(FRotator(-50.f, -60.f, 0.f));
 	Sun->SetAtmosphereSunLight(true);
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
@@ -64,6 +68,13 @@ AGridfallArena::AGridfallArena()
 
 	SkyAtmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("SkyAtmosphere"));
 	SkyAtmosphere->SetupAttachment(Root);
+
+	// A light haze for depth; thin enough not to wash out the overhead view.
+	HeightFog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("HeightFog"));
+	HeightFog->SetupAttachment(Root);
+	HeightFog->SetFogDensity(0.0015f);
+	HeightFog->SetFogHeightFalloff(0.05f);
+	HeightFog->SetFogInscatteringColor(FLinearColor(0.45f, 0.55f, 0.7f));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -92,19 +103,23 @@ void AGridfallArena::BuildBlockout()
 		return;
 	}
 
-	// Ground, with its top surface at Z = 0.
-	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.16f, 0.17f, 0.17f));
+	// Ground, with its top surface at Z = 0, plus a wide skirt under the forest around the map.
+	ApplyGround(AddBox(FVector(0.f, 0.f, -110.f), FVector(MapSize.X + 16000.f, MapSize.Y + 16000.f, 100.f), FLinearColor(0.12f, 0.14f, 0.11f)),
+		TEXT("Ground"), FLinearColor(0.8f, 0.8f, 0.8f));
+	ApplyGround(AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.16f, 0.17f, 0.17f)), TEXT("Ground"));
 
-	// Lane floors, slightly lighter so the three lanes read clearly.
+	// Lane floors, so the three lanes read clearly.
 	const float LaneLength = MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f;
 	for (int32 Lane = 0; Lane < 3; ++Lane)
 	{
-		AddBox(FVector(LaneCenters[Lane], 0.f, 0.f), FVector(LaneWidth, LaneLength, 2.f), FLinearColor(0.22f, 0.23f, 0.24f));
+		ApplyGround(AddBox(FVector(LaneCenters[Lane], 0.f, 0.f), FVector(LaneWidth, LaneLength, 2.f), FLinearColor(0.22f, 0.23f, 0.24f)), TEXT("Lane"));
 	}
 
-	// Weather over the middle of the side lanes: fog on the left, acid rain on the right.
-	AddBox(FVector(LaneCenters[0], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.27f, 0.28f, 0.31f));
-	AddBox(FVector(LaneCenters[2], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.23f, 0.25f, 0.18f));
+	// Weather over the middle of the side lanes: fog on the left (cold and grey), acid rain on the right (sickly yellow).
+	ApplyGround(AddBox(FVector(LaneCenters[0], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.27f, 0.28f, 0.31f)),
+		TEXT("Lane"), FLinearColor(0.75f, 0.82f, 0.95f));
+	ApplyGround(AddBox(FVector(LaneCenters[2], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.23f, 0.25f, 0.18f)),
+		TEXT("Lane"), FLinearColor(0.95f, 1.f, 0.55f));
 
 	// Team bases at the south (Team A) and north (Team B) ends. Cores are spawned by the game mode.
 	BuildBase(EGridfallTeam::A);
@@ -112,6 +127,7 @@ void AGridfallArena::BuildBlockout()
 
 	BuildHills();
 	BuildTrees();
+	BuildScatter();
 }
 
 float AGridfallArena::GetLaneX(int32 Lane) const
@@ -205,8 +221,8 @@ void AGridfallArena::BuildHills()
 			Hills.Add(Hill);
 
 			// A sphere squashed into a mound, centred on the ground so only its top half shows.
-			AddShape(SphereMesh, FVector(Hill.Center.X, Hill.Center.Y, 0.f),
-				FVector(Hill.Radius * 2.f, Hill.Radius * 2.f, Hill.Height * 2.f), FLinearColor(0.24f, 0.25f, 0.22f));
+			ApplyGround(AddShape(SphereMesh, FVector(Hill.Center.X, Hill.Center.Y, 0.f),
+				FVector(Hill.Radius * 2.f, Hill.Radius * 2.f, Hill.Height * 2.f), FLinearColor(0.24f, 0.25f, 0.22f)), TEXT("Hill"));
 		}
 	}
 }
@@ -227,6 +243,19 @@ void AGridfallArena::BuildTrees()
 		FVector4f(-9900.f, 5600.f, 550.f,  6.f),
 		FVector4f( 9900.f, 5600.f, 550.f,  6.f),
 	};
+
+	// Real tree models, if the pack is on this PC.
+	TArray<UStaticMesh*> TreeMeshes;
+	TArray<float> TreeScales;
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("Tree")))
+	{
+		if (UStaticMesh* Mesh = Cast<UStaticMesh>(Spec->Asset.TryLoad()))
+		{
+			TreeMeshes.Add(Mesh);
+			TreeScales.Add(Spec->Scale);
+		}
+	}
+	FRandomStream ModelRandom(4321); // separate stream, so the trees' positions never change
 
 	// Fixed seed: every machine must grow the same trees.
 	FRandomStream Random(1234);
@@ -267,8 +296,31 @@ void AGridfallArena::BuildTrees()
 				Tree.Height = Random.FRandRange(440.f, 600.f);
 				Tree.Radius = Tree.Height * 0.25f;
 				Tree.Trunk = AddCylinder(Tree.Location, 45.f, Tree.Height * 0.35f, FLinearColor(0.20f, 0.16f, 0.13f));
-				Tree.Crown = AddShape(ConeMesh, Tree.Location + FVector(0.f, 0.f, Tree.Height * 0.25f + Tree.Height * 0.375f),
-					FVector(Tree.Radius * 2.f, Tree.Radius * 2.f, Tree.Height * 0.75f), FLinearColor(0.10f, 0.22f, 0.13f));
+				if (TreeMeshes.Num() > 0)
+				{
+					// A real spruce, sized to the tree's height and stood on the ground.
+					const int32 Pick = ModelRandom.RandRange(0, TreeMeshes.Num() - 1);
+					UStaticMesh* TreeMesh = TreeMeshes[Pick];
+					const FBoxSphereBounds Bounds = TreeMesh->GetBounds();
+					const float MeshHeight = FMath::Max(Bounds.BoxExtent.Z * 2.f, 1.f);
+					const float Scale = Tree.Height / MeshHeight * TreeScales[Pick] * ModelRandom.FRandRange(0.9f, 1.2f);
+					UStaticMeshComponent* TreeModel = NewObject<UStaticMeshComponent>(this);
+					TreeModel->SetMobility(EComponentMobility::Movable);
+					TreeModel->SetupAttachment(Root);
+					TreeModel->SetStaticMesh(TreeMesh);
+					TreeModel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					TreeModel->SetCanEverAffectNavigation(false);
+					TreeModel->SetRelativeLocation(Tree.Location - FVector(0.f, 0.f, (Bounds.Origin.Z - Bounds.BoxExtent.Z) * Scale));
+					TreeModel->SetRelativeRotation(FRotator(0.f, ModelRandom.FRandRange(0.f, 360.f), 0.f));
+					TreeModel->SetRelativeScale3D(FVector(Scale));
+					TreeModel->RegisterComponent();
+					Tree.Model = TreeModel;
+				}
+				else
+				{
+					Tree.Crown = AddShape(ConeMesh, Tree.Location + FVector(0.f, 0.f, Tree.Height * 0.25f + Tree.Height * 0.375f),
+						FVector(Tree.Radius * 2.f, Tree.Radius * 2.f, Tree.Height * 0.75f), FLinearColor(0.10f, 0.22f, 0.13f));
+				}
 				Trees.Add(Tree);
 			}
 		}
@@ -363,12 +415,19 @@ void AGridfallArena::RefreshTrees()
 	for (int32 Index = 0; Index < Trees.Num(); ++Index)
 	{
 		const bool bStanding = IsTreeStanding(Index);
+		const bool bHasModel = Trees[Index].Model.IsValid();
 		if (UStaticMeshComponent* Crown = Trees[Index].Crown.Get())
 		{
 			Crown->SetVisibility(bStanding);
 		}
+		if (UStaticMeshComponent* TreeModel = Trees[Index].Model.Get())
+		{
+			TreeModel->SetVisibility(bStanding);
+		}
 		if (UStaticMeshComponent* Trunk = Trees[Index].Trunk.Get())
 		{
+			// The real model has its own trunk; the cylinder only shows as the stump.
+			Trunk->SetVisibility(!bStanding || !bHasModel);
 			// A destroyed tree leaves a short charred stump.
 			const float StumpHeight = bStanding ? Trees[Index].Height * 0.35f : 40.f;
 			Trunk->SetRelativeLocation(Trees[Index].Location + FVector(0.f, 0.f, StumpHeight * 0.5f));
@@ -382,6 +441,199 @@ void AGridfallArena::RefreshTrees()
 	}
 }
 
+bool AGridfallArena::IsOpenGround(const FVector2D& Point, float Margin) const
+{
+	if (FMath::Abs(Point.X) > MapSize.X * 0.5f - 100.f || FMath::Abs(Point.Y) > MapSize.Y * 0.5f - 100.f)
+	{
+		return false;
+	}
+	// Bases (and a little in front of them).
+	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
+	if (FMath::Abs(Point.Y) > FloorFront - Margin)
+	{
+		return false;
+	}
+	for (const float LaneX : LaneCenters)
+	{
+		if (FMath::Abs(Point.X - LaneX) < LaneWidth * 0.5f + Margin)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+UMaterialInstanceDynamic* AGridfallArena::MakeGroundMaterial(const TCHAR* Kind, const FLinearColor& Tint)
+{
+	static TWeakObjectPtr<UMaterialInterface> GroundBase;
+	if (!GroundBase.IsValid())
+	{
+		GroundBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallGround.M_GridfallGround"),
+			nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	const TArray<const FGridfallEnvironmentSpec*> Specs = GridfallContent::GetEnvironment(Kind);
+	if (!GroundBase.IsValid() || Specs.Num() == 0)
+	{
+		return nullptr;
+	}
+	UTexture* Albedo = Cast<UTexture>(Specs[0]->Asset.TryLoad());
+	if (!Albedo)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(GroundBase.Get(), this);
+	Material->SetTextureParameterValue(TEXT("Albedo"), Albedo);
+	if (UTexture* Normal = Cast<UTexture>(Specs[0]->Normal.TryLoad()))
+	{
+		Material->SetTextureParameterValue(TEXT("Normal"), Normal);
+	}
+	Material->SetScalarParameterValue(TEXT("TileSize"), FMath::Max(Specs[0]->Scale, 50.f));
+	Material->SetVectorParameterValue(TEXT("Tint"), Tint);
+	return Material;
+}
+
+void AGridfallArena::ApplyGround(UStaticMeshComponent* Shape, const TCHAR* Kind, const FLinearColor& Tint)
+{
+	if (Shape)
+	{
+		if (UMaterialInstanceDynamic* Material = MakeGroundMaterial(Kind, Tint))
+		{
+			Shape->SetMaterial(0, Material);
+		}
+	}
+}
+
+void AGridfallArena::ScatterMesh(const FGridfallEnvironmentSpec& Spec, FRandomStream& Random, bool bCastShadows,
+	TFunctionRef<bool(FRandomStream&, FVector2D&)> Pick)
+{
+	UStaticMesh* Mesh = Cast<UStaticMesh>(Spec.Asset.TryLoad());
+	if (!Mesh || Spec.Count <= 0)
+	{
+		return;
+	}
+
+	TArray<FTransform> Instances;
+	Instances.Reserve(Spec.Count);
+	for (int32 Try = 0; Try < Spec.Count * 4 && Instances.Num() < Spec.Count; ++Try)
+	{
+		FVector2D Spot;
+		if (!Pick(Random, Spot))
+		{
+			continue;
+		}
+		const FVector Location(Spot.X, Spot.Y, GetGroundHeight(FVector(Spot.X, Spot.Y, 0.f)));
+		const FRotator Rotation(0.f, Random.FRandRange(0.f, 360.f), 0.f);
+		Instances.Add(FTransform(Rotation, Location, FVector(Spec.Scale * Random.FRandRange(0.7f, 1.3f))));
+	}
+	if (Instances.Num() == 0)
+	{
+		return;
+	}
+
+	UHierarchicalInstancedStaticMeshComponent* Scatter = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+	Scatter->SetMobility(EComponentMobility::Movable);
+	Scatter->SetupAttachment(Root);
+	Scatter->SetStaticMesh(Mesh);
+	Scatter->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Scatter->SetCanEverAffectNavigation(false);
+	Scatter->SetCastShadow(bCastShadows);
+	Scatter->RegisterComponent();
+	Scatter->AddInstances(Instances, false);
+	ScatterComponents.Add(Scatter);
+}
+
+void AGridfallArena::BuildScatter()
+{
+	// Looks only, so it doesn't need to match between machines; a fixed seed keeps it tidy anyway.
+	FRandomStream Random(5678);
+	const FVector2D Half = MapSize * 0.5f;
+
+	auto Anywhere = [this, Half](FRandomStream& Rand, FVector2D& Out)
+	{
+		Out = FVector2D(Rand.FRandRange(-Half.X, Half.X), Rand.FRandRange(-Half.Y, Half.Y));
+		return IsOpenGround(Out, 150.f);
+	};
+
+	// Grass and low plants everywhere off the lanes.
+	for (const TCHAR* Kind : { TEXT("Grass"), TEXT("Plant") })
+	{
+		for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(Kind))
+		{
+			ScatterMesh(*Spec, Random, false, Anywhere);
+		}
+	}
+
+	// Wildflowers in patches.
+	TArray<FVector2D> Patches;
+	for (int32 Index = 0; Index < 60; ++Index)
+	{
+		FVector2D Spot;
+		if (Anywhere(Random, Spot))
+		{
+			Patches.Add(Spot);
+		}
+	}
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("Flower")))
+	{
+		ScatterMesh(*Spec, Random, false, [this, &Patches](FRandomStream& Rand, FVector2D& Out)
+		{
+			if (Patches.Num() == 0)
+			{
+				return false;
+			}
+			const FVector2D Center = Patches[Rand.RandRange(0, Patches.Num() - 1)];
+			Out = Center + FVector2D(Rand.FRandRange(-1.f, 1.f), Rand.FRandRange(-1.f, 1.f)) * 450.f;
+			return IsOpenGround(Out, 150.f);
+		});
+	}
+
+	// Rocks: half on the rims of hills, half in the rough ground between lanes.
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("Rock")))
+	{
+		ScatterMesh(*Spec, Random, true, [this, &Anywhere](FRandomStream& Rand, FVector2D& Out)
+		{
+			if (Hills.Num() > 0 && Rand.FRand() < 0.5f)
+			{
+				const FGridfallHill& Hill = Hills[Rand.RandRange(0, Hills.Num() - 1)];
+				const float Angle = Rand.FRandRange(0.f, 2.f * PI);
+				Out = Hill.Center + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Hill.Radius * Rand.FRandRange(0.5f, 1.1f);
+				return IsOpenGround(Out, 300.f);
+			}
+			return Anywhere(Rand, Out) && IsOpenGround(Out, 300.f);
+		});
+	}
+
+	// Stones and pebbles along both edges of each lane.
+	const float LaneLength = MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f;
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("LaneStone")))
+	{
+		ScatterMesh(*Spec, Random, true, [LaneLength](FRandomStream& Rand, FVector2D& Out)
+		{
+			const float LaneX = LaneCenters[Rand.RandRange(0, 2)];
+			const float EdgeSide = Rand.FRand() < 0.5f ? -1.f : 1.f;
+			Out = FVector2D(LaneX + EdgeSide * (LaneWidth * 0.5f + Rand.FRandRange(-120.f, 260.f)), Rand.FRandRange(-LaneLength * 0.5f, LaneLength * 0.5f));
+			return true;
+		});
+	}
+
+	// A forest all around the outside of the map.
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("BorderTree")))
+	{
+		ScatterMesh(*Spec, Random, true, [Half](FRandomStream& Rand, FVector2D& Out)
+		{
+			const float Depth = Rand.FRandRange(300.f, 6000.f);
+			switch (Rand.RandRange(0, 3))
+			{
+			case 0:  Out = FVector2D(-Half.X - Depth, Rand.FRandRange(-Half.Y - 6000.f, Half.Y + 6000.f)); break;
+			case 1:  Out = FVector2D(Half.X + Depth, Rand.FRandRange(-Half.Y - 6000.f, Half.Y + 6000.f)); break;
+			case 2:  Out = FVector2D(Rand.FRandRange(-Half.X, Half.X), -Half.Y - Depth); break;
+			default: Out = FVector2D(Rand.FRandRange(-Half.X, Half.X), Half.Y + Depth); break;
+			}
+			return true;
+		});
+	}
+}
+
 void AGridfallArena::BuildBase(EGridfallTeam Team)
 {
 	const FLinearColor Color = GridfallTeams::GetTeamColor(Team);
@@ -390,7 +642,8 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 	const float FloorDepth = MapSize.Y * 0.5f - FloorFront;
 
 	// Base floor across the whole width.
-	AddBox(FVector(0.f, Side * (FloorFront + FloorDepth * 0.5f), 0.f), FVector(MapSize.X - 400.f, FloorDepth, 20.f), Color * 0.3f);
+	ApplyGround(AddBox(FVector(0.f, Side * (FloorFront + FloorDepth * 0.5f), 0.f), FVector(MapSize.X - 400.f, FloorDepth, 20.f), Color * 0.3f),
+		TEXT("Base"), FMath::Lerp(FLinearColor::White, Color, 0.15f));
 
 	// One build area per lane. A building's units fight in the lane in front of it.
 	for (int32 Slot = 0; Slot < 3; ++Slot)
@@ -398,7 +651,8 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 		const FBox2D Area = GetBuildArea(Team, Slot);
 		const FVector2D AreaCenter = Area.GetCenter();
 		const FVector2D AreaSize = Area.GetSize();
-		AddBox(FVector(AreaCenter.X, AreaCenter.Y, 20.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight - 20.f), Color * 0.6f);
+		ApplyGround(AddBox(FVector(AreaCenter.X, AreaCenter.Y, 20.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight - 20.f), Color * 0.6f),
+			TEXT("Base"), FMath::Lerp(FLinearColor::White, Color, 0.55f));
 	}
 }
 

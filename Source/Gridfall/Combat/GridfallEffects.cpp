@@ -18,6 +18,10 @@
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -86,6 +90,61 @@ namespace
 		static TWeakObjectPtr<UMaterialInterface> Cache;
 		static bool bLookedUp = false;
 		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallSmoke.M_GridfallSmoke"), Cache, bLookedUp);
+	}
+
+	/**
+	 * Spawns the Niagara effect named in Data/Effects.csv (e.g. "Impact") with the team color.
+	 * Returns null if there's no such row or its asset isn't on this PC: callers then use the
+	 * built-in effect. SizeScale multiplies the row's Scale.
+	 */
+	UNiagaraComponent* SpawnNiagara(UWorld* World, const TCHAR* Name, const FVector& Location, const FRotator& Rotation,
+		const FLinearColor& EffectColor, float SizeScale)
+	{
+		if (!World || World->GetNetMode() == NM_DedicatedServer)
+		{
+			return nullptr;
+		}
+		const FGridfallEffectSpec* Spec = GridfallContent::FindEffect(Name);
+		if (!Spec)
+		{
+			return nullptr;
+		}
+		UObject* Loaded = Spec->Asset.ResolveObject();
+		if (!Loaded)
+		{
+			Loaded = Spec->Asset.TryLoad();
+		}
+		UNiagaraSystem* System = Cast<UNiagaraSystem>(Loaded);
+		if (!System)
+		{
+			return nullptr;
+		}
+
+		const float Size = Spec->Scale * SizeScale;
+		const bool bSizeByParam = !Spec->ScaleParam.IsEmpty();
+		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, System, Location, Rotation,
+			FVector(bSizeByParam ? 1.f : Size), true, false);
+		if (!Effect)
+		{
+			return nullptr;
+		}
+		if (bSizeByParam)
+		{
+			Effect->SetVariableFloat(FName(*Spec->ScaleParam), Size);
+		}
+		if (!Spec->ColorParam.IsEmpty())
+		{
+			Effect->SetVariableLinearColor(FName(*Spec->ColorParam), EffectColor * Spec->Brightness);
+		}
+		Effect->Activate(true);
+		return Effect;
+	}
+
+	/** SizeScale for an explosion effect so it matches Radius (using the row's Radius column). */
+	float ExplosionSizeFor(const TCHAR* Name, float BlastRadius)
+	{
+		const FGridfallEffectSpec* Spec = GridfallContent::FindEffect(Name);
+		return (Spec && Spec->Radius > 0.f) ? BlastRadius / Spec->Radius : 1.f;
 	}
 
 	/** A material that glows Color * Strength, with whatever is available. Sets OutParam to the value that fades it. */
@@ -321,10 +380,10 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 	ArcHeight = (Shot.Style == EGridfallShotStyle::Grenade) ? FMath::Clamp(Distance * 0.35f, 100.f, 400.f) : 0.f;
 
 	// Bolt sizes (length along the flight, width across).
-	float Length = 70.f, Width = 12.f, Strength = 14.f;
+	float Length = 120.f, Width = 9.f, Strength = 16.f;
 	switch (Shot.Style)
 	{
-	case EGridfallShotStyle::Flak:    Length = 90.f; Width = 36.f; Strength = 18.f; break;
+	case EGridfallShotStyle::Flak:    Length = 110.f; Width = 30.f; Strength = 20.f; break;
 	case EGridfallShotStyle::Grenade: Length = 26.f; Width = 26.f; Strength = 6.f; break;
 	default: break;
 	}
@@ -363,7 +422,7 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 	}
 
 	SetActorLocation(Start);
-	FVector Direction = Destination - Start;
+	const FVector Direction = Destination - Start;
 	if (!Direction.IsNearlyZero())
 	{
 		SetActorRotation(Direction.Rotation());
@@ -371,7 +430,7 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 
 	if (Shot.Style != EGridfallShotStyle::Grenade)
 	{
-		AGridfallEffect::SpawnMuzzleFlash(GetWorld(), Start, BoltColor, Width * 3.f);
+		AGridfallEffect::SpawnMuzzleFlash(GetWorld(), Start, BoltColor, Width * 3.f, Direction.Rotation());
 	}
 }
 
@@ -575,6 +634,21 @@ void AGridfallEffect::AddLight(const FLinearColor& LightColor, float Intensity, 
 
 void AGridfallEffect::SpawnBeam(UWorld* World, const FVector& From, const FVector& To, const FLinearColor& BeamColor, float Width, float InDuration)
 {
+	// The laser pack's beam, if it's on this PC: it runs until switched off, so switch it off after the shot.
+	if (UNiagaraComponent* Laser = SpawnNiagara(World, TEXT("Beam"), From, FRotator::ZeroRotator, BeamColor, Width / 14.f))
+	{
+		Laser->SetVariableVec3(TEXT("LaserEnd"), To - From);
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(Laser, [Laser]()
+		{
+			Laser->DeactivateImmediate();
+			Laser->DestroyComponent();
+		}), FMath::Max(InDuration, 0.05f) + 0.1f, false);
+		SpawnMuzzleFlash(World, From, BeamColor, Width * 3.f, (To - From).Rotation());
+		SpawnImpact(World, To, BeamColor);
+		return;
+	}
+
 	AGridfallEffect* Effect = SpawnEffect(World, (From + To) * 0.5f);
 	if (!Effect)
 	{
@@ -596,7 +670,7 @@ void AGridfallEffect::SpawnBeam(UWorld* World, const FVector& From, const FVecto
 	Halo.StartScale = FVector(Width * 1.4f / EffectShapeSize, Width * 1.4f / EffectShapeSize, Length);
 	Halo.EndScale = FVector(Width * 0.2f / EffectShapeSize, Width * 0.2f / EffectShapeSize, Length);
 
-	SpawnMuzzleFlash(World, From, BeamColor, Width * 3.f);
+	SpawnMuzzleFlash(World, From, BeamColor, Width * 3.f, (To - From).Rotation());
 	SpawnImpact(World, To, BeamColor);
 }
 
@@ -613,10 +687,31 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 	Effect->Radius = R;
 	const float Diameter = 2.f * R / EffectShapeSize;
 
+	// A realistic fire-and-smoke explosion from Data/Effects.csv, picked by size. Our team-tinted
+	// flash, shockwave and light still go on top so you can tell whose shot it was.
+	const TCHAR* const Sizes[] = { TEXT("Explosion Small"), TEXT("Explosion Medium"), TEXT("Explosion Large") };
+	const int32 Wanted = R < 160.f ? 0 : (R < 450.f ? 1 : 2);
+	bool bRealistic = false;
+	for (int32 Offset = 0; Offset < 3 && !bRealistic; ++Offset)
+	{
+		// Try the right size first, then the others.
+		const TCHAR* Name = Sizes[(Wanted + Offset) % 3];
+		bRealistic = SpawnNiagara(World, Name, Location, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), BlastColor, ExplosionSizeFor(Name, R)) != nullptr;
+	}
+
 	// 1. Blinding white core.
 	FPartAnim& Flash = Effect->AddGlow(SphereMesh(), FMath::Lerp(BlastColor, FLinearColor::White, 0.7f), 30.f, 0.18f);
 	Flash.StartScale = FVector(Diameter * 0.3f);
 	Flash.EndScale = FVector(Diameter * 0.9f);
+
+	if (bRealistic)
+	{
+		FPartAnim& Shock = Effect->AddGlow(CylinderShape(), FMath::Lerp(BlastColor, FLinearColor::White, 0.3f), 3.f, 0.3f);
+		Shock.StartScale = FVector(Diameter * 0.3f, Diameter * 0.3f, 0.02f);
+		Shock.EndScale = FVector(Diameter * 2.f, Diameter * 2.f, 0.01f);
+		Effect->AddLight(BlastColor, FMath::Clamp(R * 6.f, 300.f, 6000.f), R * 5.f, 0.35f);
+		return;
+	}
 
 	// 2. Fireball that swells and cools.
 	FPartAnim& Fireball = Effect->AddGlow(SphereMesh(), BlastColor, 10.f, 0.5f);
@@ -649,6 +744,10 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 
 void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& SparkColor)
 {
+	if (SpawnNiagara(World, TEXT("Impact"), Location, FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f), SparkColor, 1.f))
+	{
+		return;
+	}
 	AGridfallEffect* Effect = SpawnEffect(World, Location);
 	if (!Effect)
 	{
@@ -664,8 +763,12 @@ void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const 
 	Effect->AddSparks(3, SparkColor, 450.f, 5.f, 0.3f);
 }
 
-void AGridfallEffect::SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& FlashColor, float Size)
+void AGridfallEffect::SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& FlashColor, float Size, const FRotator& Direction)
 {
+	if (SpawnNiagara(World, TEXT("Muzzle Flash"), Location, Direction, FlashColor, Size / 30.f))
+	{
+		return;
+	}
 	AGridfallEffect* Effect = SpawnEffect(World, Location);
 	if (!Effect)
 	{

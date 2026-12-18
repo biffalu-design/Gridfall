@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/SoftObjectPath.h"
 
 struct FGridfallVisual;
 
@@ -157,6 +158,28 @@ struct FGridfallCoreLevelSpec
 	FString Description;
 };
 
+/** A visual effect from Data/Effects.csv (a Niagara system), looked up by Name. */
+struct FGridfallEffectSpec
+{
+	FString Name;
+	FSoftObjectPath Asset;
+	float Scale = 1.f;       // size multiplier
+	float Radius = 0.f;      // explosions: the blast radius this effect looks right at, 0 = don't resize
+	float Brightness = 1.f;  // multiplies the team color passed to the effect
+	FString ColorParam;      // the effect's color setting that gets the team color (blank = none)
+	FString ScaleParam;      // the effect's size setting, if it has one (blank = resize the whole effect)
+};
+
+/** One map dressing entry from Data/Environment.csv: a ground texture, tree, rock or plant. */
+struct FGridfallEnvironmentSpec
+{
+	FString Kind;            // Ground, Lane, Base, Hill, Tree, BorderTree, Rock, LaneStone, Grass, Plant, Flower
+	FSoftObjectPath Asset;   // texture (ground kinds) or static mesh
+	FSoftObjectPath Normal;  // ground kinds: normal map
+	float Scale = 1.f;       // ground: texture tile size; meshes: size multiplier
+	int32 Count = 0;         // scattered meshes: how many on the whole map
+};
+
 /**
  * A neutral camp in a side lane, loaded from Data/Neutrals.csv. It shoots
  * at both teams; the team that destroys it gets the Reward card's effect.
@@ -205,6 +228,12 @@ namespace GridfallContent
 	/** Core levels, in order (index 0 = level 1). Empty if Core.csv is missing. */
 	GRIDFALL_API const TArray<FGridfallCoreLevelSpec>& GetCoreLevels();
 	GRIDFALL_API const FGridfallCoreLevelSpec* FindCoreLevel(int32 Level);
+
+	/** An effect row from Data/Effects.csv by name, or null (the game then uses its built-in effect). */
+	GRIDFALL_API const FGridfallEffectSpec* FindEffect(const FString& Name);
+
+	/** Every row of Data/Environment.csv that is of this Kind. */
+	GRIDFALL_API TArray<const FGridfallEnvironmentSpec*> GetEnvironment(const FString& Kind);
 
 	/** The 3D model row from Data/Models.csv for a unit, building or "Core" (by name), or null. */
 	GRIDFALL_API const FGridfallVisual* FindModel(const FString& Name);
