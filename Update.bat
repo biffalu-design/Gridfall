@@ -1,6 +1,13 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+
+rem Run from a temporary copy, because pulling may replace this very file mid-run.
+if /i not "%~1"=="--from-temp" (
+    copy /y "%~f0" "%TEMP%\gridfall_update.bat" >nul
+    call "%TEMP%\gridfall_update.bat" --from-temp "%~dp0"
+    exit /b
+)
+cd /d "%~2"
 title Gridfall update
 
 rem ---- Gridfall one-click update -----------------------------------------
@@ -65,7 +72,7 @@ echo Using Unreal Engine at "%UE_ROOT%"
 
 echo.
 echo [2/3] Compiling. This can take a few minutes...
-call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" GridfallEditor Win64 Development -Project="%~dp0Gridfall.uproject" -WaitMutex
+call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" GridfallEditor Win64 Development -Project="%CD%\Gridfall.uproject" -WaitMutex
 if errorlevel 1 (
     echo.
     echo The build failed. Take a screenshot of the errors above and send it to Claude.
@@ -75,5 +82,5 @@ if errorlevel 1 (
 
 echo.
 echo [3/3] Opening the editor...
-start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0Gridfall.uproject"
+start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\Gridfall.uproject"
 exit /b 0
