@@ -16,8 +16,13 @@ public:
 	/** Screen rectangle of a card in the hand. Shared with the player controller for clicks. */
 	static FBox2D GetCardRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
+	/** Screen rectangle of an upgrade choice shown above the hand. */
+	static FBox2D GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
+
 private:
 	void DrawCards();
+	void DrawUpgradeChoices();
+	void DrawUnitLevels(float Y);
 	void DrawTopPanel();
 	void DrawSelectedBuilding();
 	void DrawResult();

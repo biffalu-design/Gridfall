@@ -25,6 +25,7 @@ namespace
 		case EGridfallCardType::Upgrade:  return FLinearColor(0.22f, 0.12f, 0.30f, 0.92f);
 		case EGridfallCardType::Tactic:   return FLinearColor(0.30f, 0.18f, 0.08f, 0.92f);
 		case EGridfallCardType::Resource: return FLinearColor(0.08f, 0.26f, 0.20f, 0.92f);
+		case EGridfallCardType::LevelUp:  return FLinearColor(0.36f, 0.28f, 0.04f, 0.95f);
 		default:                          return FLinearColor(0.15f, 0.15f, 0.15f, 0.92f);
 		}
 	}
@@ -38,6 +39,16 @@ FBox2D AGridfallHUD::GetCardRect(int32 Index, int32 Count, const FVector2D& View
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + CardSize.X, Top + CardSize.Y));
 }
 
+FBox2D AGridfallHUD::GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize)
+{
+	const FVector2D ChoiceSize(300.f, 170.f);
+	const float Gap = 18.f;
+	const float TotalWidth = Count * ChoiceSize.X + FMath::Max(0, Count - 1) * Gap;
+	const float Left = (ViewportSize.X - TotalWidth) * 0.5f + Index * (ChoiceSize.X + Gap);
+	const float Top = ViewportSize.Y - CardBottomMargin - CardSize.Y - 60.f - ChoiceSize.Y;
+	return FBox2D(FVector2D(Left, Top), FVector2D(Left + ChoiceSize.X, Top + ChoiceSize.Y));
+}
+
 void AGridfallHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -49,6 +60,7 @@ void AGridfallHUD::DrawHUD()
 
 	DrawTopPanel();
 	DrawCards();
+	DrawUpgradeChoices();
 	DrawSelectedBuilding();
 	DrawResult();
 }
@@ -82,6 +94,79 @@ void AGridfallHUD::DrawTopPanel()
 	if (!Status.IsEmpty())
 	{
 		DrawText(Status, FLinearColor(1.f, 0.9f, 0.4f), 40.f, Y, Font, 1.2f);
+	}
+	Y += 34.f;
+
+	DrawUnitLevels(Y);
+}
+
+void AGridfallHUD::DrawUnitLevels(float Y)
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Me)
+	{
+		return;
+	}
+
+	// One line per unit type that can level and has earned something.
+	UFont* Font = GEngine->GetSmallFont();
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	for (int32 UnitType = 0; UnitType < Units.Num(); ++UnitType)
+	{
+		const FGridfallUnitSpec& Unit = Units[UnitType];
+		const float XP = Me->GetUnitXP(UnitType);
+		if (Unit.LevelXP.Num() == 0 || XP <= 0.f)
+		{
+			continue;
+		}
+		const int32 Level = Me->GetUnitLevel(UnitType);
+		const FString Next = Unit.LevelXP.IsValidIndex(Level)
+			? FString::Printf(TEXT("%d / %d XP"), FMath::FloorToInt(XP), FMath::FloorToInt(Unit.LevelXP[Level]))
+			: FString(TEXT("max level"));
+		DrawText(FString::Printf(TEXT("%s   level %d   %s"), *Unit.Name, Level, *Next), FLinearColor(1.f, 0.85f, 0.35f), 40.f, Y, Font);
+		Y += 20.f;
+	}
+}
+
+void AGridfallHUD::DrawUpgradeChoices()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Me || PC->GetLevelUpHandIndex() == INDEX_NONE)
+	{
+		return;
+	}
+
+	const TArray<int32> Choices = PC->GetLevelUpChoices();
+	const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GridfallContent::GetUnitUpgradeSpecs();
+	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
+	UFont* Font = GEngine->GetSmallFont();
+	UFont* TitleFont = GEngine->GetMediumFont();
+
+	const FString Title = Choices.Num() > 0 ? TEXT("Pick an upgrade (right click to close)") : TEXT("No upgrades left to pick for this unit.");
+	const FBox2D First = GetChoiceRect(0, FMath::Max(1, Choices.Num()), Viewport);
+	DrawText(Title, FLinearColor(1.f, 0.85f, 0.35f), First.Min.X, First.Min.Y - 30.f, TitleFont);
+
+	for (int32 Index = 0; Index < Choices.Num(); ++Index)
+	{
+		const FGridfallUnitUpgradeSpec& Upgrade = Upgrades[Choices[Index]];
+		const FBox2D Rect = GetChoiceRect(Index, Choices.Num(), Viewport);
+		const bool bAffordable = Me->GetEnergy() >= Upgrade.Cost;
+		DrawRect(FLinearColor(1.f, 0.85f, 0.35f), Rect.Min.X - 2.f, Rect.Min.Y - 2.f, Rect.GetSize().X + 4.f, Rect.GetSize().Y + 4.f);
+		DrawRect(FLinearColor(0.12f, 0.10f, 0.04f, 0.95f), Rect.Min.X, Rect.Min.Y, Rect.GetSize().X, Rect.GetSize().Y);
+
+		const float X = Rect.Min.X + CardPadding;
+		const float Width = Rect.GetSize().X - 2.f * CardPadding;
+		float Y = Rect.Min.Y + CardPadding;
+		DrawText(Upgrade.Name, FLinearColor::White, X, Y, TitleFont);
+		DrawText(FString::FromInt(Upgrade.Cost), bAffordable ? FLinearColor(0.4f, 0.95f, 1.f) : FLinearColor(1.f, 0.4f, 0.3f),
+			Rect.Max.X - 50.f, Y, TitleFont);
+		Y += 26.f;
+		DrawText(Upgrade.SquadMember > 0 ? FString::Printf(TEXT("Squad member %d"), Upgrade.SquadMember) : FString(TEXT("Whole squad")),
+			FLinearColor(0.7f, 0.7f, 0.75f), X, Y, Font);
+		Y += 20.f;
+		DrawWrappedText(Upgrade.Description, FLinearColor(0.9f, 0.9f, 0.9f), X, Y, Width, Font, 1.f);
 	}
 }
 

@@ -33,6 +33,9 @@ public:
 	 */
 	bool TryPlayCard(AGridfallPlayerState* Player, int32 HandIndex, int32 CardId, const FVector& Location, FString& OutReason);
 
+	/** Plays a Level Up card by picking one of its upgrades (an index into the unit upgrade specs). */
+	bool TryChooseUpgrade(AGridfallPlayerState* Player, int32 HandIndex, int32 CardId, int32 UpgradeId, FString& OutReason);
+
 	bool TryUpgradeBuilding(AGridfallPlayerState* Player, AGridfallBuilding* Building, FString& OutReason);
 	bool TrySellBuilding(AGridfallPlayerState* Player, AGridfallBuilding* Building, FString& OutReason);
 

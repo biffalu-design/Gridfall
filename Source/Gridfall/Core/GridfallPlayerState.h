@@ -33,6 +33,16 @@ public:
 
 	bool IsUnitCard(int32 CardId) const;
 
+	/** Server only. Units of this type earned XP; may level up and add a Level Up card to the hand. */
+	void AddUnitXP(int32 UnitType, float Amount);
+
+	/** Server only. Records a picked upgrade. */
+	void AddUpgrade(int32 UpgradeId) { OwnedUpgrades.AddUnique(UpgradeId); }
+
+	int32 GetUnitLevel(int32 UnitType) const { return UnitLevels.IsValidIndex(UnitType) ? UnitLevels[UnitType] : 0; }
+	float GetUnitXP(int32 UnitType) const { return UnitXP.IsValidIndex(UnitType) ? UnitXP[UnitType] : 0.f; }
+	const TArray<int32>& GetOwnedUpgrades() const { return OwnedUpgrades; }
+
 	EGridfallTeam GetTeam() const { return Team; }
 	float GetEnergy() const { return Energy; }
 	float GetEnergyIncome() const { return EnergyIncome; }
@@ -63,6 +73,17 @@ private:
 
 	UPROPERTY(Replicated)
 	int32 ResourceDeckCount = 0;
+
+	/** XP and level per unit type (indexed like the unit specs). */
+	UPROPERTY(Replicated)
+	TArray<float> UnitXP;
+
+	UPROPERTY(Replicated)
+	TArray<int32> UnitLevels;
+
+	/** Upgrade ids this player has picked. */
+	UPROPERTY(Replicated)
+	TArray<int32> OwnedUpgrades;
 
 	/** Draws alternate between the unit deck and the resource deck. */
 	UPROPERTY(Replicated)

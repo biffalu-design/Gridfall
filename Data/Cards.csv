@@ -10,3 +10,4 @@ Neural Link,Upgrade,150,,,,The Trio,,1.25,0.7,Your team's Trio squads shoot fast
 Power Cell,Resource,0,,2,,,,,,+2 energy per second for the rest of the match.
 Capacitor Burst,Resource,0,,,90,,,,,+90 energy now.
 Reactor Coupling,Resource,40,,4,,,,,,+4 energy per second for the rest of the match.
+Elite Barracks,Building,160,Elite Barracks,,,,,,,Spawns Elites: cloaked melee assassins whose first hit crits.

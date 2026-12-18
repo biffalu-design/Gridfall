@@ -374,20 +374,37 @@ namespace
 			{
 				Table.Problem(Row, FString::Printf(TEXT("AbilitySettings piece \"%s\" should look like Name=Number"), *BadPiece));
 			}
-			Spec.AbilityCooldown = FMath::Max(0.f, SettingNumber(Spec.AbilitySettings, TEXT("Cooldown"), 0.f));
-			Spec.AbilityDamage = SettingNumber(Spec.AbilitySettings, TEXT("Damage"), SettingNumber(Spec.AbilitySettings, TEXT("Restore"), 0.f));
-			Spec.AbilityRadius = SettingNumber(Spec.AbilitySettings, TEXT("Radius"), SettingNumber(Spec.AbilitySettings, TEXT("Width"), 0.f));
-			Spec.AbilityRange = SettingNumber(Spec.AbilitySettings, TEXT("Range"), 0.f);
+
+			TArray<FString> LevelPieces;
+			Table.Text(Row, TEXT("LevelXP")).Replace(TEXT(";"), TEXT(",")).ParseIntoArray(LevelPieces, TEXT(","), true);
+			for (const FString& Piece : LevelPieces)
+			{
+				float Needed = 0.f;
+				if (!LexTryParseString(Needed, *Piece.TrimStartAndEnd()) || Needed <= 0.f)
+				{
+					Table.Problem(Row, FString::Printf(TEXT("LevelXP should be numbers like 200, 600, 1200, but has \"%s\""), *Piece));
+					break;
+				}
+				if (Spec.LevelXP.Num() > 0 && Needed <= Spec.LevelXP.Last())
+				{
+					Table.Problem(Row, TEXT("LevelXP numbers must go up (they're the total XP for each level)"));
+					break;
+				}
+				Spec.LevelXP.Add(Needed);
+			}
 			const float Width = FMath::Max(10.f, Table.Number(Row, TEXT("Width"), 80.f));
 			const float Height = FMath::Max(10.f, Table.Number(Row, TEXT("Height"), 120.f));
 			Spec.BodySize = FVector(Width, Width, Height);
 
 			const FString AbilityText = Table.Text(Row, TEXT("Ability"));
-			if (!ParseAbility(AbilityText, Spec.Ability))
+			EGridfallAbility Ability = EGridfallAbility::None;
+			if (!ParseAbility(AbilityText, Ability))
 			{
 				Table.Problem(Row, FString::Printf(TEXT("unknown Ability \"%s\" (see Data/README.md for the list)"), *AbilityText));
-				Spec.Ability = EGridfallAbility::None;
+				Ability = EGridfallAbility::None;
 			}
+			const TMap<FString, FString> Settings = Spec.AbilitySettings;
+			GridfallContent::SetAbility(Spec, Ability, Settings);
 			Content.Units.Add(Spec);
 		}
 	}
@@ -509,7 +526,12 @@ namespace
 				Table.Problem(Row, TEXT("has no Upgrade name, skipped"));
 				continue;
 			}
-			Spec.Order = FMath::Max(1, Table.Integer(Row, TEXT("Order"), 1));
+			Spec.Level = FMath::Max(1, Table.Integer(Row, TEXT("Level"), 1));
+			if (Spec.Level > Content.Units[Spec.UnitType].LevelXP.Num())
+			{
+				Table.Problem(Row, FString::Printf(TEXT("needs level %d, but %s's LevelXP only has %d levels"),
+					Spec.Level, *UnitName, Content.Units[Spec.UnitType].LevelXP.Num()));
+			}
 			Spec.SquadMember = FMath::Max(0, Table.Integer(Row, TEXT("SquadMember"), 0));
 			if (Spec.SquadMember > Content.Units[Spec.UnitType].SquadSize)
 			{
@@ -591,6 +613,23 @@ TArray<FString> GridfallContent::Reload()
 	LoadBuildings(Fresh, Errors);
 	LoadCards(Fresh, Errors);
 	LoadUpgrades(Fresh, Errors);
+
+	// One generated Level Up card per unit that has upgrades.
+	for (int32 UnitType = 0; UnitType < Fresh.Units.Num(); ++UnitType)
+	{
+		FGridfallUnitSpec& Unit = Fresh.Units[UnitType];
+		const bool bHasUpgrades = Fresh.Upgrades.ContainsByPredicate([UnitType](const FGridfallUnitUpgradeSpec& Upgrade) { return Upgrade.UnitType == UnitType; });
+		if (!bHasUpgrades)
+		{
+			continue;
+		}
+		FGridfallCardSpec Card;
+		Card.Name = FString::Printf(TEXT("Level Up: %s"), *Unit.Name);
+		Card.Type = EGridfallCardType::LevelUp;
+		Card.EffectUnitType = UnitType;
+		Card.Description = FString::Printf(TEXT("Your %s leveled up. Play to pick an upgrade."), *Unit.Name);
+		Unit.LevelUpCardId = Fresh.Cards.Add(Card);
+	}
 	LoadDecks(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
@@ -658,6 +697,78 @@ FString GridfallContent::GetCardTypeName(EGridfallCardType Type)
 	case EGridfallCardType::Upgrade:  return TEXT("Upgrade");
 	case EGridfallCardType::Tactic:   return TEXT("Tactic");
 	case EGridfallCardType::Resource: return TEXT("Resource");
+	case EGridfallCardType::LevelUp:  return TEXT("Level Up");
 	default:                          return TEXT("Card");
 	}
+}
+
+TArray<int32> GridfallContent::GetUpgradeChoices(int32 UnitType, int32 UnitLevel, const TArray<int32>& OwnedUpgrades)
+{
+	TArray<int32> Choices;
+	const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GetUnitUpgradeSpecs();
+	for (int32 Index = 0; Index < Upgrades.Num(); ++Index)
+	{
+		if (Upgrades[Index].UnitType == UnitType && Upgrades[Index].Level <= UnitLevel && !OwnedUpgrades.Contains(Index))
+		{
+			Choices.Add(Index);
+		}
+	}
+	return Choices;
+}
+
+void GridfallContent::ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallStatChange& Change)
+{
+	float* Stat = nullptr;
+	if (Change.Stat == TEXT("Health"))               Stat = &Spec.MaxHealth;
+	else if (Change.Stat == TEXT("Armor"))           Stat = &Spec.MaxArmor;
+	else if (Change.Stat == TEXT("Shield"))          Stat = &Spec.MaxShield;
+	else if (Change.Stat == TEXT("Damage"))          Stat = &Spec.Damage;
+	else if (Change.Stat == TEXT("AttackInterval"))  Stat = &Spec.AttackInterval;
+	else if (Change.Stat == TEXT("Range"))           Stat = &Spec.Range;
+	else if (Change.Stat == TEXT("AggroRange"))      Stat = &Spec.AggroRange;
+	else if (Change.Stat == TEXT("MoveSpeed"))       Stat = &Spec.MoveSpeed;
+	else if (Change.Stat == TEXT("ProjectileSpeed")) Stat = &Spec.ProjectileSpeed;
+	else if (Change.Stat == TEXT("SplashRadius"))    Stat = &Spec.SplashRadius;
+	if (!Stat)
+	{
+		return;
+	}
+
+	switch (Change.Operation)
+	{
+	case TEXT('+'): *Stat += Change.Value; break;
+	case TEXT('-'): *Stat -= Change.Value; break;
+	case TEXT('*'): *Stat *= Change.Value; break;
+	case TEXT('='): *Stat = Change.Value; break;
+	default: break;
+	}
+
+	// Keep things sane.
+	Spec.MaxHealth = FMath::Max(1.f, Spec.MaxHealth);
+	Spec.MaxArmor = FMath::Max(0.f, Spec.MaxArmor);
+	Spec.MaxShield = FMath::Max(0.f, Spec.MaxShield);
+	Spec.AttackInterval = FMath::Max(0.05f, Spec.AttackInterval);
+	Spec.ProjectileSpeed = FMath::Max(0.f, Spec.ProjectileSpeed);
+	Spec.SplashRadius = FMath::Max(0.f, Spec.SplashRadius);
+}
+
+void GridfallContent::SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings)
+{
+	Spec.Ability = Ability;
+	Spec.AbilitySettings = Settings;
+	Spec.AbilityCooldown = FMath::Max(0.f, SettingNumber(Settings, TEXT("Cooldown"), 0.f));
+	Spec.AbilityDamage = SettingNumber(Settings, TEXT("Damage"), SettingNumber(Settings, TEXT("Restore"), 0.f));
+	Spec.AbilityRadius = SettingNumber(Settings, TEXT("Radius"), SettingNumber(Settings, TEXT("Width"), 0.f));
+	Spec.AbilityRange = SettingNumber(Settings, TEXT("Range"), 0.f);
+}
+
+float GridfallContent::GetAbilitySetting(const FGridfallUnitSpec& Spec, const TCHAR* Key, float Default)
+{
+	return SettingNumber(Spec.AbilitySettings, Key, Default);
+}
+
+FString GridfallContent::GetAbilityText(const FGridfallUnitSpec& Spec, const TCHAR* Key)
+{
+	const FString* Text = Spec.AbilitySettings.Find(FString(Key).ToLower());
+	return Text ? *Text : FString();
 }

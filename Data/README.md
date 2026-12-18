@@ -1,6 +1,6 @@
 # Gridfall game data
 
-Everything about units, buildings and cards lives in these five files.
+Everything about units, buildings and cards lives in these five CSV files.
 Open them in Excel, Google Sheets or any text editor. The game reads them
 every time you press **Play**, so you don't need to compile or restart
 Unreal after changing a number. Save the file and press Play again.
@@ -37,8 +37,16 @@ and the map is 20,000 wide.
 | Healer | yes or no. Healers heal allies instead of attacking. |
 | Ability | The unit's signature ability (list below). |
 | AbilitySettings | The ability's numbers, written like `Cooldown=8, Damage=35, Radius=220`. Which names an ability uses is in the list below. |
+| LevelXP | Total XP needed for each level, like `150, 500, 1000` (three levels). Blank = never levels up. |
 | Width / Height | The unit's size. This sets the collision size and the health bar position. |
 | Notes | Anything you want to tell Claude, such as a new ability idea. The game ignores this column. |
+
+**XP and levels.** Each player's units earn XP per unit type: 1 XP per point of
+damage dealt (shield or health), healing done, or shield restored. When a type
+reaches the next LevelXP total, a **Level Up** card for it goes into your hand
+(even past 5 cards). Click it to see the upgrades you can pick from
+UnitUpgrades.csv. A picked upgrade applies to that type's units on the field and
+every squad that spawns afterward.
 
 Abilities and their settings:
 
@@ -50,11 +58,9 @@ Abilities and their settings:
 | DiveBomb | Damage, Radius (blast), Range (how close to a building to dive). The unit dies. | yes |
 | PiercingShot | Width (of the line it hits). Uses the unit's Damage and Range. | yes |
 | ShieldPulse | Cooldown, Restore (% of max shield), Radius | yes |
-| Mark | ArmorLoss, PerBlocked, Cooldown, Duration | not yet |
-| CloakedStrike | CritMultiplier | not yet |
-| Summon | Unit, Count, Uses | not yet |
-
-Abilities marked "not yet" load fine but do nothing in a match until Claude builds them.
+| Mark | ArmorLoss, PerBlocked, Cooldown, Duration. Marks an armored enemy in range. | yes |
+| CloakedStrike | CritMultiplier. Invisible and untargetable until its first attack. | yes |
+| Summon | Unit (a name from Units.csv), Count, Uses (0 = unlimited, uses Cooldown) | yes |
 
 ## UnitUpgrades.csv
 
@@ -64,15 +70,13 @@ One row per upgrade, so a unit can have as many as you like.
 |---|---|
 | Unit | Which unit it upgrades (a name from Units.csv). |
 | Upgrade | The upgrade's name. |
-| Order | 1 for the unit's first upgrade, 2 for the second, and so on. |
+| Level | The unit level needed before it shows up as a choice. Every Level Up card offers all upgrades you qualify for and don't have yet. |
 | SquadMember | 0 or blank = the whole squad. 1, 2, 3... = only that member of the squad. |
-| Cost | Energy cost. |
+| Cost | Energy cost when picked (0 = free). |
 | Description | What it does, in your words. |
 | StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius. |
-| Ability / AbilitySettings | An ability the upgrade adds, same names as in Units.csv. |
+| Ability / AbilitySettings | An ability the upgrade gives, same names as in Units.csv. It replaces the unit's current ability. |
 | Notes | For Claude; the game ignores it. |
-
-Upgrades are read and checked for mistakes, but they can't be bought in a match yet.
 
 ## Buildings.csv
 
@@ -95,7 +99,7 @@ Upgrades add +25% health, damage and spawn speed per level.
 | Column | What it does |
 |---|---|
 | Name | The card's name. |
-| Type | Building, Upgrade (permanent boost), Tactic (timed boost) or Resource. |
+| Type | Building, Upgrade (permanent boost), Tactic (timed boost) or Resource. (Level Up cards are made automatically.) |
 | Cost | Energy cost. |
 | Building | Building cards: which building it places. |
 | IncomeBonus | Resource cards: extra energy per second for the rest of the match. |

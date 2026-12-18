@@ -165,7 +165,7 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		{
 			continue;
 		}
-		if (Spec->bTurretAirOnly && !Other->IsFlying())
+		if ((Spec->bTurretAirOnly && !Other->IsFlying()) || Other->IsCloaked())
 		{
 			continue;
 		}
@@ -190,6 +190,7 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		Shot.SplashRadius = Spec->TurretSplashRadius;
 		Shot.Team = Team;
 		Shot.Style = EGridfallShotStyle::Flak;
+		Shot.Instigator = this;
 		Shot.bSplashHitsAir = true;
 		Shot.bSplashHitsGround = !Spec->bTurretAirOnly;
 		MulticastFireProjectile(Shot);
@@ -225,7 +226,7 @@ void AGridfallBuilding::SpawnUnit()
 
 		if (Unit)
 		{
-			Unit->InitUnit(Team, Spec->UnitType, GetPowerScale());
+			Unit->InitUnit(Team, Spec->UnitType, GetPowerScale(), OwnerState, Member + 1);
 			Unit->FinishSpawning(SpawnTransform);
 		}
 	}

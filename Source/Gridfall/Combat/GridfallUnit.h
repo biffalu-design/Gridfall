@@ -5,6 +5,9 @@
 #include "Core/GridfallContent.h"
 #include "GridfallUnit.generated.h"
 
+class AGridfallPlayerState;
+class UPrimitiveComponent;
+
 /**
  * A fully automated unit. On the server it picks a target, walks toward it,
  * attacks (or heals, for Medic Bots) and uses its signature ability.
@@ -22,17 +25,34 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void ApplyKnockback(const FVector& Velocity) override;
 
-	/** Server only. Call between SpawnActorDeferred and FinishSpawning. PowerScale comes from building upgrades. */
-	void InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale);
+	/**
+	 * Server only. Call between SpawnActorDeferred and FinishSpawning.
+	 * PowerScale comes from building upgrades. Owner earns this unit's XP and
+	 * decides its upgrades; SquadMember is 1..squad size (0 if not in a squad).
+	 */
+	void InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner = nullptr, int32 InSquadMember = 0);
+
+	/** Server only. Applies a picked upgrade to this living unit (if it's for this squad member). */
+	void ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade);
 
 	int32 GetUnitType() const { return UnitType; }
 	bool IsHealer() const { return bHasSpec && Spec.bHealer; }
+	AGridfallPlayerState* GetOwnerState() const { return OwnerState.Get(); }
+
+	virtual bool IsCloaked() const override { return bCloaked; }
+	virtual void AwardExperience(float Amount) override;
 
 protected:
 	virtual float ModifyIncomingDamage(float Amount) const override;
 
 	UFUNCTION()
 	void OnRep_UnitType();
+
+	/** Changes Spec for an upgrade. Returns false if it's for another squad member. */
+	bool ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade);
+	void ResetAbilityState();
+	void SummonUnits();
+	void UpdateCloakVisibility();
 
 	void ApplySpec();
 	void FindTarget();
@@ -49,6 +69,19 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_UnitType)
 	int32 UnitType = INDEX_NONE;
+
+	/** Cloaked units can't be targeted and are invisible to the other team. */
+	UPROPERTY(Replicated)
+	bool bCloaked = false;
+	bool bHiddenByCloak = false;
+
+	/** Parts this machine hid because the unit is cloaked, to show again later. */
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> CloakHiddenParts;
+
+	/** Server only. */
+	TWeakObjectPtr<AGridfallPlayerState> OwnerState;
+	int32 SquadMember = 0;
+	int32 SummonsLeft = 0;
 
 	FGridfallUnitSpec Spec;
 	bool bHasSpec = false;

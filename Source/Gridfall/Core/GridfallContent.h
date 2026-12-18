@@ -12,17 +12,10 @@ enum class EGridfallAbility : uint8
 	PiercingShot,  // every shot passes through everything in a line
 	ShieldPulse,   // Medic Bot: recharges the shields of nearby allies
 
-	// Designed in the data but not built yet (they do nothing in game).
-	Mark,          // Railgunner: marked target loses armor as its armor blocks damage
-	CloakedStrike, // Elite: cloaked until its first attack, which crits
+	Mark,          // marks an armored enemy; it loses armor as its armor blocks hits
+	CloakedStrike, // invisible and untargetable until its first attack, which crits
 	Summon         // calls in other units (e.g. The Trio's Cyber Hound)
 };
-
-/** Whether the game can actually perform this ability yet. */
-inline bool IsAbilityBuilt(EGridfallAbility Ability)
-{
-	return Ability != EGridfallAbility::Mark && Ability != EGridfallAbility::CloakedStrike && Ability != EGridfallAbility::Summon;
-}
 
 /**
  * Stats for one unit type, loaded from Data/Units.csv.
@@ -58,6 +51,12 @@ struct FGridfallUnitSpec
 	float AbilityDamage = 0.f;    // Damage (Restore for ShieldPulse)
 	float AbilityRadius = 0.f;    // Radius (Width for PiercingShot)
 	float AbilityRange = 0.f;     // Range
+
+	/** Total XP needed to reach level 1, 2, 3... Empty = this unit never levels up. */
+	TArray<float> LevelXP;
+
+	/** The generated "Level Up" card for this unit, or INDEX_NONE if it has no upgrades. */
+	int32 LevelUpCardId = INDEX_NONE;
 };
 
 /** One change to a stat, e.g. "Armor+8" or "AttackInterval*0.8". */
@@ -73,7 +72,7 @@ struct FGridfallUnitUpgradeSpec
 {
 	FString Name;
 	int32 UnitType = INDEX_NONE;
-	int32 Order = 1;          // which upgrade this is for the unit (1st, 2nd, ...)
+	int32 Level = 1;          // the unit level needed before it can be picked
 	int32 SquadMember = 0;    // 0 = every squad member, 1..N = only that member
 	int32 Cost = 0;           // energy
 	FString Description;
@@ -107,7 +106,8 @@ enum class EGridfallCardType : uint8
 	Building,
 	Upgrade,   // permanent boost for the team (or one unit type)
 	Tactic,    // timed boost for the team (or one unit type)
-	Resource
+	Resource,
+	LevelUp    // added to your hand when a unit type levels up; pick one of its upgrades
 };
 
 /** One card, loaded from Data/Cards.csv. Building cards place a building; the rest take effect when played. */
@@ -150,6 +150,19 @@ namespace GridfallContent
 	GRIDFALL_API TArray<int32> MakeStarterResourceDeck();
 
 	GRIDFALL_API FString GetCardTypeName(EGridfallCardType Type);
+
+	/** Upgrade ids (indexes into GetUnitUpgradeSpecs) a player could pick now for a unit type. */
+	GRIDFALL_API TArray<int32> GetUpgradeChoices(int32 UnitType, int32 UnitLevel, const TArray<int32>& OwnedUpgrades);
+
+	/** Applies one stat change (e.g. Armor+10) to a unit's stats. */
+	GRIDFALL_API void ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallStatChange& Change);
+
+	/** A number or text from a unit's AbilitySettings (e.g. "Duration"). */
+	GRIDFALL_API float GetAbilitySetting(const FGridfallUnitSpec& Spec, const TCHAR* Key, float Default);
+	GRIDFALL_API FString GetAbilityText(const FGridfallUnitSpec& Spec, const TCHAR* Key);
+
+	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
+	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);
 
 	constexpr float CoreMaxHealth = 5000.f;
 	constexpr float CoreArmor = 25.f;

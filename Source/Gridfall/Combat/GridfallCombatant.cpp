@@ -138,7 +138,7 @@ void AGridfallCombatant::Tick(float DeltaSeconds)
 	TickModel(DeltaSeconds);
 }
 
-void AGridfallCombatant::ReceiveCombatDamage(float Amount)
+void AGridfallCombatant::ReceiveCombatDamage(float Amount, AActor* DamageInstigator)
 {
 	if (!HasAuthority() || !IsAlive() || Amount <= 0.f)
 	{
@@ -148,6 +148,9 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 	LastDamageTime = GetWorld()->GetTimeSeconds();
 	float Remaining = ModifyIncomingDamage(Amount);
 
+	const float HealthBefore = Health;
+	float DamageDone = 0.f;
+
 	// 1. Shield.
 	const bool bHitShield = Shield > 0.f;
 	if (bHitShield)
@@ -155,6 +158,7 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 		const float Absorbed = FMath::Min(Shield, Remaining);
 		Shield -= Absorbed;
 		Remaining -= Absorbed;
+		DamageDone += Absorbed;
 	}
 
 	// 2. Armor, then 3. health.
@@ -169,8 +173,28 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 				// Big hits blow armor off for good.
 				Armor = FMath::Max(0.f, Armor - (Remaining - Armor) * GridfallContent::ArmorStripFactor);
 			}
+
+			// Marked: armor that blocks damage gets worn away.
+			if (IsMarked() && MarkPerBlocked > 0.f)
+			{
+				MarkBlockedSoFar += Remaining - HealthDamage;
+				while (MarkBlockedSoFar >= MarkPerBlocked && Armor > 0.f)
+				{
+					MarkBlockedSoFar -= MarkPerBlocked;
+					Armor = FMath::Max(0.f, Armor - MarkArmorLoss);
+				}
+			}
 		}
 		Health = FMath::Max(0.f, Health - HealthDamage);
+		DamageDone += HealthBefore - Health;
+	}
+
+	if (AGridfallCombatant* Attacker = Cast<AGridfallCombatant>(DamageInstigator))
+	{
+		if (Attacker != this && DamageDone > 0.f)
+		{
+			Attacker->AwardExperience(DamageDone);
+		}
 	}
 
 	StartHitFlash(Remaining > 0.f ? FLinearColor::White : FLinearColor(0.3f, 0.9f, 1.f));
@@ -184,14 +208,23 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 	}
 }
 
-void AGridfallCombatant::ReceiveHealing(float Amount)
+float AGridfallCombatant::ReceiveHealing(float Amount, AActor* HealInstigator)
 {
 	if (!HasAuthority() || !IsAlive() || Amount <= 0.f)
 	{
-		return;
+		return 0.f;
 	}
+	const float Before = Health;
 	Health = FMath::Min(MaxHealth, Health + Amount);
 	UpdateBars();
+
+	const float Healed = Health - Before;
+	AGridfallCombatant* Healer = Cast<AGridfallCombatant>(HealInstigator);
+	if (Healer && Healer != this && Healed > 0.f)
+	{
+		Healer->AwardExperience(Healed);
+	}
+	return Healed;
 }
 
 void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
@@ -202,14 +235,47 @@ void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
 	UpdateBars();
 }
 
-void AGridfallCombatant::RestoreShield(float Fraction)
+float AGridfallCombatant::RestoreShield(float Fraction)
 {
 	if (!HasAuthority() || !IsAlive() || MaxShield <= 0.f)
 	{
-		return;
+		return 0.f;
 	}
+	const float Before = Shield;
 	Shield = FMath::Min(MaxShield, Shield + MaxShield * Fraction);
 	UpdateBars();
+	return Shield - Before;
+}
+
+void AGridfallCombatant::AddMaxArmorAndShield(float ArmorDelta, float ShieldDelta)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	MaxArmor = FMath::Max(0.f, MaxArmor + ArmorDelta);
+	Armor = FMath::Clamp(Armor + ArmorDelta, 0.f, MaxArmor);
+	MaxShield = FMath::Max(0.f, MaxShield + ShieldDelta);
+	Shield = FMath::Clamp(Shield + ShieldDelta, 0.f, MaxShield);
+	UpdateBars();
+	UpdateArmorPlates(false);
+}
+
+void AGridfallCombatant::ApplyMark(float Duration, float ArmorLoss, float PerBlocked)
+{
+	if (!HasAuthority() || !IsAlive())
+	{
+		return;
+	}
+	MarkEndTime = GetWorld()->GetTimeSeconds() + FMath::Max(0.1f, Duration);
+	MarkArmorLoss = FMath::Max(0.f, ArmorLoss);
+	MarkPerBlocked = FMath::Max(1.f, PerBlocked);
+	MarkBlockedSoFar = 0.f;
+}
+
+bool AGridfallCombatant::IsMarked() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < MarkEndTime;
 }
 
 void AGridfallCombatant::OnDeath()

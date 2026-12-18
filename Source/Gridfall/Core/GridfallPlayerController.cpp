@@ -56,6 +56,14 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	{
 		SelectedHandIndex = INDEX_NONE;
 	}
+	if (LevelUpHandIndex != INDEX_NONE)
+	{
+		const FGridfallCardSpec* Card = (Me && Me->GetHand().IsValidIndex(LevelUpHandIndex)) ? GridfallContent::FindCard(Me->GetHand()[LevelUpHandIndex]) : nullptr;
+		if (!Card || Card->Type != EGridfallCardType::LevelUp)
+		{
+			LevelUpHandIndex = INDEX_NONE;
+		}
+	}
 	if (SelectedBuilding.IsValid() && !SelectedBuilding->IsAlive())
 	{
 		SelectedBuilding = nullptr;
@@ -69,6 +77,7 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
 	{
 		SelectedHandIndex = INDEX_NONE;
+		LevelUpHandIndex = INDEX_NONE;
 		SelectedBuilding = nullptr;
 	}
 
@@ -95,12 +104,33 @@ void AGridfallPlayerController::HandleLeftClick()
 	}
 	const TArray<int32>& Hand = Me->GetHand();
 
+	// 0. Picking an upgrade from a Level Up card?
+	if (Hand.IsValidIndex(LevelUpHandIndex))
+	{
+		const TArray<int32> Choices = GetLevelUpChoices();
+		const int32 Choice = GetChoiceUnderMouse(Choices.Num());
+		if (Choices.IsValidIndex(Choice))
+		{
+			ServerChooseUpgrade(LevelUpHandIndex, Hand[LevelUpHandIndex], Choices[Choice]);
+			LevelUpHandIndex = INDEX_NONE;
+			return;
+		}
+	}
+
 	// 1. Clicked a card in the hand?
 	const int32 ClickedCard = GetCardUnderMouse();
 	if (Hand.IsValidIndex(ClickedCard))
 	{
 		SelectedBuilding = nullptr;
 		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[ClickedCard]);
+		if (Card && Card->Type == EGridfallCardType::LevelUp)
+		{
+			// Show this card's upgrade choices above the hand.
+			LevelUpHandIndex = (LevelUpHandIndex == ClickedCard) ? INDEX_NONE : ClickedCard;
+			SelectedHandIndex = INDEX_NONE;
+			return;
+		}
+		LevelUpHandIndex = INDEX_NONE;
 		if (Card && Card->Type == EGridfallCardType::Building)
 		{
 			// Building cards need a spot: pick the card, place on the next click.
@@ -158,6 +188,42 @@ int32 AGridfallPlayerController::GetCardUnderMouse() const
 	return INDEX_NONE;
 }
 
+TArray<int32> AGridfallPlayerController::GetLevelUpChoices() const
+{
+	const AGridfallPlayerState* Me = GetGridfallPlayerState();
+	if (!Me || !Me->GetHand().IsValidIndex(LevelUpHandIndex))
+	{
+		return {};
+	}
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(Me->GetHand()[LevelUpHandIndex]);
+	if (!Card || Card->Type != EGridfallCardType::LevelUp)
+	{
+		return {};
+	}
+	return GridfallContent::GetUpgradeChoices(Card->EffectUnitType, Me->GetUnitLevel(Card->EffectUnitType), Me->GetOwnedUpgrades());
+}
+
+int32 AGridfallPlayerController::GetChoiceUnderMouse(int32 ChoiceCount) const
+{
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return INDEX_NONE;
+	}
+	int32 SizeX = 0;
+	int32 SizeY = 0;
+	GetViewportSize(SizeX, SizeY);
+	for (int32 Index = 0; Index < ChoiceCount; ++Index)
+	{
+		if (AGridfallHUD::GetChoiceRect(Index, ChoiceCount, FVector2D(SizeX, SizeY)).IsInside(FVector2D(MouseX, MouseY)))
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
 AGridfallBuilding* AGridfallPlayerController::GetOwnBuildingAt(const FVector& GroundLocation) const
 {
 	const AGridfallPlayerState* Me = GetGridfallPlayerState();
@@ -201,6 +267,26 @@ void AGridfallPlayerController::ServerPlayCard_Implementation(int32 HandIndex, i
 	{
 		const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
 		ClientShowMessage(FString::Printf(TEXT("Played %s."), Card ? *Card->Name : TEXT("card")));
+	}
+	else
+	{
+		ClientShowMessage(Reason);
+	}
+}
+
+void AGridfallPlayerController::ServerChooseUpgrade_Implementation(int32 HandIndex, int32 CardId, int32 UpgradeId)
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	AGridfallPlayerState* Me = GetGridfallPlayerState();
+	if (!GameMode || !Me)
+	{
+		return;
+	}
+	FString Reason;
+	if (GameMode->TryChooseUpgrade(Me, HandIndex, CardId, UpgradeId, Reason))
+	{
+		const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GridfallContent::GetUnitUpgradeSpecs();
+		ClientShowMessage(FString::Printf(TEXT("Upgraded: %s."), Upgrades.IsValidIndex(UpgradeId) ? *Upgrades[UpgradeId].Name : TEXT("upgrade")));
 	}
 	else
 	{

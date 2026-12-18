@@ -32,6 +32,8 @@ struct FGridfallShot
 	UPROPERTY() FVector_NetQuantize From = FVector::ZeroVector;
 	UPROPERTY() FVector_NetQuantize To = FVector::ZeroVector;
 	UPROPERTY() TObjectPtr<AActor> Target = nullptr;
+	/** Who fired it, so units earn XP for the damage. */
+	UPROPERTY() TObjectPtr<AActor> Instigator = nullptr;
 	UPROPERTY() float Speed = 3000.f;
 	UPROPERTY() float Damage = 0.f;
 	UPROPERTY() float SplashRadius = 0.f;
@@ -46,7 +48,7 @@ namespace GridfallCombat
 {
 	/** Server only. Damages every enemy of AttackerTeam within Radius. */
 	GRIDFALL_API void ApplySplashDamage(UWorld* World, const FVector& Center, float Radius, float Damage,
-		EGridfallTeam AttackerTeam, bool bHitAir, bool bHitGround, float Knockback);
+		EGridfallTeam AttackerTeam, bool bHitAir, bool bHitGround, float Knockback, AActor* DamageInstigator = nullptr);
 }
 
 /**
@@ -73,6 +75,7 @@ private:
 
 	FGridfallShot Shot;
 	TWeakObjectPtr<AActor> Target;
+	TWeakObjectPtr<AActor> ShotInstigator;
 	FVector Start = FVector::ZeroVector;
 	FVector Destination = FVector::ZeroVector;
 	float Elapsed = 0.f;

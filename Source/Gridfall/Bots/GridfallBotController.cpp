@@ -57,6 +57,22 @@ void AGridfallBotController::Think()
 	const TArray<int32> Hand = Me->GetHand(); // copy: playing a card changes the hand
 	const float Energy = Me->GetEnergy();
 
+	// 0. Level Up cards: pick a random upgrade it can afford.
+	for (int32 Index = 0; Index < Hand.Num(); ++Index)
+	{
+		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[Index]);
+		if (Card && Card->Type == EGridfallCardType::LevelUp)
+		{
+			TArray<int32> Choices = GridfallContent::GetUpgradeChoices(Card->EffectUnitType, Me->GetUnitLevel(Card->EffectUnitType), Me->GetOwnedUpgrades());
+			Choices.RemoveAll([Energy](int32 UpgradeId) { return GridfallContent::GetUnitUpgradeSpecs()[UpgradeId].Cost > Energy; });
+			if (Choices.Num() > 0)
+			{
+				GameMode->TryChooseUpgrade(Me, Index, Hand[Index], Choices[FMath::RandRange(0, Choices.Num() - 1)], Reason);
+				return;
+			}
+		}
+	}
+
 	// 1. Resource cards first: they pay for everything else.
 	for (int32 Index = 0; Index < Hand.Num(); ++Index)
 	{
@@ -87,7 +103,7 @@ void AGridfallBotController::Think()
 	for (int32 Index = 0; Index < Hand.Num(); ++Index)
 	{
 		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[Index]);
-		if (Card && Card->Type != EGridfallCardType::Resource && Card->Cost <= Energy)
+		if (Card && Card->Type != EGridfallCardType::Resource && Card->Type != EGridfallCardType::LevelUp && Card->Cost <= Energy)
 		{
 			Playable.Add(Index);
 		}

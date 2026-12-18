@@ -1,6 +1,7 @@
 #include "Core/GridfallPlayerState.h"
 
 #include "Core/GridfallContent.h"
+#include "Core/GridfallPlayerController.h"
 #include "Net/UnrealNetwork.h"
 
 namespace
@@ -24,6 +25,9 @@ void AGridfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AGridfallPlayerState, UnitDeckCount);
 	DOREPLIFETIME(AGridfallPlayerState, ResourceDeckCount);
 	DOREPLIFETIME_CONDITION(AGridfallPlayerState, bNextDrawIsUnit, COND_OwnerOnly);
+	DOREPLIFETIME(AGridfallPlayerState, UnitXP);
+	DOREPLIFETIME(AGridfallPlayerState, UnitLevels);
+	DOREPLIFETIME(AGridfallPlayerState, OwnedUpgrades);
 }
 
 void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
@@ -38,6 +42,11 @@ void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 	ResourceDiscard.Reset();
 	Shuffle(UnitDeck);
 	Shuffle(ResourceDeck);
+
+	const int32 UnitCount = GridfallContent::GetUnitSpecs().Num();
+	UnitXP.Init(0.f, UnitCount);
+	UnitLevels.Init(0, UnitCount);
+	OwnedUpgrades.Reset();
 
 	Hand.Reset();
 	bNextDrawIsUnit = true;
@@ -69,6 +78,31 @@ bool AGridfallPlayerState::IsUnitCard(int32 CardId) const
 	return Card && Card->Type != EGridfallCardType::Resource;
 }
 
+void AGridfallPlayerState::AddUnitXP(int32 UnitType, float Amount)
+{
+	const FGridfallUnitSpec* Unit = GridfallContent::FindUnit(UnitType);
+	if (!HasAuthority() || !Unit || Amount <= 0.f || !UnitXP.IsValidIndex(UnitType))
+	{
+		return;
+	}
+
+	UnitXP[UnitType] += Amount;
+	while (UnitLevels[UnitType] < Unit->LevelXP.Num() && UnitXP[UnitType] >= Unit->LevelXP[UnitLevels[UnitType]])
+	{
+		++UnitLevels[UnitType];
+		if (Unit->LevelUpCardId != INDEX_NONE)
+		{
+			// Goes straight into the hand, even past the usual hand size.
+			Hand.Add(Unit->LevelUpCardId);
+		}
+		if (AGridfallPlayerController* Controller = Cast<AGridfallPlayerController>(GetOwner()))
+		{
+			Controller->ClientShowMessage(FString::Printf(TEXT("%s reached level %d! A Level Up card was added to your hand."),
+				*Unit->Name, UnitLevels[UnitType]));
+		}
+	}
+}
+
 void AGridfallPlayerState::ConsumeHandCard(int32 HandIndex)
 {
 	if (!Hand.IsValidIndex(HandIndex))
@@ -78,7 +112,13 @@ void AGridfallPlayerState::ConsumeHandCard(int32 HandIndex)
 
 	const int32 CardId = Hand[HandIndex];
 	Hand.RemoveAt(HandIndex);
-	(IsUnitCard(CardId) ? UnitDiscard : ResourceDiscard).Add(CardId);
+
+	// Level Up cards are used up; everything else goes to its discard pile.
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	if (!Card || Card->Type != EGridfallCardType::LevelUp)
+	{
+		(IsUnitCard(CardId) ? UnitDiscard : ResourceDiscard).Add(CardId);
+	}
 
 	DrawCard();
 	UpdateCounts();

@@ -36,17 +36,33 @@ public:
 	/** Server only. Call between SpawnActorDeferred and FinishSpawning. */
 	void SetTeamAndDefenses(EGridfallTeam InTeam, float InMaxHealth, float InMaxArmor, float InMaxShield);
 
-	/** Server only. */
-	void ReceiveCombatDamage(float Amount);
+	/** Server only. DamageInstigator (the attacker, if known) earns XP for the damage done. */
+	void ReceiveCombatDamage(float Amount, AActor* DamageInstigator = nullptr);
 
-	/** Server only. Never heals above max health. */
-	void ReceiveHealing(float Amount);
+	/** Server only. Never heals above max health. Returns the health actually restored. */
+	float ReceiveHealing(float Amount, AActor* HealInstigator = nullptr);
 
 	/** Server only. Sets max health, keeping the same health fraction. */
 	void SetMaxHealthKeepFraction(float NewMaxHealth);
 
-	/** Server only. Recharges the shield by a fraction of its max. */
-	void RestoreShield(float Fraction);
+	/** Server only. Recharges the shield by a fraction of its max. Returns the shield actually restored. */
+	float RestoreShield(float Fraction);
+
+	/** Server only. Adds to max armor and shield (and the current values by the same amount). */
+	void AddMaxArmorAndShield(float ArmorDelta, float ShieldDelta);
+
+	/**
+	 * Server only. Marks this combatant: for every PerBlocked damage its armor
+	 * blocks during Duration seconds, it loses ArmorLoss armor.
+	 */
+	void ApplyMark(float Duration, float ArmorLoss, float PerBlocked);
+	bool IsMarked() const;
+
+	/** Cloaked combatants can't be targeted. */
+	virtual bool IsCloaked() const { return false; }
+
+	/** Server only. Called on the attacker or healer with the amount it did. */
+	virtual void AwardExperience(float Amount) {}
 
 	/** Server only. Pushes the combatant; only units move. */
 	virtual void ApplyKnockback(const FVector& Velocity) {}
@@ -152,6 +168,12 @@ protected:
 
 	/** Server: world time of the last hit, for shield recharge. */
 	float LastDamageTime = -100.f;
+
+	// Server: Railgunner's Mark.
+	float MarkEndTime = -1.f;
+	float MarkArmorLoss = 0.f;
+	float MarkPerBlocked = 1.f;
+	float MarkBlockedSoFar = 0.f;
 
 	float FlashTimeLeft = 0.f;
 	FLinearColor FlashColor = FLinearColor::White;

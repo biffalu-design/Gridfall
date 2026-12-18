@@ -54,7 +54,7 @@ namespace
 // Splash damage
 
 void GridfallCombat::ApplySplashDamage(UWorld* World, const FVector& Center, float Radius, float Damage,
-	EGridfallTeam AttackerTeam, bool bHitAir, bool bHitGround, float Knockback)
+	EGridfallTeam AttackerTeam, bool bHitAir, bool bHitGround, float Knockback, AActor* DamageInstigator)
 {
 	if (!World || World->GetNetMode() == NM_Client || Radius <= 0.f)
 	{
@@ -88,7 +88,7 @@ void GridfallCombat::ApplySplashDamage(UWorld* World, const FVector& Center, flo
 			Away.Z = 0.f;
 			Victim->ApplyKnockback(Away.GetSafeNormal() * Knockback);
 		}
-		Victim->ReceiveCombatDamage(Damage);
+		Victim->ReceiveCombatDamage(Damage, DamageInstigator);
 	}
 }
 
@@ -109,6 +109,7 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 {
 	Shot = InShot;
 	Target = InShot.Target.Get();
+	ShotInstigator = InShot.Instigator.Get();
 	Start = InShot.From;
 	Destination = InShot.To;
 
@@ -165,7 +166,7 @@ void AGridfallProjectile::Land()
 		if (bIsServer)
 		{
 			GridfallCombat::ApplySplashDamage(World, Destination, Shot.SplashRadius, Shot.Damage, Shot.Team,
-				Shot.bSplashHitsAir, Shot.bSplashHitsGround, Shot.Knockback);
+				Shot.bSplashHitsAir, Shot.bSplashHitsGround, Shot.Knockback, ShotInstigator.Get());
 		}
 		AGridfallEffect::SpawnExplosion(World, Destination, Shot.SplashRadius, StyleColor(Shot) * 1.5f);
 	}
@@ -181,7 +182,7 @@ void AGridfallProjectile::Land()
 					Push.Z = 0.f;
 					Victim->ApplyKnockback(Push.GetSafeNormal() * Shot.Knockback);
 				}
-				Victim->ReceiveCombatDamage(Shot.Damage);
+				Victim->ReceiveCombatDamage(Shot.Damage, ShotInstigator.Get());
 			}
 		}
 		AGridfallEffect::SpawnImpact(World, Destination, StyleColor(Shot));

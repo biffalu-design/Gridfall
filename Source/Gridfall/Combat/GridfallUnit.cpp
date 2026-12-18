@@ -4,6 +4,9 @@
 #include "Combat/GridfallCore.h"
 #include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
+#include "Core/GridfallPlayerState.h"
+#include "Components/PrimitiveComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -26,17 +29,34 @@ void AGridfallUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGridfallUnit, UnitType);
+	DOREPLIFETIME(AGridfallUnit, bCloaked);
 }
 
-void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale)
+void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner, int32 InSquadMember)
 {
 	UnitType = InUnitType;
 	PowerScale = FMath::Max(0.1f, InPowerScale);
+	OwnerState = InOwner;
+	SquadMember = InSquadMember;
 	ApplySpec();
 
 	if (bHasSpec)
 	{
+		// Upgrades the owner has already picked.
+		if (InOwner)
+		{
+			const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GridfallContent::GetUnitUpgradeSpecs();
+			for (const int32 UpgradeId : InOwner->GetOwnedUpgrades())
+			{
+				if (Upgrades.IsValidIndex(UpgradeId) && Upgrades[UpgradeId].UnitType == UnitType)
+				{
+					ApplyUpgradeToSpec(Upgrades[UpgradeId]);
+				}
+			}
+		}
+
 		SetTeamAndDefenses(InTeam, Spec.MaxHealth * PowerScale, Spec.MaxArmor * PowerScale, Spec.MaxShield * PowerScale);
+		ResetAbilityState();
 		// Stagger abilities so a wave doesn't fire them all at once.
 		AbilityCooldown = FMath::FRandRange(0.3f, 1.f) * Spec.AbilityCooldown;
 	}
@@ -51,6 +71,105 @@ void AGridfallUnit::InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPow
 void AGridfallUnit::OnRep_UnitType()
 {
 	ApplySpec();
+}
+
+bool AGridfallUnit::ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade)
+{
+	if (Upgrade.UnitType != UnitType || (Upgrade.SquadMember != 0 && Upgrade.SquadMember != SquadMember))
+	{
+		return false;
+	}
+	for (const FGridfallStatChange& Change : Upgrade.StatChanges)
+	{
+		GridfallContent::ApplyStatChange(Spec, Change);
+	}
+	if (Upgrade.Ability != EGridfallAbility::None)
+	{
+		GridfallContent::SetAbility(Spec, Upgrade.Ability, Upgrade.AbilitySettings);
+	}
+	return true;
+}
+
+void AGridfallUnit::ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade)
+{
+	if (!HasAuthority() || !IsAlive())
+	{
+		return;
+	}
+	const float OldArmor = Spec.MaxArmor;
+	const float OldShield = Spec.MaxShield;
+	const EGridfallAbility OldAbility = Spec.Ability;
+	if (!ApplyUpgradeToSpec(Upgrade))
+	{
+		return;
+	}
+
+	SetMaxHealthKeepFraction(Spec.MaxHealth * PowerScale);
+	AddMaxArmorAndShield((Spec.MaxArmor - OldArmor) * PowerScale, (Spec.MaxShield - OldShield) * PowerScale);
+	if (Spec.Ability != OldAbility)
+	{
+		ResetAbilityState();
+	}
+	MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 10.f), CollisionRadius * 2.f, FLinearColor(1.f, 0.85f, 0.2f));
+}
+
+void AGridfallUnit::ResetAbilityState()
+{
+	bCharging = false;
+	AbilityCooldown = 0.f;
+	SummonsLeft = Spec.Ability == EGridfallAbility::Summon
+		? FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Uses"), 1.f))
+		: 0;
+	bCloaked = Spec.Ability == EGridfallAbility::CloakedStrike;
+	UpdateCloakVisibility();
+}
+
+void AGridfallUnit::AwardExperience(float Amount)
+{
+	if (AGridfallPlayerState* Owner = OwnerState.Get())
+	{
+		Owner->AddUnitXP(UnitType, Amount);
+	}
+}
+
+void AGridfallUnit::UpdateCloakVisibility()
+{
+	// Hide from players on the other team. Done per machine; never replicated.
+	bool bHide = false;
+	if (bCloaked && GetNetMode() != NM_DedicatedServer)
+	{
+		const APlayerController* LocalPlayer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		const AGridfallPlayerState* LocalState = LocalPlayer ? LocalPlayer->GetPlayerState<AGridfallPlayerState>() : nullptr;
+		bHide = !LocalState || LocalState->GetTeam() != Team;
+	}
+	if (bHide)
+	{
+		// Checked every frame: model parts can be built after the unit cloaks.
+		TArray<UPrimitiveComponent*> Parts;
+		GetComponents<UPrimitiveComponent>(Parts);
+		for (UPrimitiveComponent* Part : Parts)
+		{
+			if (Part->IsVisible())
+			{
+				Part->SetVisibility(false);
+				CloakHiddenParts.AddUnique(Part);
+			}
+		}
+		bHiddenByCloak = true;
+	}
+	else if (bHiddenByCloak)
+	{
+		for (const TWeakObjectPtr<UPrimitiveComponent>& Part : CloakHiddenParts)
+		{
+			if (Part.IsValid())
+			{
+				Part->SetVisibility(true);
+			}
+		}
+		CloakHiddenParts.Reset();
+		bHiddenByCloak = false;
+		UpdateBars();
+	}
 }
 
 void AGridfallUnit::ApplySpec()
@@ -76,6 +195,11 @@ void AGridfallUnit::ApplyKnockback(const FVector& Velocity)
 void AGridfallUnit::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (bCloaked || bHiddenByCloak)
+	{
+		UpdateCloakVisibility();
+	}
 
 	if (!HasAuthority() || !IsAlive() || !bHasSpec)
 	{
@@ -149,7 +273,16 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 
 void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 {
-	const float Amount = Spec.Damage * PowerScale;
+	float Amount = Spec.Damage * PowerScale;
+
+	// Cloaked Strike: the first attack crits and reveals the unit.
+	if (bCloaked)
+	{
+		Amount *= GridfallContent::GetAbilitySetting(Spec, TEXT("CritMultiplier"), 2.f);
+		bCloaked = false;
+		UpdateCloakVisibility();
+		MulticastShowExplosion(Victim->GetAimPoint(), 90.f, FLinearColor(1.f, 0.2f, 0.6f));
+	}
 
 	if (Spec.bHealer)
 	{
@@ -157,7 +290,7 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 		if (Victim->IsWounded())
 		{
 			MulticastShowBeam(GetAimPoint(), Victim->GetAimPoint(), FLinearColor(0.2f, 1.f, 0.35f), 14.f);
-			Victim->ReceiveHealing(Amount);
+			Victim->ReceiveHealing(Amount, this);
 		}
 		return;
 	}
@@ -174,7 +307,7 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 		const bool bRanged = Spec.Range > 300.f;
 		MulticastShowBeam(GetAimPoint(), Victim->GetAimPoint(),
 			bRanged ? FLinearColor(0.5f, 0.9f, 1.f) : FLinearColor(1.f, 0.85f, 0.5f), bRanged ? 18.f : 40.f);
-		Victim->ReceiveCombatDamage(Amount);
+		Victim->ReceiveCombatDamage(Amount, this);
 		return;
 	}
 
@@ -187,6 +320,7 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 	Shot.SplashRadius = Spec.SplashRadius;
 	Shot.Team = Team;
 	Shot.Style = EGridfallShotStyle::Bullet;
+	Shot.Instigator = this;
 	MulticastFireProjectile(Shot);
 }
 
@@ -219,7 +353,7 @@ void AGridfallUnit::FirePiercingShot(AGridfallCombatant* Victim, float Damage)
 	MulticastShowBeam(Start, End, FLinearColor(0.5f, 0.9f, 1.f), 22.f);
 	for (AGridfallCombatant* Hit : Hits)
 	{
-		Hit->ReceiveCombatDamage(Damage);
+		Hit->ReceiveCombatDamage(Damage, this);
 	}
 }
 
@@ -246,6 +380,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.Knockback = 350.f;
 			Shot.Team = Team;
 			Shot.Style = EGridfallShotStyle::Grenade;
+			Shot.Instigator = this;
 			MulticastFireProjectile(Shot);
 		}
 		return false;
@@ -268,7 +403,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 				AttackCooldown = Spec.AttackInterval;
 				MulticastShowExplosion(CurrentTarget->GetAimPoint(), 120.f, FLinearColor(1.f, 0.85f, 0.5f));
 				CurrentTarget->ApplyKnockback(Direction * GridfallContent::ChargeKnockback);
-				CurrentTarget->ReceiveCombatDamage(Spec.AbilityDamage * PowerScale);
+				CurrentTarget->ReceiveCombatDamage(Spec.AbilityDamage * PowerScale, this);
 			}
 			else if (ChargeTimeLeft <= 0.f)
 			{
@@ -326,11 +461,40 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			{
 				AbilityCooldown = Spec.AbilityCooldown;
 				MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 20.f), Spec.AbilityRadius, FLinearColor(0.2f, 0.75f, 1.f));
+				float Restored = 0.f;
 				for (AGridfallCombatant* Ally : Allies)
 				{
-					Ally->RestoreShield(Spec.AbilityDamage / 100.f);
+					Restored += Ally->RestoreShield(Spec.AbilityDamage / 100.f);
 				}
+				AwardExperience(Restored);
 			}
+		}
+		return false;
+
+	case EGridfallAbility::Mark:
+		// Mark an armored enemy in range; its armor wears away as it blocks hits.
+		if (AbilityCooldown <= 0.f && CurrentTarget->GetArmor() > 0.f && !CurrentTarget->IsMarked() && EdgeDistance <= Spec.Range)
+		{
+			AbilityCooldown = Spec.AbilityCooldown;
+			CurrentTarget->ApplyMark(
+				GridfallContent::GetAbilitySetting(Spec, TEXT("Duration"), 8.f),
+				GridfallContent::GetAbilitySetting(Spec, TEXT("ArmorLoss"), 5.f),
+				GridfallContent::GetAbilitySetting(Spec, TEXT("PerBlocked"), 20.f));
+			MulticastShowBeam(GetAimPoint(), CurrentTarget->GetAimPoint(), FLinearColor(1.f, 0.15f, 0.15f), 8.f);
+			MulticastShowPulse(CurrentTarget->GetActorLocation() + FVector(0.f, 0.f, 15.f), CurrentTarget->GetCollisionRadius() * 2.f + 60.f, FLinearColor(1.f, 0.15f, 0.15f));
+		}
+		return false;
+
+	case EGridfallAbility::Summon:
+		// Call in help once the fighting starts.
+		if (SummonsLeft != 0 && AbilityCooldown <= 0.f && EdgeDistance <= FMath::Max(Spec.Range, 600.f))
+		{
+			if (SummonsLeft > 0)
+			{
+				--SummonsLeft;
+			}
+			AbilityCooldown = FMath::Max(Spec.AbilityCooldown, 1.f);
+			SummonUnits();
 		}
 		return false;
 
@@ -339,12 +503,39 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	}
 }
 
+void AGridfallUnit::SummonUnits()
+{
+	const FString SummonName = GridfallContent::GetAbilityText(Spec, TEXT("Unit"));
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	const int32 SummonType = Units.IndexOfByPredicate([&SummonName](const FGridfallUnitSpec& Unit) { return Unit.Name.Equals(SummonName, ESearchCase::IgnoreCase); });
+	if (SummonType == INDEX_NONE)
+	{
+		return;
+	}
+
+	const int32 Count = FMath::Clamp(FMath::RoundToInt(GridfallContent::GetAbilitySetting(Spec, TEXT("Count"), 1.f)), 1, 10);
+	MulticastShowPulse(GetActorLocation() + FVector(0.f, 0.f, 10.f), 160.f, GridfallTeams::GetTeamColor(Team));
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const FVector Offset = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * (CollisionRadius + 60.f);
+		const FTransform SpawnTransform(FRotator::ZeroRotator, FVector(GetActorLocation().X, GetActorLocation().Y, 0.f) + Offset);
+		AGridfallUnit* Summoned = GetWorld()->SpawnActorDeferred<AGridfallUnit>(
+			AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Summoned)
+		{
+			Summoned->InitUnit(Team, SummonType, PowerScale, OwnerState.Get(), 0);
+			Summoned->FinishSpawning(SpawnTransform);
+		}
+	}
+}
+
 void AGridfallUnit::Explode()
 {
 	bDiving = false;
 	const FVector Center(GetActorLocation().X, GetActorLocation().Y, 0.f);
 	GridfallCombat::ApplySplashDamage(GetWorld(), Center, Spec.AbilityRadius, Spec.AbilityDamage * PowerScale,
-		Team, false, true, 300.f);
+		Team, false, true, 300.f, this);
 	MulticastShowExplosion(Center + FVector(0.f, 0.f, 80.f), Spec.AbilityRadius, FLinearColor(1.f, 0.6f, 0.15f));
 
 	// The drone is spent.
@@ -392,7 +583,7 @@ void AGridfallUnit::FindTarget()
 			EnemyCore = Other;
 		}
 
-		if (Other->IsFlying() && !Spec.bCanHitAir)
+		if ((Other->IsFlying() && !Spec.bCanHitAir) || Other->IsCloaked())
 		{
 			continue;
 		}

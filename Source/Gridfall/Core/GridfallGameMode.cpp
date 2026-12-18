@@ -4,6 +4,7 @@
 #include "Camera/GridfallCameraPawn.h"
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
@@ -194,6 +195,10 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 		Player->AddIncome(Card->IncomeBonus);
 		Player->AddEnergy(Card->InstantEnergy);
 		break;
+
+	case EGridfallCardType::LevelUp:
+		OutReason = TEXT("Pick one of the upgrades above your hand.");
+		return false;
 	}
 
 	Player->SpendEnergy(Card->Cost);
@@ -306,6 +311,58 @@ bool AGridfallGameMode::TrySellBuilding(AGridfallPlayerState* Player, AGridfallB
 
 	Player->AddEnergy(Building->GetSellValue());
 	Building->Destroy();
+	return true;
+}
+
+bool AGridfallGameMode::TryChooseUpgrade(AGridfallPlayerState* Player, int32 HandIndex, int32 CardId, int32 UpgradeId, FString& OutReason)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (MatchState && MatchState->IsMatchOver())
+	{
+		OutReason = TEXT("The match is over.");
+		return false;
+	}
+	if (!Player || !Player->GetHand().IsValidIndex(HandIndex) || Player->GetHand()[HandIndex] != CardId)
+	{
+		OutReason = TEXT("That card isn't in your hand anymore.");
+		return false;
+	}
+
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GridfallContent::GetUnitUpgradeSpecs();
+	if (!Card || Card->Type != EGridfallCardType::LevelUp || !Upgrades.IsValidIndex(UpgradeId))
+	{
+		OutReason = TEXT("That isn't a valid upgrade.");
+		return false;
+	}
+
+	const int32 UnitType = Card->EffectUnitType;
+	const TArray<int32> Choices = GridfallContent::GetUpgradeChoices(UnitType, Player->GetUnitLevel(UnitType), Player->GetOwnedUpgrades());
+	if (!Choices.Contains(UpgradeId))
+	{
+		OutReason = TEXT("That upgrade isn't available.");
+		return false;
+	}
+
+	const FGridfallUnitUpgradeSpec& Upgrade = Upgrades[UpgradeId];
+	if (Player->GetEnergy() < Upgrade.Cost)
+	{
+		OutReason = FString::Printf(TEXT("Not enough energy for %s (needs %d)."), *Upgrade.Name, Upgrade.Cost);
+		return false;
+	}
+
+	Player->SpendEnergy(Upgrade.Cost);
+	Player->AddUpgrade(UpgradeId);
+	Player->ConsumeHandCard(HandIndex);
+
+	// Units already on the field get it too.
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetOwnerState() == Player && It->GetUnitType() == UnitType && It->IsAlive())
+		{
+			It->ApplyUnitUpgrade(Upgrade);
+		}
+	}
 	return true;
 }
 

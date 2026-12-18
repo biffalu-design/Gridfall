@@ -27,6 +27,12 @@ public:
 	virtual void PlayerTick(float DeltaTime) override;
 
 	int32 GetSelectedHandIndex() const { return SelectedHandIndex; }
+
+	/** Hand index of a Level Up card whose upgrade choices are showing, or INDEX_NONE. */
+	int32 GetLevelUpHandIndex() const { return LevelUpHandIndex; }
+
+	/** Upgrade ids to offer for the showing Level Up card. */
+	TArray<int32> GetLevelUpChoices() const;
 	AGridfallBuilding* GetSelectedBuilding() const { return SelectedBuilding.Get(); }
 	AGridfallPlayerState* GetGridfallPlayerState() const;
 
@@ -43,6 +49,9 @@ protected:
 	void ServerPlayCard(int32 HandIndex, int32 CardId, FVector_NetQuantize Location);
 
 	UFUNCTION(Server, Reliable)
+	void ServerChooseUpgrade(int32 HandIndex, int32 CardId, int32 UpgradeId);
+
+	UFUNCTION(Server, Reliable)
 	void ServerUpgradeBuilding(AGridfallBuilding* Building);
 
 	UFUNCTION(Server, Reliable)
@@ -52,9 +61,11 @@ private:
 	void HandleLeftClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;
 	int32 GetCardUnderMouse() const;
+	int32 GetChoiceUnderMouse(int32 ChoiceCount) const;
 	AGridfallBuilding* GetOwnBuildingAt(const FVector& GroundLocation) const;
 
 	int32 SelectedHandIndex = INDEX_NONE;
+	int32 LevelUpHandIndex = INDEX_NONE;
 	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;
 
 	FString StatusMessage;
