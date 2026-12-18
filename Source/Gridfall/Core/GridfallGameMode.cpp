@@ -54,7 +54,7 @@ void AGridfallGameMode::StartPlay()
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (Core)
 		{
-			Core->SetTeamAndHealth(Team, GridfallContent::CoreMaxHealth);
+			Core->SetTeamAndDefenses(Team, GridfallContent::CoreMaxHealth, GridfallContent::CoreArmor, GridfallContent::CoreShield);
 			Core->FinishSpawning(CoreTransform);
 		}
 	}

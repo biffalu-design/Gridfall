@@ -2,18 +2,21 @@
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/GridfallContent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
-#include "DrawDebugHelpers.h"
-#include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	constexpr float BasicShapeSize = 100.f;
-	constexpr float HealthBarGap = 60.f;
+	constexpr float CombatantShapeSize = 100.f;
+	constexpr float BarGap = 60.f;
+	constexpr float BarRowHeight = 22.f;
+	constexpr float BarThickness = 8.f;
+	constexpr float FlashSeconds = 0.1f;
 
 	void MakeVisualOnly(UStaticMeshComponent* Mesh)
 	{
@@ -21,10 +24,21 @@ namespace
 		Mesh->SetGenerateOverlapEvents(false);
 		Mesh->SetCanEverAffectNavigation(false);
 	}
+
+	UStaticMeshComponent* MakeBar(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const TCHAR* Name)
+	{
+		UStaticMeshComponent* Bar = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Bar->SetupAttachment(Parent);
+		Bar->SetStaticMesh(Mesh);
+		Bar->SetCastShadow(false);
+		MakeVisualOnly(Bar);
+		return Bar;
+	}
 }
 
 AGridfallCombatant::AGridfallCombatant()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -42,17 +56,10 @@ AGridfallCombatant::AGridfallCombatant()
 	Body->SetStaticMesh(CubeMesh);
 	MakeVisualOnly(Body);
 
-	HealthBarBack = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HealthBarBack"));
-	HealthBarBack->SetupAttachment(Root);
-	HealthBarBack->SetStaticMesh(CubeMesh);
-	HealthBarBack->SetCastShadow(false);
-	MakeVisualOnly(HealthBarBack);
-
-	HealthBarFill = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HealthBarFill"));
-	HealthBarFill->SetupAttachment(Root);
-	HealthBarFill->SetStaticMesh(CubeMesh);
-	HealthBarFill->SetCastShadow(false);
-	MakeVisualOnly(HealthBarFill);
+	BarBack = MakeBar(this, Root, CubeMesh, TEXT("BarBack"));
+	HealthBar = MakeBar(this, Root, CubeMesh, TEXT("HealthBar"));
+	ArmorBar = MakeBar(this, Root, CubeMesh, TEXT("ArmorBar"));
+	ShieldBar = MakeBar(this, Root, CubeMesh, TEXT("ShieldBar"));
 
 	SetBodyShape(false, FVector(100.f), 0.f);
 }
@@ -63,20 +70,53 @@ void AGridfallCombatant::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AGridfallCombatant, Team);
 	DOREPLIFETIME(AGridfallCombatant, Health);
 	DOREPLIFETIME(AGridfallCombatant, MaxHealth);
+	DOREPLIFETIME(AGridfallCombatant, Armor);
+	DOREPLIFETIME(AGridfallCombatant, MaxArmor);
+	DOREPLIFETIME(AGridfallCombatant, Shield);
+	DOREPLIFETIME(AGridfallCombatant, MaxShield);
 }
 
 void AGridfallCombatant::BeginPlay()
 {
 	Super::BeginPlay();
 	RefreshColors();
-	UpdateHealthBar();
+	UpdateBars();
 }
 
-void AGridfallCombatant::SetTeamAndHealth(EGridfallTeam InTeam, float InMaxHealth)
+void AGridfallCombatant::SetTeamAndDefenses(EGridfallTeam InTeam, float InMaxHealth, float InMaxArmor, float InMaxShield)
 {
 	Team = InTeam;
 	MaxHealth = FMath::Max(1.f, InMaxHealth);
 	Health = MaxHealth;
+	MaxArmor = FMath::Max(0.f, InMaxArmor);
+	Armor = MaxArmor;
+	MaxShield = FMath::Max(0.f, InMaxShield);
+	Shield = MaxShield;
+}
+
+void AGridfallCombatant::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Shield recharge (server).
+	if (HasAuthority() && IsAlive() && Shield < MaxShield &&
+		GetWorld()->GetTimeSeconds() - LastDamageTime > GridfallContent::ShieldRegenDelay)
+	{
+		Shield = FMath::Min(MaxShield, Shield + MaxShield * GridfallContent::ShieldRegenPerSecond * DeltaSeconds);
+		UpdateBars();
+	}
+
+	// Hit flash (everyone).
+	if (FlashTimeLeft > 0.f)
+	{
+		FlashTimeLeft -= DeltaSeconds;
+		if (BodyMaterial)
+		{
+			const FLinearColor Base = IsAlive() ? GridfallTeams::GetTeamColor(Team) : FLinearColor(0.05f, 0.05f, 0.05f);
+			const float Strength = FMath::Clamp(FlashTimeLeft / FlashSeconds, 0.f, 1.f);
+			BodyMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor::LerpUsingHSV(Base, FlashColor, Strength));
+		}
+	}
 }
 
 void AGridfallCombatant::ReceiveCombatDamage(float Amount)
@@ -86,8 +126,36 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 		return;
 	}
 
-	Health = FMath::Max(0.f, Health - ModifyIncomingDamage(Amount));
-	UpdateHealthBar();
+	LastDamageTime = GetWorld()->GetTimeSeconds();
+	float Remaining = ModifyIncomingDamage(Amount);
+
+	// 1. Shield.
+	const bool bHitShield = Shield > 0.f;
+	if (bHitShield)
+	{
+		const float Absorbed = FMath::Min(Shield, Remaining);
+		Shield -= Absorbed;
+		Remaining -= Absorbed;
+	}
+
+	// 2. Armor, then 3. health.
+	if (Remaining > 0.f)
+	{
+		float HealthDamage = Remaining;
+		if (Armor > 0.f)
+		{
+			HealthDamage = FMath::Max(Remaining - Armor, Remaining * GridfallContent::MinDamageFraction);
+			if (Remaining > Armor)
+			{
+				// Big hits blow armor off for good.
+				Armor = FMath::Max(0.f, Armor - (Remaining - Armor) * GridfallContent::ArmorStripFactor);
+			}
+		}
+		Health = FMath::Max(0.f, Health - HealthDamage);
+	}
+
+	StartHitFlash(Remaining > 0.f ? FLinearColor::White : FLinearColor(0.3f, 0.9f, 1.f));
+	UpdateBars();
 
 	if (!IsAlive())
 	{
@@ -102,9 +170,8 @@ void AGridfallCombatant::ReceiveHealing(float Amount)
 	{
 		return;
 	}
-
 	Health = FMath::Min(MaxHealth, Health + Amount);
-	UpdateHealthBar();
+	UpdateBars();
 }
 
 void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
@@ -112,18 +179,55 @@ void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
 	const float Fraction = GetHealthFraction();
 	MaxHealth = FMath::Max(1.f, NewMaxHealth);
 	Health = MaxHealth * Fraction;
-	UpdateHealthBar();
+	UpdateBars();
 }
 
-void AGridfallCombatant::MulticastShowShot_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, FColor Color)
+void AGridfallCombatant::RestoreShield(float Fraction)
 {
-	// Placeholder effect until we have real visuals.
-	DrawDebugLine(GetWorld(), From, To, Color, false, 0.12f, 0, 8.f);
+	if (!HasAuthority() || !IsAlive() || MaxShield <= 0.f)
+	{
+		return;
+	}
+	Shield = FMath::Min(MaxShield, Shield + MaxShield * Fraction);
+	UpdateBars();
 }
 
 void AGridfallCombatant::OnDeath()
 {
+	MulticastShowDeath();
 	Destroy();
+}
+
+void AGridfallCombatant::MulticastShowDeath_Implementation()
+{
+	AGridfallEffect::SpawnExplosion(GetWorld(), GetAimPoint(), FMath::Max(BodySize.X, BodySize.Y) * 0.9f, FLinearColor(1.f, 0.55f, 0.15f));
+	AGridfallEffect::SpawnWreckage(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, BodyBaseHeight), BodySize,
+		GridfallTeams::GetTeamColor(Team) * 0.4f, bIsFlying);
+}
+
+void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallShot& Shot)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AGridfallProjectile* Projectile = GetWorld()->SpawnActor<AGridfallProjectile>(AGridfallProjectile::StaticClass(), FTransform(Shot.From), Params))
+	{
+		Projectile->Launch(Shot);
+	}
+}
+
+void AGridfallCombatant::MulticastShowBeam_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, FLinearColor Color, float Width)
+{
+	AGridfallEffect::SpawnBeam(GetWorld(), From, To, Color, Width);
+}
+
+void AGridfallCombatant::MulticastShowExplosion_Implementation(FVector_NetQuantize Location, float Radius, FLinearColor Color)
+{
+	AGridfallEffect::SpawnExplosion(GetWorld(), Location, Radius, Color);
+}
+
+void AGridfallCombatant::MulticastShowPulse_Implementation(FVector_NetQuantize Location, float Radius, FLinearColor Color)
+{
+	AGridfallEffect::SpawnPulse(GetWorld(), Location, Radius, Color);
 }
 
 FVector AGridfallCombatant::GetAimPoint() const
@@ -134,15 +238,23 @@ FVector AGridfallCombatant::GetAimPoint() const
 void AGridfallCombatant::SetBodyShape(bool bCylinder, const FVector& Size, float BaseHeight)
 {
 	Body->SetStaticMesh(bCylinder ? CylinderMesh : CubeMesh);
-	Body->SetRelativeScale3D(Size / BasicShapeSize);
+	Body->SetRelativeScale3D(Size / CombatantShapeSize);
 	Body->SetRelativeLocation(FVector(0.f, 0.f, BaseHeight + Size.Z * 0.5f));
 
+	BodySize = Size;
+	BodyBaseHeight = BaseHeight;
 	BodyCenterHeight = BaseHeight + Size.Z * 0.5f;
 	BodyTopHeight = BaseHeight + Size.Z;
 	CollisionRadius = FMath::Max(Size.X, Size.Y) * 0.5f;
-	HealthBarWidth = FMath::Clamp(FMath::Max(Size.X, Size.Y) * 1.2f, 100.f, 800.f);
+	BarWidth = FMath::Clamp(FMath::Max(Size.X, Size.Y) * 1.2f, 100.f, 800.f);
 
-	UpdateHealthBar();
+	UpdateBars();
+}
+
+void AGridfallCombatant::StartHitFlash(const FLinearColor& InFlashColor)
+{
+	FlashColor = InFlashColor;
+	FlashTimeLeft = FlashSeconds;
 }
 
 void AGridfallCombatant::RefreshColors()
@@ -152,48 +264,74 @@ void AGridfallCombatant::RefreshColors()
 		return;
 	}
 
+	auto MakeMaterial = [this](UStaticMeshComponent* Mesh, const FLinearColor& Color)
+	{
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+		Mesh->SetMaterial(0, Material);
+		return Material;
+	};
+
 	if (!BodyMaterial)
 	{
-		BodyMaterial = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
-		Body->SetMaterial(0, BodyMaterial);
-	}
-	if (!HealthBackMaterial)
-	{
-		HealthBackMaterial = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
-		HealthBackMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.02f, 0.02f, 0.02f));
-		HealthBarBack->SetMaterial(0, HealthBackMaterial);
-	}
-	if (!HealthFillMaterial)
-	{
-		HealthFillMaterial = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
-		HealthFillMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.1f, 1.0f, 0.2f));
-		HealthBarFill->SetMaterial(0, HealthFillMaterial);
+		BodyMaterial = MakeMaterial(Body, FLinearColor::White);
+		MakeMaterial(BarBack, FLinearColor(0.02f, 0.02f, 0.02f));
+		HealthBarMaterial = MakeMaterial(HealthBar, FLinearColor(0.1f, 1.f, 0.2f));
+		MakeMaterial(ArmorBar, FLinearColor(0.55f, 0.55f, 0.6f));
+		MakeMaterial(ShieldBar, FLinearColor(0.2f, 0.75f, 1.f));
 	}
 
 	const FLinearColor BodyColor = IsAlive() ? GridfallTeams::GetTeamColor(Team) : FLinearColor(0.05f, 0.05f, 0.05f);
 	BodyMaterial->SetVectorParameterValue(TEXT("Color"), BodyColor);
+	UpdateBars();
 }
 
-void AGridfallCombatant::UpdateHealthBar()
+void AGridfallCombatant::UpdateBars()
 {
-	const float Fraction = MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f;
-	const float BarZ = BodyTopHeight + HealthBarGap;
+	// Rows from top to bottom: shield, armor, health. Rows with no max are hidden.
+	const bool bShowShield = MaxShield > 0.f;
+	const bool bShowArmor = MaxArmor > 0.f;
+	const int32 Rows = 1 + (bShowShield ? 1 : 0) + (bShowArmor ? 1 : 0);
+	const float BaseZ = BodyTopHeight + BarGap;
+	const bool bVisible = IsAlive();
 
-	// Bars run along world X, which is left-to-right on screen.
-	HealthBarBack->SetRelativeLocation(FVector(0.f, 0.f, BarZ));
-	HealthBarBack->SetRelativeScale3D(FVector(HealthBarWidth, 20.f, 8.f) / BasicShapeSize);
-
-	const float FillWidth = FMath::Max(HealthBarWidth * Fraction, 1.f);
-	HealthBarFill->SetRelativeLocation(FVector(-(HealthBarWidth - FillWidth) * 0.5f, 0.f, BarZ + 3.f));
-	HealthBarFill->SetRelativeScale3D(FVector(FillWidth, 24.f, 10.f) / BasicShapeSize);
-
-	HealthBarFill->SetVisibility(Fraction > 0.f);
-	HealthBarBack->SetVisibility(Fraction > 0.f);
-
-	if (HealthFillMaterial)
+	// Bars are flat plates: width along world X (left-right on screen), rows
+	// stacked along -Y, which is up the screen from the overhead camera.
+	auto PlaceRow = [this, BaseZ](UStaticMeshComponent* Bar, int32 Row, float Fraction, float Thickness)
 	{
-		const FLinearColor FillColor = FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.1f, 0.05f), FLinearColor(0.1f, 1.f, 0.2f), Fraction);
-		HealthFillMaterial->SetVectorParameterValue(TEXT("Color"), FillColor);
+		const float Width = FMath::Max(BarWidth * FMath::Clamp(Fraction, 0.f, 1.f), 1.f);
+		Bar->SetRelativeLocation(FVector(-(BarWidth - Width) * 0.5f, -Row * BarRowHeight, BaseZ + 4.f));
+		Bar->SetRelativeScale3D(FVector(Width, BarRowHeight - 6.f, Thickness) / CombatantShapeSize);
+		Bar->SetVisibility(Fraction > 0.f);
+	};
+
+	BarBack->SetRelativeLocation(FVector(0.f, -(Rows - 1) * BarRowHeight * 0.5f, BaseZ));
+	BarBack->SetRelativeScale3D(FVector(BarWidth + 8.f, Rows * BarRowHeight + 2.f, BarThickness) / CombatantShapeSize);
+	BarBack->SetVisibility(bVisible);
+
+	int32 Row = 0;
+	PlaceRow(HealthBar, Row++, bVisible ? GetHealthFraction() : 0.f, BarThickness + 2.f);
+	if (bShowArmor)
+	{
+		PlaceRow(ArmorBar, Row++, bVisible ? Armor / MaxArmor : 0.f, BarThickness + 2.f);
+	}
+	else
+	{
+		ArmorBar->SetVisibility(false);
+	}
+	if (bShowShield)
+	{
+		PlaceRow(ShieldBar, Row++, bVisible ? Shield / MaxShield : 0.f, BarThickness + 2.f);
+	}
+	else
+	{
+		ShieldBar->SetVisibility(false);
+	}
+
+	if (HealthBarMaterial)
+	{
+		const FLinearColor FillColor = FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.1f, 0.05f), FLinearColor(0.1f, 1.f, 0.2f), GetHealthFraction());
+		HealthBarMaterial->SetVectorParameterValue(TEXT("Color"), FillColor);
 	}
 }
 
@@ -205,11 +343,29 @@ void AGridfallCombatant::OnRep_Team()
 	}
 }
 
-void AGridfallCombatant::OnRep_Health()
+void AGridfallCombatant::OnRep_Health(float OldHealth)
 {
-	UpdateHealthBar();
-	if (HasActorBegunPlay())
+	if (Health < OldHealth)
+	{
+		StartHitFlash(FLinearColor::White);
+	}
+	UpdateBars();
+	if (HasActorBegunPlay() && !IsAlive())
 	{
 		RefreshColors();
 	}
+}
+
+void AGridfallCombatant::OnRep_Shield(float OldShield)
+{
+	if (Shield < OldShield)
+	{
+		StartHitFlash(FLinearColor(0.3f, 0.9f, 1.f));
+	}
+	UpdateBars();
+}
+
+void AGridfallCombatant::OnRep_Armor()
+{
+	UpdateBars();
 }

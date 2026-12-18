@@ -1,31 +1,92 @@
 #include "Core/GridfallContent.h"
 
+namespace
+{
+	TArray<FGridfallUnitSpec> MakeUnitSpecs()
+	{
+		TArray<FGridfallUnitSpec> Specs;
+
+		FGridfallUnitSpec& Trooper = Specs.AddDefaulted_GetRef();
+		Trooper.Name = TEXT("Trooper");
+		Trooper.MaxHealth = 100.f; Trooper.MaxArmor = 4.f; Trooper.MaxShield = 40.f;
+		Trooper.Damage = 12.f; Trooper.AttackInterval = 0.8f; Trooper.Range = 600.f; Trooper.AggroRange = 1500.f;
+		Trooper.MoveSpeed = 350.f; Trooper.ProjectileSpeed = 4000.f;
+		Trooper.bCanHitAir = true; Trooper.BodySize = FVector(70.f, 70.f, 140.f);
+		Trooper.Ability = EGridfallAbility::FragGrenade; Trooper.AbilityCooldown = 8.f;
+
+		FGridfallUnitSpec& Bruiser = Specs.AddDefaulted_GetRef();
+		Bruiser.Name = TEXT("Bruiser");
+		Bruiser.MaxHealth = 350.f; Bruiser.MaxArmor = 20.f; Bruiser.MaxShield = 60.f;
+		Bruiser.Damage = 32.f; Bruiser.AttackInterval = 1.2f; Bruiser.Range = 120.f; Bruiser.AggroRange = 1200.f;
+		Bruiser.MoveSpeed = 250.f; Bruiser.bCylinder = true; Bruiser.BodySize = FVector(130.f, 130.f, 170.f);
+		Bruiser.Ability = EGridfallAbility::Charge; Bruiser.AbilityCooldown = 8.f;
+
+		FGridfallUnitSpec& Drone = Specs.AddDefaulted_GetRef();
+		Drone.Name = TEXT("Wasp Drone");
+		Drone.MaxHealth = 70.f; Drone.MaxArmor = 0.f; Drone.MaxShield = 50.f;
+		Drone.Damage = 10.f; Drone.AttackInterval = 0.6f; Drone.Range = 400.f; Drone.AggroRange = 1500.f;
+		Drone.MoveSpeed = 550.f; Drone.ProjectileSpeed = 5000.f;
+		Drone.bFlying = true; Drone.bCanHitAir = true; Drone.BodySize = FVector(110.f, 110.f, 30.f);
+		Drone.Ability = EGridfallAbility::DiveBomb; Drone.AbilityCooldown = 0.f;
+
+		FGridfallUnitSpec& Railgunner = Specs.AddDefaulted_GetRef();
+		Railgunner.Name = TEXT("Railgunner");
+		Railgunner.MaxHealth = 80.f; Railgunner.MaxArmor = 2.f; Railgunner.MaxShield = 30.f;
+		Railgunner.Damage = 90.f; Railgunner.AttackInterval = 2.8f; Railgunner.Range = 1100.f; Railgunner.AggroRange = 1600.f;
+		Railgunner.MoveSpeed = 280.f; Railgunner.BodySize = FVector(60.f, 60.f, 190.f);
+		Railgunner.Ability = EGridfallAbility::PiercingShot; Railgunner.AbilityCooldown = 0.f;
+
+		FGridfallUnitSpec& Medic = Specs.AddDefaulted_GetRef();
+		Medic.Name = TEXT("Medic Bot");
+		Medic.MaxHealth = 120.f; Medic.MaxArmor = 6.f; Medic.MaxShield = 80.f;
+		Medic.Damage = 15.f; Medic.AttackInterval = 1.f; Medic.Range = 350.f; Medic.AggroRange = 1400.f;
+		Medic.MoveSpeed = 330.f; Medic.bHealer = true; Medic.bCylinder = true; Medic.BodySize = FVector(90.f, 90.f, 90.f);
+		Medic.Ability = EGridfallAbility::ShieldPulse; Medic.AbilityCooldown = 10.f;
+
+		return Specs;
+	}
+
+	FGridfallBuildingSpec MakeBuilding(const TCHAR* Name, int32 UnitType, float SpawnInterval, float Health, const FVector& Size)
+	{
+		FGridfallBuildingSpec Spec;
+		Spec.Name = Name;
+		Spec.UnitType = UnitType;
+		Spec.SpawnInterval = SpawnInterval;
+		Spec.MaxHealth = Health;
+		Spec.Size = Size;
+		return Spec;
+	}
+
+	TArray<FGridfallBuildingSpec> MakeBuildingSpecs()
+	{
+		TArray<FGridfallBuildingSpec> Specs;
+		Specs.Add(MakeBuilding(TEXT("Assembly Bay"), 0,  6.f,  800.f, FVector(400.f, 400.f, 250.f)));
+		Specs.Add(MakeBuilding(TEXT("Servo Works"),  1, 10.f, 1000.f, FVector(500.f, 500.f, 300.f)));
+		Specs.Add(MakeBuilding(TEXT("Drone Nest"),   2,  8.f,  700.f, FVector(400.f, 400.f, 380.f)));
+		Specs.Add(MakeBuilding(TEXT("Rail Forge"),   3, 12.f,  900.f, FVector(450.f, 450.f, 420.f)));
+		Specs.Add(MakeBuilding(TEXT("Repair Spire"), 4, 11.f,  700.f, FVector(300.f, 300.f, 520.f)));
+
+		FGridfallBuildingSpec Flak = MakeBuilding(TEXT("Flak Pylon"), INDEX_NONE, 0.f, 900.f, FVector(250.f, 250.f, 450.f));
+		Flak.TurretDamage = 25.f;
+		Flak.TurretInterval = 0.6f;
+		Flak.TurretRange = 1800.f;
+		Flak.TurretProjectileSpeed = 3500.f;
+		Flak.TurretSplashRadius = 180.f;
+		Flak.bTurretAirOnly = true;
+		Specs.Add(Flak);
+		return Specs;
+	}
+}
+
 const TArray<FGridfallUnitSpec>& GridfallContent::GetUnitSpecs()
 {
-	//  Name, Health, Damage, AttackInterval, Range, AggroRange, MoveSpeed, Flying, HitsAir, Healer, Cylinder, BodySize
-	static const TArray<FGridfallUnitSpec> Specs =
-	{
-		{ TEXT("Trooper"),     120.f, 12.f, 0.8f,  600.f, 1500.f, 350.f, false, true,  false, false, FVector(70.f, 70.f, 140.f) },
-		{ TEXT("Bruiser"),     420.f, 30.f, 1.2f,  120.f, 1200.f, 250.f, false, false, false, true,  FVector(130.f, 130.f, 170.f) },
-		{ TEXT("Wasp Drone"),   80.f, 10.f, 0.6f,  400.f, 1500.f, 550.f, true,  true,  false, false, FVector(110.f, 110.f, 30.f) },
-		{ TEXT("Railgunner"),   90.f, 70.f, 2.5f, 1100.f, 1600.f, 280.f, false, false, false, false, FVector(60.f, 60.f, 190.f) },
-		{ TEXT("Medic Bot"),   150.f, 15.f, 1.0f,  350.f, 1400.f, 330.f, false, false, true,  true,  FVector(90.f, 90.f, 90.f) },
-	};
+	static const TArray<FGridfallUnitSpec> Specs = MakeUnitSpecs();
 	return Specs;
 }
 
 const TArray<FGridfallBuildingSpec>& GridfallContent::GetBuildingSpecs()
 {
-	//  Name, UnitType, SpawnInterval, Health, Size, TurretDamage, TurretInterval, TurretRange, TurretAirOnly
-	static const TArray<FGridfallBuildingSpec> Specs =
-	{
-		{ TEXT("Assembly Bay"), 0,           6.f,  800.f, FVector(400.f, 400.f, 250.f), 0.f,  0.f,  0.f,    false },
-		{ TEXT("Servo Works"),  1,          10.f, 1000.f, FVector(500.f, 500.f, 300.f), 0.f,  0.f,  0.f,    false },
-		{ TEXT("Drone Nest"),   2,           8.f,  700.f, FVector(400.f, 400.f, 380.f), 0.f,  0.f,  0.f,    false },
-		{ TEXT("Rail Forge"),   3,          12.f,  900.f, FVector(450.f, 450.f, 420.f), 0.f,  0.f,  0.f,    false },
-		{ TEXT("Repair Spire"), 4,          11.f,  700.f, FVector(300.f, 300.f, 520.f), 0.f,  0.f,  0.f,    false },
-		{ TEXT("Flak Pylon"),   INDEX_NONE,  0.f,  900.f, FVector(250.f, 250.f, 450.f), 25.f, 0.5f, 1800.f, true  },
-	};
+	static const TArray<FGridfallBuildingSpec> Specs = MakeBuildingSpecs();
 	return Specs;
 }
 

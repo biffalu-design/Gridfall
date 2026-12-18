@@ -11,6 +11,7 @@ AGridfallCore::AGridfallCore()
 void AGridfallCore::OnDeath()
 {
 	// The Core stays on the map as a dark wreck; the game mode ends the match.
+	MulticastShowExplosion(GetAimPoint(), 900.f, FLinearColor(1.f, 0.5f, 0.1f));
 	if (AGridfallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AGridfallGameMode>() : nullptr)
 	{
 		GameMode->OnCoreDestroyed(Team);

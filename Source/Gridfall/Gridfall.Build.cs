@@ -6,6 +6,9 @@ public class Gridfall : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// Small module: compile files separately so helper names in .cpp files never clash.
+		bUseUnity = false;
+
 		PublicIncludePaths.Add(ModuleDirectory);
 
 		PublicDependencyModuleNames.AddRange(new string[]

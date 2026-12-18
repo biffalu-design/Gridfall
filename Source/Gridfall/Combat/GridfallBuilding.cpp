@@ -33,7 +33,7 @@ void AGridfallBuilding::InitBuilding(EGridfallTeam InTeam, int32 InBuildingType,
 	TotalInvested = Card ? Card->Cost : 0.f;
 
 	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
-	SetTeamAndHealth(InTeam, Spec ? Spec->MaxHealth : 500.f);
+	SetTeamAndDefenses(InTeam, Spec ? Spec->MaxHealth : 500.f, Spec ? Spec->MaxArmor : 0.f, Spec ? Spec->MaxShield : 0.f);
 	ApplySpec();
 }
 
@@ -172,8 +172,19 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 	if (Best)
 	{
 		TurretCooldown = Spec->TurretInterval;
-		MulticastShowShot(GetAimPoint(), Best->GetAimPoint(), GridfallTeams::GetTeamColor(Team).ToFColor(true));
-		Best->ReceiveCombatDamage(Spec->TurretDamage * GetPowerScale());
+
+		FGridfallShot Shot;
+		Shot.From = GetActorLocation() + FVector(0.f, 0.f, BodyTopHeight);
+		Shot.To = Best->GetAimPoint();
+		Shot.Target = Best;
+		Shot.Speed = Spec->TurretProjectileSpeed;
+		Shot.Damage = Spec->TurretDamage * GetPowerScale();
+		Shot.SplashRadius = Spec->TurretSplashRadius;
+		Shot.Team = Team;
+		Shot.Style = EGridfallShotStyle::Flak;
+		Shot.bSplashHitsAir = true;
+		Shot.bSplashHitsGround = !Spec->bTurretAirOnly;
+		MulticastFireProjectile(Shot);
 	}
 }
 
