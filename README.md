@@ -18,6 +18,7 @@ units fight across a large map completely on their own.
 - Click a card to play it. Building cards: click the card, then click inside your blue build area.
 - Click one of your buildings to select it, then **U** to upgrade (up to level 3) or **X** to sell.
 - Right click cancels. WASD pans, mouse wheel zooms.
+- Keys 1-9 pick the card in that hand slot (left to right), same as clicking it.
 - Units are fully automatic. A bot plays the orange team with the same rules. Destroy its Core to win.
 
 ## Layout

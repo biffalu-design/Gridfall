@@ -26,7 +26,9 @@ enum class EGridfallAbility : uint8
 	Burst,         // fires a burst of shots, then a long reload (Artillery Truck, Rocket Copter)
 	DomeShield,    // Shield Drone: a dome that soaks up enemy projectiles fired into it; recharges once broken
 	Deploy,        // Bunker: walks out, sets up for a while, then fires from several cannons and throws grenades
-	Transport      // Transporter: unloads squads at the front; its armored shell protects nearby allies
+	Transport,     // Transporter: unloads squads at the front; its armored shell protects nearby allies
+	Barrier,       // raises a barrier shield in a fight: extra armor for a few seconds (Enforcer upgrade)
+	Jetpack        // jets up in a fight: much faster fire for a few seconds (Rocket Launcher upgrade)
 };
 
 /** An extra ability a unit gained from an upgrade, on top of its main one. */
@@ -62,6 +64,9 @@ struct FGridfallUnitSpec
 	float HoldRange = 0.f;        // >0: keeps walking (and shooting) until this close, then holds; 0 = stops at Range
 	float SquadSpacing = 0.f;     // gap between squad members (centre to centre); 0 = width + 30
 	float AimTime = 0.f;          // seconds it takes to aim at a new target before it can fire
+	int32 Magazine = 0;           // shots before it must reload (0 or 1 = no magazine: every shot waits AttackInterval)
+	float Reload = 0.f;           // seconds to reload once the magazine is empty
+	float Regen = 0.f;            // % of max health healed per second
 	float Evasion = 0.f;          // % chance an incoming projectile misses it anyway
 	FString TargetPriority;       // lower case: "armored" = goes after armored enemies first; blank = nearest
 	bool bFlying = false;
@@ -109,6 +114,7 @@ struct FGridfallUnitUpgradeSpec
 	TArray<FGridfallStatChange> StatChanges;
 	EGridfallAbility Ability = EGridfallAbility::None; // ability it adds, if any
 	TMap<FString, FString> AbilitySettings;
+	bool bReplacesAbility = false; // whole-squad upgrade whose ability replaces the unit's main one (instead of adding)
 };
 
 /** Stats for one building type, loaded from Data/Buildings.csv. */

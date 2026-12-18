@@ -294,16 +294,43 @@ void AGridfallCombatant::AddTemporaryShield(float Amount, float Duration)
 	UpdateBars();
 }
 
-void AGridfallCombatant::TickTemporaryShield()
+void AGridfallCombatant::AddTemporaryArmor(float Amount, float Duration)
 {
-	if (TemporaryShield <= 0.f || !HasAuthority() || GetWorld()->GetTimeSeconds() < TemporaryShieldEndTime)
+	if (!HasAuthority() || !IsAlive() || Amount <= 0.f)
 	{
 		return;
 	}
-	MaxShield = FMath::Max(0.f, MaxShield - TemporaryShield);
-	Shield = FMath::Min(Shield, MaxShield);
-	TemporaryShield = 0.f;
+	const float Added = FMath::Max(0.f, Amount - TemporaryArmor);
+	TemporaryArmor += Added;
+	MaxArmor += Added;
+	Armor = FMath::Min(MaxArmor, Armor + Amount);
+	TemporaryArmorEndTime = GetWorld()->GetTimeSeconds() + FMath::Max(0.1f, Duration);
 	UpdateBars();
+	UpdateArmorPlates(false);
+}
+
+void AGridfallCombatant::TickTemporaryDefenses()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (TemporaryShield > 0.f && Now >= TemporaryShieldEndTime)
+	{
+		MaxShield = FMath::Max(0.f, MaxShield - TemporaryShield);
+		Shield = FMath::Min(Shield, MaxShield);
+		TemporaryShield = 0.f;
+		UpdateBars();
+	}
+	if (TemporaryArmor > 0.f && Now >= TemporaryArmorEndTime)
+	{
+		MaxArmor = FMath::Max(0.f, MaxArmor - TemporaryArmor);
+		Armor = FMath::Min(Armor, MaxArmor);
+		TemporaryArmor = 0.f;
+		UpdateBars();
+		UpdateArmorPlates(false);
+	}
 }
 
 void AGridfallCombatant::ApplyMark(float Duration, float ArmorLoss, float PerBlocked)

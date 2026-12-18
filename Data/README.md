@@ -33,10 +33,12 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | MoveSpeed | Units per second. |
 | ProjectileSpeed | How fast its shots fly. 0 means the hit lands instantly (melee punches and beams). |
 | SplashRadius | Damage radius around the impact. 0 means single target. |
-| Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
+| Accuracy | % chance its projectiles hit **at its maximum range** (grenades too). Closer shots get steadily better, up to 100% point blank (Combat.csv AccuracyAtPointBlank); then the other modifiers in Combat.csv apply (moving/flying targets, weather, uphill/downhill...). Melee and instant beams always hit. |
 | Sight | How far it sees through the fog of war. Hills and trees block it; standing on a hill adds to it. Blank = AggroRange + 200. Units only attack enemies their team can see. |
 | HoldRange | Optional. If set, the unit keeps walking toward its target while shooting until it's this close, then holds position (the Enforcer uses 300). Blank = it stops as soon as the target is in Range. |
 | SquadSpacing | Optional. Gap between members of a squad (centre to centre) when they spawn. Blank = the unit's width + 30. |
+| Magazine / Reload | Optional. Magazine = shots before it has to reload (AttackInterval apart); Reload = seconds to reload once it's empty. Blank or 1 = no magazine. |
+| Regen | Optional. % of max health it heals every second. |
 | AimTime | Optional. Seconds it takes to aim at a new target before it can fire (attacks and aimed abilities). Blank = fires straight away. Ranged units start at 1. |
 | Evasion | Optional. % chance a projectile that would have hit it misses anyway (the Suicide Drone uses 75). |
 | TargetPriority | Optional. `Armored` = goes after enemy units with at least Combat.csv ArmoredThreshold armor first. Blank = nearest enemy. |
@@ -69,12 +71,14 @@ Abilities and their settings:
 | Mark | ArmorLoss, PerBlocked, Cooldown, Duration. Marks an armored enemy in range. | yes |
 | CloakedStrike | CritMultiplier. Invisible and untargetable until its first attack. | yes |
 | Summon | Unit (a name from Units.csv), Count, Uses (0 = unlimited, uses Cooldown) | yes |
-| ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback, Accuracy (blank = the unit's). A heavy shot between normal attacks. | yes |
+| ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback, Accuracy (blank = the unit's), Shots + ShotDelay (Shots > 1 fires a quick salvo). A heavy shot between normal attacks. | yes |
 | Flare | Cooldown, Range (how far ahead it's fired), Radius, Duration (seconds), AccuracyBonus (% added to hit chance for your shots fired from or into the lit area). Removes the fog in the area. | yes |
 | LayMines | Cooldown, Damage, Radius (blast), Trigger (how close an enemy must get), Uses (0 = unlimited), Lifetime (seconds, 0 = forever). Dropped while fighting; the enemy can't see them. | yes |
 | Burst | Shots, ShotDelay (seconds between shots in a burst), Reload (seconds after the last shot). Replaces AttackInterval. | yes |
 | DomeShield | Radius, Capacity (damage soaked before it breaks), Recharge (seconds until it comes back). Enemy projectiles fired from outside into the dome stop at its edge; shots from inside go out. | yes |
 | Deploy | SetupTime, DeployRange (how close an enemy must be before it sets up), Barrels (cannons firing together), GrenadeCooldown, GrenadeDamage, GrenadeRadius, GrenadeRange, GrenadeAccuracy (blank = the unit's). Can't move or shoot while setting up; never moves once deployed. | yes |
+| Barrier | Cooldown, Armor, Duration. In a fight, gains Armor extra armor for Duration seconds. | yes |
+| Jetpack | Cooldown, Duration, FireRate (% faster attacks). In a fight, fires faster for Duration seconds. | yes |
 | Transport | Unit (which squad it carries), Squads, UnloadRange (unloads once when an enemy is this close), ShellRadius, ShellReduction (% less damage taken by allies near it). | yes |
 
 ## UnitUpgrades.csv
@@ -89,8 +93,9 @@ One row per upgrade, so a unit can have as many as you like.
 | SquadMember | 0 or blank = the whole squad. 1, 2, 3... = only that member of the squad. |
 | Cost | Energy cost when picked (0 = free). |
 | Description | What it does, in your words. |
-| StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius, Sight. |
+| StatChanges | Stat changes, written like `Armor+10, AttackInterval*0.8, SplashRadius=150`. Use + to add, - to subtract, * to multiply, = to set. Stats: Health, Armor, Shield, Damage, AttackInterval, Range, AggroRange, MoveSpeed, ProjectileSpeed, SplashRadius, Sight, Accuracy, Evasion, SquadSize (bigger squads from the next spawn on), Magazine, Reload, Regen, AimTime. |
 | Ability / AbilitySettings | An ability the upgrade gives, same names as in Units.csv. If the upgrade is for one SquadMember, it replaces that member's ability (the Trio's hound replaces a grenade). Otherwise it's added alongside the unit's other abilities, each with its own cooldown (Wheels can have flare, mines and drone at once). |
+| ReplaceAbility | `yes` = a whole-squad upgrade's ability replaces the unit's main one instead of being added (the Enforcer's Rocket Salvo replaces its arm cannon). |
 | Notes | For Claude; the game ignores it. |
 
 ## Buildings.csv
@@ -284,7 +289,7 @@ wade slower through both: RiverMoveSpeed and MudMoveSpeed in Combat.csv. Flyers 
 - Units only pick fights with enemies their team can see. With nothing in
   sight they march on the enemy Core.
 - Hills block sight, and standing on one sees further (HighGroundSightPer100
-  in Combat.csv). Shooting down from a hill is more accurate (HighGroundPer100).
+  in Combat.csv). Shooting down from a hill is more accurate (DownhillAccuracyPer100) and shooting up at one is less accurate (UphillAccuracyPer100).
 - Trees block ground units' sight (you can see into the edge of a grove but
   not through it). Shots with no splash can hit a tree in the way instead
   (TreeBlockChance). Explosions on the ground destroy trees for good.
@@ -325,6 +330,13 @@ lane. On the right:
 
 Combat.csv `SandboxCenterY` (default 4500) and `SandboxGap` (2400) set where the two sides spawn.
 Click **Exit Sandbox** to carry on with the match.
+
+### Upgrades in the sandbox
+
+Under the sandbox panel are **Your upgrades** and **Enemy upgrades**: every upgrade the selected
+unit has, as toggles. Ticked upgrades are on for the units you spawn from then on (spawn again
+to see a change). Changing the unit clears its ticks. Cards, buildings and the action buttons
+are hidden in the sandbox.
 
 ### Unit ideas
 

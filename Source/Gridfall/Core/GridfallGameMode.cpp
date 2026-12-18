@@ -407,7 +407,7 @@ void AGridfallGameMode::ClearUnits()
 	}
 }
 
-void AGridfallGameMode::SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy)
+void AGridfallGameMode::SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy, const TArray<int32>& Upgrades)
 {
 	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
 	if (!Player || !MatchState || !MatchState->IsSandbox() || !GridfallContent::FindUnit(UnitType))
@@ -427,7 +427,8 @@ void AGridfallGameMode::SandboxSpawn(AGridfallPlayerState* Player, int32 UnitTyp
 		const float Column = static_cast<float>(Index % 5) - 2.f;
 		const float Row = static_cast<float>(Index / 5);
 		const FVector Origin(Column * 380.f, CenterY + Side * (HalfGap + Row * 320.f), 0.f);
-		AGridfallUnit::SpawnSquad(GetWorld(), SpawnTeam, UnitType, 1.f, bEnemy ? nullptr : Player, Origin, 0.f, 1);
+		// The sandbox's ticked upgrades, not the ones picked in the match.
+		AGridfallUnit::SpawnSquad(GetWorld(), SpawnTeam, UnitType, 1.f, bEnemy ? nullptr : Player, Origin, 0.f, 1, nullptr, &Upgrades);
 	}
 }
 

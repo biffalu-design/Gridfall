@@ -53,8 +53,10 @@ public:
 
 	/** Extra shield on top of the normal one (e.g. Shield Surge) that goes away after Duration seconds. */
 	void AddTemporaryShield(float Amount, float Duration);
-	/** Removes temporary shield whose time is up. Server only; call every tick. */
-	void TickTemporaryShield();
+	/** Extra armor for a while (e.g. the Enforcer's Barrier). */
+	void AddTemporaryArmor(float Amount, float Duration);
+	/** Removes temporary shield/armor whose time is up. Server only; call every tick. */
+	void TickTemporaryDefenses();
 
 	/**
 	 * Server only. Marks this combatant: for every PerBlocked damage its armor
@@ -183,6 +185,8 @@ protected:
 	/** Temporary shield added to MaxShield, and when it runs out (server only). */
 	float TemporaryShield = 0.f;
 	float TemporaryShieldEndTime = 0.f;
+	float TemporaryArmor = 0.f;
+	float TemporaryArmorEndTime = 0.f;
 
 	UPROPERTY(Replicated)
 	float MaxShield = 0.f;

@@ -1,7 +1,13 @@
-Unit,Upgrade,Level,SquadMember,Cost,Description,StatChanges,Ability,AbilitySettings,Notes
-The Trio,Riot Shield,1,1,0,One trooper gets a shield arm that blocks small-arms fire.,"Armor+10, Shield+20",,,"Armor reduces every hit by its value, so +10 armor shrugs off rifle fire."
-The Trio,Grenade Launcher,1,2,0,One trooper swaps the rifle for a grenade launcher: slower shots with splash damage.,"Damage+13, AttackInterval+0.7, SplashRadius+150",,,
-The Trio,Cyber Hound,1,3,0,"One trooper gets a cybernetic hound dog it can unleash once: very fast, low health.",,Summon,"Unit=Cyber Hound, Count=1, Uses=1",
-Wheels,Flare,1,0,0,"Fires a flare ahead that lights up an area for a while: no fog of war there, and allied shots fired from or into it are more accurate.",,Flare,"Cooldown=15, Range=1600, Radius=900, Duration=8, AccuracyBonus=25",AccuracyBonus=25 means +25% hit chance.
-Wheels,Mines,1,0,0,Drops hidden mines while fighting. A mine blows up when an enemy ground unit drives over it.,,LayMines,"Cooldown=6, Damage=90, Radius=250, Trigger=120, Uses=3, Lifetime=90",Uses = mines per Wheels; Lifetime = seconds before an unused mine fizzles out.
-Wheels,Scout Drone,1,0,0,Launches a scout drone that flies at the nearest enemy and blows itself up.,,Summon,"Unit=Scout Drone, Count=1, Uses=2, Cooldown=20",
+Unit,Upgrade,Level,SquadMember,Cost,Description,StatChanges,Ability,AbilitySettings,ReplaceAbility,Notes
+The Trio,Reinforcements,1,0,0,Two more troopers come out with every Trio squad (5 instead of 3).,SquadSize+2,,,,Kyle: replaced the Riot Shield. Applies to squads spawned after it's picked.
+The Trio,Grenade Launcher,1,2,0,One trooper swaps the rifle for a grenade launcher: slower shots with splash damage.,"Damage+13, AttackInterval+0.7, SplashRadius+150",,,,
+The Trio,Cyber Hound,1,3,0,"One trooper gets a cybernetic hound dog it can unleash once: very fast, low health.",,Summon,"Unit=Cyber Hound, Count=1, Uses=1",,
+Wheels,Flare,1,0,0,"Fires a flare ahead that lights up an area for a while: no fog of war there, and allied shots fired from or into it are more accurate.",,Flare,"Cooldown=15, Range=1600, Radius=900, Duration=8, AccuracyBonus=25",,AccuracyBonus=25 means +25% hit chance.
+Wheels,Mines,1,0,0,Drops hidden mines while fighting. A mine blows up when an enemy ground unit drives over it.,,LayMines,"Cooldown=6, Damage=90, Radius=250, Trigger=120, Uses=3, Lifetime=90",,Uses = mines per Wheels; Lifetime = seconds before an unused mine fizzles out.
+Wheels,Scout Drone,1,0,0,Launches a scout drone that flies at the nearest enemy and blows itself up.,,Summon,"Unit=Scout Drone, Count=1, Uses=2, Cooldown=20",,
+Enforcer,Barrier Shield,1,0,0,"Raises a barrier shield in a fight: +10 armor for 5 seconds, every 12 seconds.",,Barrier,"Cooldown=12, Armor=10, Duration=5",,Kyle idea. Added alongside the arm cannon.
+Enforcer,Rocket Salvo,1,0,0,"Swaps the arm cannon for a salvo of 5 rockets in quick succession: less accurate, less damage and a smaller blast per rocket.",,ArmCannon,"Cooldown=12, Shots=5, ShotDelay=0.15, Damage=20, Radius=55, Accuracy=35, ProjectileSpeed=2600",yes,Kyle idea. Numbers are Claude's first draft.
+Enforcer,Field Repair,1,0,0,"+150 max health, and heals 2% of its max health every second.","Health+150, Regen+2",,,,Kyle idea.
+Rocket Launcher,Jetpack,1,0,0,Jets up in a fight: fires 75% faster for 6 seconds (every 20 seconds). Still goes after armored units first.,,Jetpack,"Cooldown=20, Duration=6, FireRate=75",,Kyle idea.
+Rocket Launcher,Long Barrel,1,0,0,+40% range and +40% damage.,"Range*1.4, Damage*1.4, AggroRange*1.4",,,,Kyle idea. AggroRange raised too so it picks targets at the new range; it still needs someone on its team to see them.
+Rocket Launcher,Autoloader,1,0,0,Reloads 50% faster.,"AttackInterval*0.667, Reload*0.667",,,,Kyle idea. 50% faster = 1.5x as many shots.

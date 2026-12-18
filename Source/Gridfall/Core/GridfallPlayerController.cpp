@@ -93,6 +93,21 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 		SelectedBuilding = nullptr;
 	}
 
+	// Keys 1-9 pick the card in that slot of the hand (left to right), like clicking it.
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (!(MatchState && MatchState->IsSandbox()) && !(IdeasPanel.IsValid() && IdeasPanel->IsOpen()))
+	{
+		const FKey NumberKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+		for (int32 Slot = 0; Slot < static_cast<int32>(UE_ARRAY_COUNT(NumberKeys)); ++Slot)
+		{
+			if (WasInputKeyJustPressed(NumberKeys[Slot]))
+			{
+				PickHandCard(Slot);
+				break;
+			}
+		}
+	}
+
 	if (SelectedBuilding.IsValid())
 	{
 		if (WasInputKeyJustPressed(EKeys::U))
@@ -120,6 +135,14 @@ void AGridfallPlayerController::HandleLeftClick()
 	if (HandleSandboxClick())
 	{
 		return;
+	}
+	// No cards, buildings or action buttons in the sandbox.
+	if (const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>())
+	{
+		if (MatchState->IsSandbox())
+		{
+			return;
+		}
 	}
 
 	// 0. Picking an upgrade from a Level Up card?
@@ -158,26 +181,7 @@ void AGridfallPlayerController::HandleLeftClick()
 	const int32 ClickedCard = GetCardUnderMouse();
 	if (Hand.IsValidIndex(ClickedCard))
 	{
-		SelectedBuilding = nullptr;
-		const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[ClickedCard]);
-		if (Card && Card->Type == EGridfallCardType::LevelUp)
-		{
-			// Show this card's upgrade choices above the hand.
-			LevelUpHandIndex = (LevelUpHandIndex == ClickedCard) ? INDEX_NONE : ClickedCard;
-			SelectedHandIndex = INDEX_NONE;
-			return;
-		}
-		LevelUpHandIndex = INDEX_NONE;
-		if (Card && Card->Type == EGridfallCardType::Building)
-		{
-			// Building cards need a spot: pick the card, place on the next click.
-			SelectedHandIndex = (SelectedHandIndex == ClickedCard) ? INDEX_NONE : ClickedCard;
-		}
-		else
-		{
-			ServerPlayCard(ClickedCard, Hand[ClickedCard], FVector::ZeroVector);
-			SelectedHandIndex = INDEX_NONE;
-		}
+		PickHandCard(ClickedCard);
 		return;
 	}
 
@@ -197,6 +201,36 @@ void AGridfallPlayerController::HandleLeftClick()
 
 	// 3. Otherwise select (or deselect) one of our buildings.
 	SelectedBuilding = GetOwnBuildingAt(GroundLocation);
+}
+
+void AGridfallPlayerController::PickHandCard(int32 HandIndex)
+{
+	const AGridfallPlayerState* Me = GetGridfallPlayerState();
+	if (!Me || !Me->GetHand().IsValidIndex(HandIndex))
+	{
+		return;
+	}
+	const int32 CardId = Me->GetHand()[HandIndex];
+	SelectedBuilding = nullptr;
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	if (Card && Card->Type == EGridfallCardType::LevelUp)
+	{
+		// Show this card's upgrade choices above the hand.
+		LevelUpHandIndex = (LevelUpHandIndex == HandIndex) ? INDEX_NONE : HandIndex;
+		SelectedHandIndex = INDEX_NONE;
+		return;
+	}
+	LevelUpHandIndex = INDEX_NONE;
+	if (Card && Card->Type == EGridfallCardType::Building)
+	{
+		// Building cards need a spot: pick the card, place on the next click.
+		SelectedHandIndex = (SelectedHandIndex == HandIndex) ? INDEX_NONE : HandIndex;
+	}
+	else
+	{
+		ServerPlayCard(HandIndex, CardId, FVector::ZeroVector);
+		SelectedHandIndex = INDEX_NONE;
+	}
 }
 
 int32 AGridfallPlayerController::GetCardUnderMouse() const
@@ -456,6 +490,29 @@ bool AGridfallPlayerController::HandleSandboxClick()
 		return false;
 	}
 
+	// Upgrade toggles (below the sandbox panel).
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const TArray<int32> Choices = AGridfallHUD::GetSandboxUpgradeChoices(SandboxUnits[Side]);
+		const int32 YourCount = AGridfallHUD::GetSandboxUpgradeChoices(SandboxUnits[0]).Num();
+		for (int32 Index = 0; Index < Choices.Num(); ++Index)
+		{
+			if (AGridfallHUD::GetSandboxUpgradeRect(Side, Index, YourCount, Viewport).IsInside(Mouse))
+			{
+				if (SandboxUpgrades[Side].Contains(Choices[Index]))
+				{
+					SandboxUpgrades[Side].Remove(Choices[Index]);
+				}
+				else
+				{
+					SandboxUpgrades[Side].Add(Choices[Index]);
+				}
+				ClientShowMessage(TEXT("Upgrades apply to units you spawn from now on."));
+				return true;
+			}
+		}
+	}
+
 	// Stat editor (left of the sandbox panel).
 	const int32 EditUnit = SandboxUnits[SandboxEditSide];
 	const FGridfallUnitSpec* EditSpec = GridfallContent::FindUnit(EditUnit);
@@ -513,20 +570,20 @@ bool AGridfallPlayerController::HandleSandboxClick()
 	};
 	switch (Element)
 	{
-	case AGridfallHUD::SandboxYourPrev:   Cycle(SandboxUnits[0], -1); break;
-	case AGridfallHUD::SandboxYourNext:   Cycle(SandboxUnits[0], 1); break;
+	case AGridfallHUD::SandboxYourPrev:   Cycle(SandboxUnits[0], -1); SandboxUpgrades[0].Reset(); break;
+	case AGridfallHUD::SandboxYourNext:   Cycle(SandboxUnits[0], 1); SandboxUpgrades[0].Reset(); break;
 	case AGridfallHUD::SandboxYourLess:   SandboxCounts[0] = FMath::Max(1, SandboxCounts[0] - 1); break;
 	case AGridfallHUD::SandboxYourMore:   SandboxCounts[0] = FMath::Min(30, SandboxCounts[0] + 1); break;
-	case AGridfallHUD::SandboxEnemyPrev:  Cycle(SandboxUnits[1], -1); break;
-	case AGridfallHUD::SandboxEnemyNext:  Cycle(SandboxUnits[1], 1); break;
+	case AGridfallHUD::SandboxEnemyPrev:  Cycle(SandboxUnits[1], -1); SandboxUpgrades[1].Reset(); break;
+	case AGridfallHUD::SandboxEnemyNext:  Cycle(SandboxUnits[1], 1); SandboxUpgrades[1].Reset(); break;
 	case AGridfallHUD::SandboxEnemyLess:  SandboxCounts[1] = FMath::Max(1, SandboxCounts[1] - 1); break;
 	case AGridfallHUD::SandboxEnemyMore:  SandboxCounts[1] = FMath::Min(30, SandboxCounts[1] + 1); break;
 	case AGridfallHUD::SandboxSpawnBoth:
-		ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false);
-		ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true);
+		ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false, SandboxUpgrades[0]);
+		ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true, SandboxUpgrades[1]);
 		break;
-	case AGridfallHUD::SandboxSpawnYours: ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false); break;
-	case AGridfallHUD::SandboxSpawnEnemy: ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true); break;
+	case AGridfallHUD::SandboxSpawnYours: ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false, SandboxUpgrades[0]); break;
+	case AGridfallHUD::SandboxSpawnEnemy: ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true, SandboxUpgrades[1]); break;
 	case AGridfallHUD::SandboxClear:      ServerSandboxClear(); break;
 	case AGridfallHUD::SandboxIdeas:
 		if (!IdeasPanel.IsValid())
@@ -548,11 +605,11 @@ void AGridfallPlayerController::ServerSetSandbox_Implementation(bool bOn)
 	}
 }
 
-void AGridfallPlayerController::ServerSandboxSpawn_Implementation(int32 UnitType, int32 Count, bool bEnemy)
+void AGridfallPlayerController::ServerSandboxSpawn_Implementation(int32 UnitType, int32 Count, bool bEnemy, const TArray<int32>& Upgrades)
 {
 	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
 	{
-		GameMode->SandboxSpawn(GetGridfallPlayerState(), UnitType, Count, bEnemy);
+		GameMode->SandboxSpawn(GetGridfallPlayerState(), UnitType, Count, bEnemy, Upgrades);
 	}
 }
 

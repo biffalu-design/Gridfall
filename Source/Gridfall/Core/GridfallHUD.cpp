@@ -85,6 +85,37 @@ FBox2D AGridfallHUD::GetSandboxRect(int32 Element, const FVector2D& ViewportSize
 	}
 }
 
+TArray<int32> AGridfallHUD::GetSandboxUpgradeChoices(int32 UnitType)
+{
+	TArray<int32> Choices;
+	const TArray<FGridfallUnitUpgradeSpec>& Upgrades = GridfallContent::GetUnitUpgradeSpecs();
+	for (int32 Index = 0; Index < Upgrades.Num(); ++Index)
+	{
+		if (Upgrades[Index].UnitType == UnitType)
+		{
+			Choices.Add(Index);
+		}
+	}
+	return Choices;
+}
+
+FBox2D AGridfallHUD::GetSandboxUpgradeRect(int32 Side, int32 Index, int32 YourCount, const FVector2D& ViewportSize)
+{
+	// Under the sandbox panel: "Your upgrades" rows, then "Enemy upgrades" rows.
+	const float Width = 330.f;
+	const float Left = ViewportSize.X - Width - 24.f;
+	const FBox2D Panel = GetSandboxRect(SandboxPanel, ViewportSize);
+	const float RowHeight = 28.f;
+	const float HeaderHeight = 24.f;
+	float Y = Panel.Max.Y + 12.f + HeaderHeight;
+	if (Side == 1)
+	{
+		Y += FMath::Max(1, YourCount) * RowHeight + 8.f + HeaderHeight;
+	}
+	Y += Index * RowHeight;
+	return FBox2D(FVector2D(Left, Y), FVector2D(Left + Width, Y + RowHeight - 4.f));
+}
+
 FBox2D AGridfallHUD::GetStatEditorRect(int32 Element, const FVector2D& ViewportSize, int32 StatCount)
 {
 	// Left of the sandbox panel.
@@ -230,6 +261,41 @@ void AGridfallHUD::DrawSandbox()
 	}
 	Button(SandboxIdeas, FString::Printf(TEXT("Unit ideas... (%d waiting)"), OpenIdeas), FLinearColor(0.28f, 0.22f, 0.08f, 0.95f));
 
+	// Upgrade toggles for each side's unit.
+	const TArray<FGridfallUnitUpgradeSpec>& AllUpgrades = GridfallContent::GetUnitUpgradeSpecs();
+	const int32 YourCount = GetSandboxUpgradeChoices(PC->GetSandboxUnit(0)).Num();
+	const TArray<int32> EnemyChoices = GetSandboxUpgradeChoices(PC->GetSandboxUnit(1));
+	{
+		const FBox2D First = GetSandboxUpgradeRect(0, 0, YourCount, Viewport);
+		const FBox2D Last = GetSandboxUpgradeRect(1, FMath::Max(1, EnemyChoices.Num()) - 1, YourCount, Viewport);
+		DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), First.Min.X - 12.f, First.Min.Y - 36.f,
+			First.GetSize().X + 24.f, Last.Max.Y - First.Min.Y + 48.f);
+	}
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const TArray<int32> Choices = GetSandboxUpgradeChoices(PC->GetSandboxUnit(Side));
+		const FBox2D HeaderRow = GetSandboxUpgradeRect(Side, 0, YourCount, Viewport);
+		const FLinearColor TeamColor = Side == 0 ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
+		DrawText(Side == 0 ? TEXT("Your upgrades (next spawn)") : TEXT("Enemy upgrades (next spawn)"), TeamColor,
+			HeaderRow.Min.X, HeaderRow.Min.Y - 22.f, Font, 1.05f);
+		if (Choices.Num() == 0)
+		{
+			DrawText(TEXT("This unit has no upgrades."), FLinearColor(0.6f, 0.6f, 0.65f), HeaderRow.Min.X, HeaderRow.Min.Y + 4.f, Font, 1.f);
+			continue;
+		}
+		for (int32 Index = 0; Index < Choices.Num(); ++Index)
+		{
+			const FBox2D Row = GetSandboxUpgradeRect(Side, Index, YourCount, Viewport);
+			const bool bOn = PC->GetSandboxUpgrades(Side).Contains(Choices[Index]);
+			DrawRect(bOn ? FLinearColor(0.12f, 0.36f, 0.20f, 0.95f) : FLinearColor(0.14f, 0.15f, 0.18f, 0.95f),
+				Row.Min.X, Row.Min.Y, Row.GetSize().X, Row.GetSize().Y);
+			const FGridfallUnitUpgradeSpec& Upgrade = AllUpgrades[Choices[Index]];
+			const FString Label = FString::Printf(TEXT("[%s] %s%s"), bOn ? TEXT("x") : TEXT("  "), *Upgrade.Name,
+				Upgrade.SquadMember > 0 ? *FString::Printf(TEXT("  (member %d)"), Upgrade.SquadMember) : TEXT(""));
+			DrawText(Label, FLinearColor::White, Row.Min.X + 8.f, Row.Min.Y + 5.f, Font, 1.05f);
+		}
+	}
+
 	DrawStatEditor();
 }
 
@@ -254,11 +320,20 @@ void AGridfallHUD::DrawHUD()
 
 	DrawFog();
 	DrawTopPanel();
-	DrawCards();
-	DrawActionButtons();
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	const bool bSandbox = MatchState && MatchState->IsSandbox();
+	if (!bSandbox)
+	{
+		// The sandbox has no use for cards, buildings or the action buttons.
+		DrawCards();
+		DrawActionButtons();
+	}
 	DrawSandbox();
-	DrawUpgradeChoices();
-	DrawSelectedBuilding();
+	if (!bSandbox)
+	{
+		DrawUpgradeChoices();
+		DrawSelectedBuilding();
+	}
 	DrawResult();
 }
 

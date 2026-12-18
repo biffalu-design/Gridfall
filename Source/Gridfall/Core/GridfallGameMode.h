@@ -63,7 +63,7 @@ public:
 	 * Sandbox: spawns Count squads of UnitType in the middle lane, for the player's
 	 * team or (bEnemy) the other team. The two sides start a little apart and close in.
 	 */
-	void SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy);
+	void SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy, const TArray<int32>& Upgrades);
 
 	/** Sandbox: one +/- click on a unit type's stat. Living units of that type change right away. */
 	void SandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);

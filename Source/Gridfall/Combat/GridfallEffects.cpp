@@ -249,18 +249,14 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 	const FVector From = Shooter->GetActorLocation();
 	const FVector To = Target->GetActorLocation();
 
-	// Distance: full accuracy out to part of the range, then falling off.
+	// Distance: the Accuracy stat is the hit chance at maximum range. The closer the target,
+	// the better, up to AccuracyAtPointBlank (100%) when it's right next to the shooter.
 	if (MaxRange > 0.f)
 	{
-		const float Edge = FMath::Max(0.f, FVector::Dist2D(From, To) - Shooter->GetCollisionRadius() - Target->GetCollisionRadius());
-		const float FullFraction = FMath::Clamp(GridfallContent::GetRule(TEXT("AccuracyFullRangeFraction"), 0.5f), 0.f, 0.99f);
-		const float Falloff = FMath::Clamp((Edge / MaxRange - FullFraction) / (1.f - FullFraction), 0.f, 1.f);
-		Chance *= FMath::Lerp(1.f, GridfallContent::GetRule(TEXT("AccuracyAtMaxRange"), 0.75f), Falloff);
-
-		// Plain distance too: long shots are harder for everyone, however long their range.
-		const float FreeDistance = GridfallContent::GetRule(TEXT("AccuracyFreeDistance"), 500.f);
-		const float LossPer1000 = GridfallContent::GetRule(TEXT("AccuracyLossPer1000"), 0.2f);
-		Chance *= FMath::Max(0.f, 1.f - LossPer1000 * FMath::Max(0.f, Edge - FreeDistance) / 1000.f);
+		const float Edge = FMath::Max(0.f, static_cast<float>(FVector::Dist2D(From, To)) - Shooter->GetCollisionRadius() - Target->GetCollisionRadius());
+		const float Closeness = 1.f - FMath::Clamp(Edge / MaxRange, 0.f, 1.f);
+		const float PointBlank = FMath::Clamp(GridfallContent::GetRule(TEXT("AccuracyAtPointBlank"), 100.f) / 100.f, 0.f, 1.f);
+		Chance = FMath::Lerp(Chance, FMath::Max(Chance, PointBlank), Closeness);
 	}
 
 	// Moving and flying targets are harder to hit.
@@ -317,8 +313,12 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 	// Terrain: shooting down from high ground helps, shooting up hurts.
 	if (!Shooter->IsFlying() && !Target->IsFlying())
 	{
-		const float HeightGain = From.Z - To.Z;
-		Chance *= FMath::Max(0.1f, 1.f + GridfallContent::GetRule(TEXT("HighGroundPer100"), 0.05f) * HeightGain / 100.f);
+		const float HeightGain = static_cast<float>(From.Z - To.Z);
+		const float Fallback = GridfallContent::GetRule(TEXT("HighGroundPer100"), 0.05f);
+		const float Per100 = HeightGain >= 0.f
+			? GridfallContent::GetRule(TEXT("DownhillAccuracyPer100"), Fallback)   // shooting down: bonus
+			: GridfallContent::GetRule(TEXT("UphillAccuracyPer100"), Fallback);    // shooting up: penalty
+		Chance *= FMath::Max(0.1f, 1.f + Per100 * HeightGain / 100.f);
 	}
 
 	// Evasive targets (Units.csv Evasion) dodge some shots that would have hit.

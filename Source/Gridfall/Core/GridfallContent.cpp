@@ -245,6 +245,8 @@ namespace
 			{ TEXT("dome"), EGridfallAbility::DomeShield },
 			{ TEXT("deploy"), EGridfallAbility::Deploy },
 			{ TEXT("transport"), EGridfallAbility::Transport },
+			{ TEXT("barrier"), EGridfallAbility::Barrier },
+			{ TEXT("jetpack"), EGridfallAbility::Jetpack },
 		};
 		const FString Key = Text.Replace(TEXT(" "), TEXT("")).ToLower();
 		if (Key.IsEmpty())
@@ -296,7 +298,8 @@ namespace
 	const TCHAR* const UpgradableStats[] =
 	{
 		TEXT("Health"), TEXT("Armor"), TEXT("Shield"), TEXT("Damage"), TEXT("AttackInterval"), TEXT("Range"),
-		TEXT("AggroRange"), TEXT("MoveSpeed"), TEXT("ProjectileSpeed"), TEXT("SplashRadius"), TEXT("Sight")
+		TEXT("AggroRange"), TEXT("MoveSpeed"), TEXT("ProjectileSpeed"), TEXT("SplashRadius"), TEXT("Sight"),
+		TEXT("Accuracy"), TEXT("Evasion"), TEXT("SquadSize"), TEXT("Magazine"), TEXT("Reload"), TEXT("Regen"), TEXT("AimTime")
 	};
 
 	/** "Armor+8, AttackInterval*0.8" -> stat changes. Returns false and the bad piece on error. */
@@ -398,6 +401,9 @@ namespace
 			Spec.HoldRange = FMath::Max(0.f, Table.Number(Row, TEXT("HoldRange"), 0.f));
 			Spec.SquadSpacing = FMath::Max(0.f, Table.Number(Row, TEXT("SquadSpacing"), 0.f));
 			Spec.AimTime = FMath::Max(0.f, Table.Number(Row, TEXT("AimTime"), 0.f));
+			Spec.Magazine = FMath::Max(0, Table.Integer(Row, TEXT("Magazine"), 0));
+			Spec.Reload = FMath::Max(0.f, Table.Number(Row, TEXT("Reload"), 0.f));
+			Spec.Regen = FMath::Max(0.f, Table.Number(Row, TEXT("Regen"), 0.f));
 			Spec.Evasion = FMath::Clamp(Table.Number(Row, TEXT("Evasion"), 0.f), 0.f, 95.f);
 			Spec.TargetPriority = Table.Text(Row, TEXT("TargetPriority")).Replace(TEXT(" "), TEXT("")).ToLower();
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
@@ -607,6 +613,7 @@ namespace
 			{
 				Table.Problem(Row, FString::Printf(TEXT("AbilitySettings piece \"%s\" should look like Name=Number"), *BadPiece));
 			}
+			Spec.bReplacesAbility = Table.Flag(Row, TEXT("ReplaceAbility"), false);
 			Content.Upgrades.Add(Spec);
 		}
 	}
@@ -1120,6 +1127,22 @@ void GridfallContent::ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallSt
 	else if (Change.Stat == TEXT("ProjectileSpeed")) Stat = &Spec.ProjectileSpeed;
 	else if (Change.Stat == TEXT("SplashRadius"))    Stat = &Spec.SplashRadius;
 	else if (Change.Stat == TEXT("Sight"))           Stat = &Spec.Sight;
+	else if (Change.Stat == TEXT("Accuracy"))        Stat = &Spec.Accuracy;
+	else if (Change.Stat == TEXT("Evasion"))         Stat = &Spec.Evasion;
+	else if (Change.Stat == TEXT("Reload"))          Stat = &Spec.Reload;
+	else if (Change.Stat == TEXT("Regen"))           Stat = &Spec.Regen;
+	else if (Change.Stat == TEXT("AimTime"))         Stat = &Spec.AimTime;
+
+	// Whole-number stats go through a float and back.
+	float WholeNumber = 0.f;
+	int32* WholeStat = nullptr;
+	if (Change.Stat == TEXT("SquadSize"))     WholeStat = &Spec.SquadSize;
+	else if (Change.Stat == TEXT("Magazine")) WholeStat = &Spec.Magazine;
+	if (WholeStat)
+	{
+		WholeNumber = static_cast<float>(*WholeStat);
+		Stat = &WholeNumber;
+	}
 	if (!Stat)
 	{
 		return;
@@ -1133,6 +1156,10 @@ void GridfallContent::ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallSt
 	case TEXT('='): *Stat = Change.Value; break;
 	default: break;
 	}
+	if (WholeStat)
+	{
+		*WholeStat = FMath::Max(0, FMath::RoundToInt(WholeNumber));
+	}
 
 	// Keep things sane.
 	Spec.MaxHealth = FMath::Max(1.f, Spec.MaxHealth);
@@ -1141,6 +1168,12 @@ void GridfallContent::ApplyStatChange(FGridfallUnitSpec& Spec, const FGridfallSt
 	Spec.AttackInterval = FMath::Max(0.05f, Spec.AttackInterval);
 	Spec.ProjectileSpeed = FMath::Max(0.f, Spec.ProjectileSpeed);
 	Spec.SplashRadius = FMath::Max(0.f, Spec.SplashRadius);
+	Spec.SquadSize = FMath::Max(1, Spec.SquadSize);
+	Spec.Accuracy = FMath::Clamp(Spec.Accuracy, 0.f, 100.f);
+	Spec.Evasion = FMath::Clamp(Spec.Evasion, 0.f, 95.f);
+	Spec.Reload = FMath::Max(0.f, Spec.Reload);
+	Spec.Regen = FMath::Max(0.f, Spec.Regen);
+	Spec.AimTime = FMath::Max(0.f, Spec.AimTime);
 }
 
 void GridfallContent::SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings)
@@ -1208,6 +1241,9 @@ namespace
 		{ TEXT("Stop Range"),      TEXT("HoldRange"),      false, 25.f,  false, 0.f,   10000.f },
 		{ TEXT("Squad Spacing"),   TEXT("SquadSpacing"),   false, 10.f,  false, 0.f,   2000.f },
 		{ TEXT("Aim Time"),        TEXT("AimTime"),        false, 0.1f,  false, 0.f,   10.f },
+		{ TEXT("Magazine"),        TEXT("Magazine"),       false, 1.f,   false, 0.f,   200.f },
+		{ TEXT("Reload"),          TEXT("Reload"),         false, 0.25f, false, 0.f,   60.f },
+		{ TEXT("Regen %/s"),       TEXT("Regen"),          false, 0.5f,  false, 0.f,   50.f },
 	};
 	constexpr int32 CoreStatCount = UE_ARRAY_COUNT(TunableStats);
 
@@ -1228,7 +1264,7 @@ namespace
 		{
 		case EGridfallAbility::ArmCannon:
 			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 0.f }, { TEXT("Accuracy"), DefaultUnitAccuracy },
-				{ TEXT("ProjectileSpeed"), 3000.f }, { TEXT("Knockback"), 0.f } };
+				{ TEXT("ProjectileSpeed"), 3000.f }, { TEXT("Knockback"), 0.f }, { TEXT("Shots"), 1.f }, { TEXT("ShotDelay"), 0.15f } };
 		case EGridfallAbility::FragGrenade:
 			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 0.f }, { TEXT("Range"), 0.f }, { TEXT("Accuracy"), DefaultUnitAccuracy } };
 		case EGridfallAbility::Deploy:
@@ -1257,6 +1293,10 @@ namespace
 			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 250.f }, { TEXT("Trigger"), 120.f }, { TEXT("Uses"), 0.f }, { TEXT("Lifetime"), 0.f } };
 		case EGridfallAbility::Charge:
 			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f } };
+		case EGridfallAbility::Barrier:
+			return { { TEXT("Cooldown"), 12.f }, { TEXT("Armor"), 10.f }, { TEXT("Duration"), 5.f } };
+		case EGridfallAbility::Jetpack:
+			return { { TEXT("Cooldown"), 20.f }, { TEXT("Duration"), 6.f }, { TEXT("FireRate"), 75.f } };
 		default:
 			return {};
 		}
@@ -1328,7 +1368,7 @@ namespace
 			Out.AppendChar(Char);
 		}
 		if (Key.EndsWith(TEXT("Accuracy"), ESearchCase::IgnoreCase) || Key.EndsWith(TEXT("Reduction"), ESearchCase::IgnoreCase)
-			|| Key.EndsWith(TEXT("Bonus"), ESearchCase::IgnoreCase))
+			|| Key.EndsWith(TEXT("Bonus"), ESearchCase::IgnoreCase) || Key.EndsWith(TEXT("FireRate"), ESearchCase::IgnoreCase))
 		{
 			Out += TEXT(" %");
 		}
@@ -1342,10 +1382,10 @@ namespace
 		bOutPercent = false;
 		OutMin = 0.f;
 		OutMax = 100000.f;
-		if (Has(TEXT("Accuracy")) || Has(TEXT("Reduction")) || Has(TEXT("Bonus")))
+		if (Has(TEXT("Accuracy")) || Has(TEXT("Reduction")) || Has(TEXT("Bonus")) || Has(TEXT("FireRate")))
 		{
 			OutStep = 5.f;
-			OutMax = 100.f;
+			OutMax = Has(TEXT("FireRate")) ? 500.f : 100.f;
 		}
 		else if (Has(TEXT("Delay")) || Has(TEXT("Multiplier")))
 		{
@@ -1355,7 +1395,7 @@ namespace
 		{
 			OutStep = 0.5f;
 		}
-		else if (Has(TEXT("Shots")) || Has(TEXT("Barrels")) || Has(TEXT("Squads")) || Has(TEXT("Count")) || Has(TEXT("Uses")) || Has(TEXT("ArmorLoss")))
+		else if (Has(TEXT("Shots")) || Has(TEXT("Barrels")) || Has(TEXT("Squads")) || Has(TEXT("Count")) || Has(TEXT("Uses")) || Has(TEXT("ArmorLoss")) || Key.Equals(TEXT("Armor"), ESearchCase::IgnoreCase))
 		{
 			OutStep = 1.f;
 		}
@@ -1465,6 +1505,9 @@ float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
 	case 12: return Spec.HoldRange;
 	case 13: return Spec.SquadSpacing;
 	case 14: return Spec.AimTime;
+	case 15: return static_cast<float>(Spec.Magazine);
+	case 16: return Spec.Reload;
+	case 17: return Spec.Regen;
 	default: break;
 	}
 	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
@@ -1499,6 +1542,9 @@ void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float 
 		case 12: Spec.HoldRange = Value; break;
 		case 13: Spec.SquadSpacing = Value; break;
 		case 14: Spec.AimTime = Value; break;
+		case 15: Spec.Magazine = FMath::RoundToInt(Value); break;
+		case 16: Spec.Reload = Value; break;
+		case 17: Spec.Regen = Value; break;
 		default: break;
 		}
 		return;

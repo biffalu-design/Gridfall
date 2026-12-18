@@ -48,6 +48,11 @@ public:
 	static constexpr int32 StatMinusBase = 10; // stat N: minus = 10 + 2N, plus = 11 + 2N
 	static FBox2D GetStatEditorRect(int32 Element, const FVector2D& ViewportSize, int32 StatCount);
 
+	/** Upgrades the sandbox offers for a unit type (ids into GetUnitUpgradeSpecs), in file order. */
+	static TArray<int32> GetSandboxUpgradeChoices(int32 UnitType);
+	/** Screen rectangle of one upgrade toggle under the sandbox panel. YourCount = toggles in the "yours" list. */
+	static FBox2D GetSandboxUpgradeRect(int32 Side, int32 Index, int32 YourCount, const FVector2D& ViewportSize);
+
 	/** Screen rectangle of a sandbox element. Shared with the player controller for clicks. */
 	static FBox2D GetSandboxRect(int32 Element, const FVector2D& ViewportSize);
 

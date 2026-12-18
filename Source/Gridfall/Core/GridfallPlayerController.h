@@ -48,6 +48,8 @@ public:
 	int32 GetSandboxCount(int32 Side) const { return SandboxCounts[Side == 0 ? 0 : 1]; }
 	/** Which side's unit the stat editor is changing: 0 = yours, 1 = the enemy's. */
 	int32 GetSandboxEditSide() const { return SandboxEditSide; }
+	/** Upgrades ticked in the sandbox for a side's unit (ids into GetUnitUpgradeSpecs). */
+	const TArray<int32>& GetSandboxUpgrades(int32 Side) const { return SandboxUpgrades[Side == 0 ? 0 : 1]; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -79,7 +81,7 @@ protected:
 	void ServerSetSandbox(bool bOn);
 
 	UFUNCTION(Server, Reliable)
-	void ServerSandboxSpawn(int32 UnitType, int32 Count, bool bEnemy);
+	void ServerSandboxSpawn(int32 UnitType, int32 Count, bool bEnemy, const TArray<int32>& Upgrades);
 
 	UFUNCTION(Server, Reliable)
 	void ServerSandboxClear();
@@ -97,6 +99,8 @@ private:
 	bool HandleSandboxClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;
 	int32 GetCardUnderMouse() const;
+	/** Same as clicking the card in that hand slot. */
+	void PickHandCard(int32 HandIndex);
 	int32 GetChoiceUnderMouse(int32 ChoiceCount) const;
 
 	/** Which action button (see AGridfallHUD::GetActionButtonRect) is under the mouse, or INDEX_NONE. */
@@ -108,6 +112,7 @@ private:
 	int32 SandboxUnits[2] = { 0, 0 };
 	int32 SandboxCounts[2] = { 1, 1 };
 	int32 SandboxEditSide = 0;
+	TArray<int32> SandboxUpgrades[2];
 	/** The sandbox's Unit ideas window (local only). */
 	TSharedPtr<FGridfallIdeasPanel> IdeasPanel;
 	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;

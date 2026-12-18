@@ -39,7 +39,8 @@ public:
 	 * PowerScale comes from building upgrades. Owner earns this unit's XP and
 	 * decides its upgrades; SquadMember is 1..squad size (0 if not in a squad).
 	 */
-	void InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner = nullptr, int32 InSquadMember = 0);
+	void InitUnit(EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner = nullptr, int32 InSquadMember = 0,
+		const TArray<int32>* UpgradeOverride = nullptr);
 
 	/**
 	 * Server only. Spawns one squad of InUnitType side by side, FrontOffset in
@@ -47,7 +48,7 @@ public:
 	 * (0 left, 1 middle, 2 right). Spawned units are added to OutUnits if given.
 	 */
 	static void SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnitType, float InPowerScale, AGridfallPlayerState* InOwner,
-		const FVector& Origin, float FrontOffset, int32 InLane, TArray<AGridfallUnit*>* OutUnits = nullptr);
+		const FVector& Origin, float FrontOffset, int32 InLane, TArray<AGridfallUnit*>* OutUnits = nullptr, const TArray<int32>* UpgradeOverride = nullptr);
 
 	/** Which lane it fights in (0 left, 1 middle, 2 right). */
 	void SetLane(int32 InLane) { Lane = InLane; }
@@ -127,6 +128,9 @@ protected:
 
 	/** Seconds until the next attack: the normal interval, or Burst's short gaps and long reload. */
 	float NextAttackCooldown();
+	void TickRegen(float DeltaSeconds);
+	/** Fires one ArmCannon shot at a target (also each shot of a salvo). */
+	void FireArmCannonShot(AGridfallCombatant* Victim);
 
 	/** Server: Shield Drone dome recharge and the Transporter's protective shell, every frame. */
 	void TickAuras(float DeltaSeconds);
@@ -191,6 +195,13 @@ protected:
 
 	// Burst: shots fired so far in the current burst.
 	int32 BurstShotsFired = 0;
+	int32 MagazineShotsFired = 0;
+	float RegenPending = 0.f;
+	float RegenTimer = 0.f;
+	float FireRateBoost = 0.f;      // Jetpack: +this fraction attack speed...
+	float FireRateBoostLeft = 0.f;  // ...for this many more seconds
+	int32 SalvoShotsLeft = 0;       // ArmCannon with Shots > 1: shots still to fire in this salvo
+	float SalvoTimer = 0.f;
 
 	// DomeShield (Shield Drone).
 	UPROPERTY(ReplicatedUsing = OnRep_DomeUp)
