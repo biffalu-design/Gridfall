@@ -145,7 +145,9 @@ lands.
 ## Decks.csv
 
 Each row puts copies of a card into a starter deck. Deck is `Unit` or
-`Resource`, matching the two decks you alternate drawing from.
+`Resource`, matching the two decks you alternate drawing from. If the
+Resource deck is empty (as now), every draw comes from the Unit deck and
+energy comes only from StartingEnergy and EnergyIncome in Combat.csv.
 
 ## Tips
 

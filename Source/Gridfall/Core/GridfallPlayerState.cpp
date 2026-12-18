@@ -33,8 +33,9 @@ void AGridfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 {
 	Team = InTeam;
-	Energy = GridfallContent::StartingEnergy;
-	EnergyIncome = GridfallContent::BaseEnergyIncome;
+	// Combat.csv can override the starting energy and the flat income.
+	Energy = GridfallContent::GetRule(TEXT("StartingEnergy"), GridfallContent::StartingEnergy);
+	EnergyIncome = GridfallContent::GetRule(TEXT("EnergyIncome"), GridfallContent::BaseEnergyIncome);
 
 	UnitDeck = GridfallContent::MakeStarterUnitDeck();
 	ResourceDeck = GridfallContent::MakeStarterResourceDeck();

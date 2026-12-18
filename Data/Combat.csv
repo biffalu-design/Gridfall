@@ -13,3 +13,5 @@ MissDistanceMax,220,...and at most this far.
 CoreSight,2500,How far a Core sees through the fog of war.
 HighGroundSightPer100,0.08,Extra sight for standing on a hill: 0.08 = +8% sight range per 100 units of height.
 TreeBlockChance,0.6,Chance that each tree in the way stops a small-arms shot (shots with no splash). Explosive shots fly over trees.
+StartingEnergy,150,Energy each player starts the match with.
+EnergyIncome,8,Energy per second each player gets (flat income while the resource deck is parked).
