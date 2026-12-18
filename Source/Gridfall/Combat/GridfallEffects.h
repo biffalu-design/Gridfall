@@ -151,7 +151,12 @@ private:
 		float Life = 0.3f;
 		FName Param;            // the material value that fades (glow strength or smoke opacity)
 		bool bShrinkToFade = false; // no fading material available: shrink away instead
+		int32 FlipbookFrames = 0;   // > 0: a flipbook sprite; its "Frame" value steps through the cells
+		float FlipbookFps = 24.f;
 	};
+
+	/** A flat textured sprite (a plane) with its own material, e.g. the Meshy muzzle flash or explosion flipbook. */
+	FPartAnim& AddSprite(UMaterialInstanceDynamic* Material, float Life);
 
 	/** A glowing part (Color * Strength light, soft edges). Size in units; returns the anim to fill in. */
 	FPartAnim& AddGlow(UStaticMesh* Mesh, const FLinearColor& Color, float Strength, float Life);

@@ -206,6 +206,13 @@ missing on this PC, or a blank row, falls back to the game's built-in effect.
 | ScaleParam | The effect's own size setting, if it has one (the laser pack's is `Scale`). Blank = resize the whole effect. |
 | Lifetime | Seconds until the effect is removed (it stops making new smoke/sparks at 60% of this). Default 1.5. |
 
+Meshy texture effects (PNG sources in `Art/FractureBasin/VFX`, imported by Update.bat). Their
+Asset is a texture under `Gridfall/Art/...`, and they win over the Niagara ones:
+
+- **Pulse Bolt**: the blaster bolt, a team-tinted core/halo mask.
+- **Pulse Muzzle**: the muzzle flash.
+- **Explosion Flipbook**: the 48-frame explosion (8x8 sheet, 24 fps). Delete the row to go back to Niagara.
+
 ## Environment.csv (terrain, trees, rocks, plants)
 
 Dresses the map. Gameplay shapes (lanes, mesas, bases, where trees stand) stay in code;
@@ -227,7 +234,12 @@ flat-topped mesas (the hills), and mountains around the edge. It's painted with 
 | MountainRock | Boulders on the mountains outside the map | Size multiplier | How many |
 | LaneStone | Stones and pebbles along lane edges | Size multiplier | How many |
 | Grass, Plant, Flower | Ground cover off the lanes (flowers in patches) | Size multiplier | How many |
-| LaneRoad | Broken road pieces down the middle of each lane (Height = road width) | - | - |
+| TerrainRoad | Texture for the old asphalt road painted down each lane (Combat.csv RoadWidth sets its width) | Tile size | - |
+| TerrainShoulder | Texture for gravel shoulders beside the road and along lane edges | Tile size | - |
+| DecalCrack | Crack decals on the road | Decal size | How many |
+| DecalPaint | Faded centre-line dashes down each road | Dash size | - |
+| DecalDust | Dust drifts on shoulders and lanes | Decal size | How many |
+| LaneRoad | Broken road meshes (switched off; the painted road replaced them) | - | - |
 | LaneShrub | Shrubs and small rocks inside the lanes, off the road | Size multiplier | How many |
 | TerrainMud | Texture (+ Normal) for mud patches and the river bed (optional; plain dark mud otherwise) | Tile size | - |
 | Water | A water material for the river (optional; plain dark water otherwise) | - | - |
@@ -235,6 +247,9 @@ flat-topped mesas (the hills), and mountains around the edge. It's painted with 
 Height (optional, for the scattered kinds): how tall each model is, in game units (a unit is
 about 150). Packs use different scales, so this is easier than guessing a Scale. Blank = use Scale.
 Grass is the taller shrubs (yucca, creosote); Plant is low scrub and succulents.
+
+Textures from `Art/` (e.g. Meshy's Fracture Basin pack) are imported to `Gridfall/Art/...` by
+Update.bat; drop new PNGs in a subfolder of `Art/` and bump `Tools/AssetsVersion.txt`.
 
 Tint (optional): three numbers "R G B" that recolor a texture, e.g. `1.2 1 0.8` for warmer.
 Lower Grass/Plant counts make the game run faster on slower PCs.

@@ -16,6 +16,9 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Engine/Texture.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
@@ -35,6 +38,7 @@ namespace
 	UStaticMesh* SphereMesh()   { return LoadShape(TEXT("/Engine/BasicShapes/Sphere.Sphere")); }
 	UStaticMesh* CubeShape()    { return LoadShape(TEXT("/Engine/BasicShapes/Cube.Cube")); }
 	UStaticMesh* CylinderShape(){ return LoadShape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder")); }
+	UStaticMesh* PlaneShape()   { return LoadShape(TEXT("/Engine/BasicShapes/Plane.Plane")); }
 
 	UMaterialInterface* ShapeMaterial()
 	{
@@ -90,6 +94,52 @@ namespace
 		static TWeakObjectPtr<UMaterialInterface> Cache;
 		static bool bLookedUp = false;
 		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallSmoke.M_GridfallSmoke"), Cache, bLookedUp);
+	}
+
+	/** Meshy pulse bolt / muzzle sprite material made by Tools/CreateAssets.py (Mask, TeamColor, Fade...). */
+	UMaterialInterface* PulseMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cache;
+		static bool bLookedUp = false;
+		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallPulse.M_GridfallPulse"), Cache, bLookedUp);
+	}
+
+	/** Meshy explosion flipbook material made by Tools/CreateAssets.py (Sheet, Frame, Tint, Brightness). */
+	UMaterialInterface* FlipbookMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cache;
+		static bool bLookedUp = false;
+		return LoadGenerated(TEXT("/Game/Gridfall/Generated/M_GridfallFlipbook.M_GridfallFlipbook"), Cache, bLookedUp);
+	}
+
+	/** A texture-based effect row from Data/Effects.csv (e.g. "Pulse Bolt"), or null if missing. */
+	const FGridfallEffectSpec* FindTextureEffect(const TCHAR* Name, UTexture*& OutTexture)
+	{
+		OutTexture = nullptr;
+		const FGridfallEffectSpec* Spec = GridfallContent::FindEffect(Name);
+		if (!Spec)
+		{
+			return nullptr;
+		}
+		UObject* Loaded = Spec->Asset.ResolveObject();
+		OutTexture = Cast<UTexture>(Loaded ? Loaded : Spec->Asset.TryLoad());
+		return OutTexture ? Spec : nullptr;
+	}
+
+	/** A pulse sprite material in a team color, or null if the Meshy VFX aren't set up. */
+	UMaterialInstanceDynamic* MakePulseMaterial(UObject* Outer, const TCHAR* EffectName, const FLinearColor& PulseColor, const FGridfallEffectSpec*& OutSpec)
+	{
+		UTexture* Mask = nullptr;
+		OutSpec = FindTextureEffect(EffectName, Mask);
+		UMaterialInterface* Base = PulseMaterial();
+		if (!OutSpec || !Base)
+		{
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Base, Outer);
+		Material->SetTextureParameterValue(TEXT("Mask"), Mask);
+		Material->SetVectorParameterValue(TEXT("TeamColor"), PulseColor * OutSpec->Brightness);
+		return Material;
 	}
 
 	/**
@@ -410,6 +460,29 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 	const FLinearColor BoltColor = StyleColor(Shot);
 	FName Unused;
 
+	// Meshy pulse bolt: a flat sprite along the flight, hot core plus a team-colored halo.
+	if (Shot.Style != EGridfallShotStyle::Grenade)
+	{
+		const FGridfallEffectSpec* PulseSpec = nullptr;
+		if (UMaterialInstanceDynamic* Pulse = MakePulseMaterial(this, TEXT("Pulse Bolt"), GridfallTeams::GetTeamColor(Shot.Team), PulseSpec))
+		{
+			const float Thick = Shot.Style == EGridfallShotStyle::Flak ? 1.6f : 1.f;
+			Mesh->SetStaticMesh(PlaneShape());
+			Mesh->SetMaterial(0, Pulse);
+			Mesh->SetRelativeScale3D(FVector(240.f * PulseSpec->Scale, 30.f * PulseSpec->Scale * Thick, 1.f) / EffectShapeSize);
+			Trail->SetVisibility(false);
+
+			SetActorLocation(Start);
+			const FVector PulseDirection = Destination - Start;
+			if (!PulseDirection.IsNearlyZero())
+			{
+				SetActorRotation(PulseDirection.Rotation());
+			}
+			AGridfallEffect::SpawnMuzzleFlash(GetWorld(), Start, BoltColor, Width * 3.f, PulseDirection.Rotation());
+			return;
+		}
+	}
+
 	Mesh->SetStaticMesh(SphereMesh());
 	Mesh->SetRelativeScale3D(FVector(Length, Width, Width) / EffectShapeSize);
 	if (Shot.Style == EGridfallShotStyle::Grenade)
@@ -587,6 +660,28 @@ AGridfallEffect::FPartAnim& AGridfallEffect::AddGlow(UStaticMesh* Mesh, const FL
 	return Anims.Add_GetRef(Anim);
 }
 
+AGridfallEffect::FPartAnim& AGridfallEffect::AddSprite(UMaterialInstanceDynamic* Material, float Life)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+	Part->SetupAttachment(Root);
+	Part->SetStaticMesh(PlaneShape());
+	MakeVisualOnly(Part);
+	Part->SetRelativeScale3D(FVector(0.01f));
+	Part->SetMaterial(0, Material);
+	Part->RegisterComponent();
+
+	FPartAnim Anim;
+	Anim.Param = NAME_None;
+	Anim.StartStrength = 1.f;
+	Anim.EndStrength = 0.f;
+	Anim.Life = FMath::Max(Life, 0.02f);
+
+	AnimParts.Add(Part);
+	AnimMaterials.Add(Material);
+	Duration = FMath::Max(Duration, Anim.Life);
+	return Anims.Add_GetRef(Anim);
+}
+
 AGridfallEffect::FPartAnim& AGridfallEffect::AddSmoke(const FLinearColor& SmokeColor, float Opacity, float Life)
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
@@ -707,11 +802,42 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 	Effect->Radius = R;
 	const float Diameter = 2.f * R / EffectShapeSize;
 
-	// A realistic fire-and-smoke explosion from Data/Effects.csv, picked by size. Our team-tinted
-	// flash, shockwave and light still go on top so you can tell whose shot it was.
+	// Meshy explosion flipbook first: fire, grit and dust drawn on a sprite facing the camera.
+	bool bRealistic = false;
+	UTexture* Sheet = nullptr;
+	const FGridfallEffectSpec* FlipbookSpec = FindTextureEffect(TEXT("Explosion Flipbook"), Sheet);
+	if (FlipbookSpec && FlipbookMaterial())
+	{
+		UMaterialInstanceDynamic* Fire = UMaterialInstanceDynamic::Create(FlipbookMaterial(), Effect);
+		Fire->SetTextureParameterValue(TEXT("Sheet"), Sheet);
+		Fire->SetScalarParameterValue(TEXT("Brightness"), 2.f * FlipbookSpec->Brightness);
+		FPartAnim& Burst = Effect->AddSprite(Fire, FlipbookSpec->Lifetime);
+		Burst.FlipbookFrames = 48;
+		Burst.FlipbookFps = 24.f;
+		const float SpriteSize = R * 3.f * FlipbookSpec->Scale / EffectShapeSize;
+		Burst.StartScale = Burst.EndScale = FVector(SpriteSize, SpriteSize, 1.f);
+		// Stand the sprite up to face the camera, with its bottom edge near the ground.
+		FVector ToCamera(0.f, 1.f, 1.f);
+		if (const APlayerController* Viewer = World->GetFirstPlayerController())
+		{
+			if (Viewer->PlayerCameraManager)
+			{
+				ToCamera = Viewer->PlayerCameraManager->GetCameraLocation() - Location;
+			}
+		}
+		const FRotator Facing = FRotationMatrix::MakeFromZX(ToCamera.GetSafeNormal(), FVector::UpVector).Rotator();
+		if (UStaticMeshComponent* Part = Effect->AnimParts.Last())
+		{
+			Part->SetWorldRotation(Facing);
+			Part->SetRelativeLocation(FVector(0.f, 0.f, R * 1.2f * FlipbookSpec->Scale));
+		}
+		bRealistic = true;
+	}
+
+	// Otherwise a realistic fire-and-smoke explosion from Data/Effects.csv (Niagara), picked by size.
+	// Our team-tinted flash, shockwave and light still go on top so you can tell whose shot it was.
 	const TCHAR* const Sizes[] = { TEXT("Explosion Small"), TEXT("Explosion Medium"), TEXT("Explosion Large") };
 	const int32 Wanted = R < 160.f ? 0 : (R < 450.f ? 1 : 2);
-	bool bRealistic = false;
 	for (int32 Offset = 0; Offset < 3 && !bRealistic; ++Offset)
 	{
 		// Try the right size first, then the others.
@@ -785,6 +911,25 @@ void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const 
 
 void AGridfallEffect::SpawnMuzzleFlash(UWorld* World, const FVector& Location, const FLinearColor& FlashColor, float Size, const FRotator& Direction)
 {
+	// Meshy muzzle sprite: a star-shaped flash in the team color, gone in a blink.
+	if (AGridfallEffect* Sprite = (World && World->GetNetMode() != NM_DedicatedServer && PulseMaterial()) ? SpawnEffect(World, Location) : nullptr)
+	{
+		const FGridfallEffectSpec* MuzzleSpec = nullptr;
+		if (UMaterialInstanceDynamic* Pulse = MakePulseMaterial(Sprite, TEXT("Pulse Muzzle"), FlashColor, MuzzleSpec))
+		{
+			Sprite->Kind = EKind::Explosion;
+			Sprite->Duration = 0.f;
+			FPartAnim& Flash = Sprite->AddSprite(Pulse, MuzzleSpec->Lifetime);
+			Flash.Param = TEXT("Fade");
+			const float FlashSize = Size * 4.f * MuzzleSpec->Scale / EffectShapeSize;
+			Flash.StartScale = FVector(FlashSize, FlashSize, 1.f);
+			Flash.EndScale = Flash.StartScale * 1.2f;
+			Sprite->SetActorRotation(FRotator(0.f, Direction.Yaw, 0.f));
+			return;
+		}
+		Sprite->Destroy();
+	}
+
 	if (SpawnNiagara(World, TEXT("Muzzle Flash"), Location, Direction, FlashColor, Size / 30.f))
 	{
 		return;
@@ -942,7 +1087,12 @@ void AGridfallEffect::Tick(float DeltaSeconds)
 			}
 		}
 
-		if (!Anim.Param.IsNone() && AnimMaterials.IsValidIndex(Index) && AnimMaterials[Index])
+		if (Anim.FlipbookFrames > 0 && AnimMaterials.IsValidIndex(Index) && AnimMaterials[Index])
+		{
+			const float Frame = FMath::Min(static_cast<float>(Anim.FlipbookFrames - 1), FMath::FloorToFloat(Age * Anim.FlipbookFps));
+			AnimMaterials[Index]->SetScalarParameterValue(TEXT("Frame"), Frame);
+		}
+		else if (!Anim.Param.IsNone() && AnimMaterials.IsValidIndex(Index) && AnimMaterials[Index])
 		{
 			// Fade on a curve so light lingers a little.
 			const float Fade = FMath::Square(1.f - Alpha);

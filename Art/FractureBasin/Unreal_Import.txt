@@ -1,0 +1,15 @@
+FRACTURE BASIN — Semi-desert lane texture pack
+
+Three 2048 x 2048 seamless surfaces: packed dirt, weathered asphalt, and dry shoulder gravel. The PNGs are original, generated for this pack. No external asset dependencies.
+
+Unreal import
+- BaseColor: sRGB ON; default color compression.
+- NormalDX: Normalmap compression, sRGB OFF. DirectX green-channel convention; use with Unreal's normal sampler. Leave Flip Green Channel OFF for standard UVs.
+- ORM: Masks compression, sRGB OFF. Red = ambient occlusion; Green = roughness; Blue = metallic (0 for all three surfaces).
+- Height16: linear 16-bit grayscale PNG source. Optional for height blending. Use a grayscale/16-bit-preserving import setting if the precision matters; do not feed into World Position Offset for navigation surfaces without testing.
+- BlendMasks RGB: linear, sRGB OFF. R breaks up the painted road shoulder; G masks dust/macro wear; B breaks up gravel transitions. These are tiled noise masks, not a lane layout. Paint or drive the overall road position separately.
+- Decals: 1024 x 1024 straight-alpha RGBA. Sample RGB as color and A as opacity, using a suitable translucent deferred decal material or terrain overlay. Decals are not intended to tile. Set decal texture addressing to Clamp.
+
+Suggested starting UV repeat: approximately 4 m per surface tile (400 Unreal units); vary a second macro-scale mask so the entire lane does not repeat on a grid. Use a lane mask for the asphalt footprint, then perturb its edges with BlendMasks R. Blend the material responses as well as Base Color. Place crack decals at varied scale/rotation, primarily inside the asphalt footprint, with gravel and dust along the breakups.
+
+Textures and preview only. No Unreal .uasset, foliage meshes, or map edits are included. The supplied preview is an offline composite rather than an Unreal viewport capture.

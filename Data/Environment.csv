@@ -1,6 +1,8 @@
 Kind,Asset,Normal,Scale,Height,Count,Tint,Notes
 TerrainSand,Namaqualand/Textures/T_gravelly_sand_diff_4k,Namaqualand/Textures/T_gravelly_sand_nor_dx_4k,600,,,1.05 0.97 0.88,"Open ground: gravelly sand (Poly Haven, CC-BY). Scale = size of one texture tile."
-TerrainLane,DesertValleyMats/Textures/T_desDirtGrnd_light_cR,DesertValleyMats/Textures/T_desDirtGrnd_light_n,800,,,1 1 1,Lanes: packed desert dirt.
+TerrainLane,Gridfall/Art/FractureBasin/Surfaces/T_Packed_Desert_Dirt_BaseColor,Gridfall/Art/FractureBasin/Surfaces/T_Packed_Desert_Dirt_NormalDX,400,,,1 1 1,Lanes: packed desert dirt (Meshy Fracture Basin pack).
+TerrainRoad,Gridfall/Art/FractureBasin/Surfaces/T_Weathered_Broken_Asphalt_BaseColor,Gridfall/Art/FractureBasin/Surfaces/T_Weathered_Broken_Asphalt_NormalDX,400,,,1 1 1,"Broken old road down the middle of each lane (Meshy). Width: RoadWidth in Combat.csv."
+TerrainShoulder,Gridfall/Art/FractureBasin/Surfaces/T_Dry_Shoulder_Gravel_BaseColor,Gridfall/Art/FractureBasin/Surfaces/T_Dry_Shoulder_Gravel_NormalDX,400,,,1 1 1,Gravel along the road edges and the lane edges (Meshy).
 TerrainRock,DesertValleyMats/Textures/T_desRockWall_lightA_cR,DesertValleyMats/Textures/T_desRockWall_lightA_n,1200,,,1 1 1,Steep slopes: layered sandstone on mesa sides and mountains.
 TerrainBase,Namaqualand/Textures/T_sandy_gravel_02_diff_4k,Namaqualand/Textures/T_sandy_gravel_02_nor_dx_4k,500,,,0.95 0.92 0.88,Base floors.
 Pad,Namaqualand/Textures/T_cliff_side_diff_4k,Namaqualand/Textures/T_cliff_side_nor_dx_4k,400,,,0.85 0.85 0.85,Build pads (glowing team edges are added by the game).
@@ -76,11 +78,14 @@ Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_d_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_ursinia_e_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_empodium_a_LP,,1,30,50,,
 Flower,Namaqualand/Meshes/Foliage/LP/SM_flower_heliophila_small_LP,,1,30,50,,
-LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_2,,1,1400,,,"Broken old road down the middle of each lane. Height = road width; pieces are laid end to end with gaps."
-LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_1,,1,1400,,,
+#LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_2,,1,1400,,,"Broken old road down the middle of each lane. Height = road width; pieces are laid end to end with gaps."
+#LaneRoad,RealisticDesertPack/Meshes/Roads/Asphalt/Meshes/SM_Road_1,,1,1400,,,
 LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_1,,1,120,25,,Shrubs and rocks inside the lanes (kept off the road).
 LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Creosote/SM_Creosote_Bush_3,,1,110,25,,
 LaneShrub,RealisticDesertPack/Meshes/Plants/Bushes/Ambrosia_dumosa/SM_Ambrosia_Dumosa_1,,1,80,30,,
 LaneShrub,Namaqualand/Meshes/Foliage/LP/SM_wild_rooibos_bush_d_LP,,1,80,30,,
 LaneShrub,Namaqualand/Meshes/Foliage/LP/SM_cheiridopsis_succulent_b_LP,,1,35,40,,
 LaneShrub,Namaqualand/Meshes/General/LP/SM_namaqualand_boulders_01_a_LP,,1,90,20,,
+DecalCrack,Gridfall/Art/FractureBasin/Decals/Road_Crack_RGBA,,500,,150,1 1 1,Cracks on the asphalt (Meshy). Scale = decal size; Count = how many on the whole map.
+DecalPaint,Gridfall/Art/FractureBasin/Decals/Faded_Lane_Paint_RGBA,,450,,,1 1 1,Faded centre-line paint down each road (Meshy). Scale = dash size.
+DecalDust,Gridfall/Art/FractureBasin/Decals/Dust_Drift_RGBA,,700,,120,1 1 1,Dust drifts on the shoulders and lanes (Meshy).

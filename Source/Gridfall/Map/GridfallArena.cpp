@@ -1,5 +1,6 @@
 #include "Map/GridfallArena.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -110,6 +111,12 @@ namespace
 	{
 		return 420.f * FMath::Sin(X * UE_TWO_PI / 7000.f);
 	}
+
+	/** How far the old road down a lane wanders off the lane's centre line at a point along it. */
+	float RoadWander(int32 LaneIndex, float AlongY)
+	{
+		return FMath::PerlinNoise1D(AlongY * 0.0004f + LaneIndex * 17.f) * 120.f;
+	}
 }
 
 void AGridfallArena::BuildBlockout()
@@ -137,6 +144,84 @@ void AGridfallArena::BuildBlockout()
 	BuildWater();
 	BuildTrees();
 	BuildScatter();
+	BuildDecals();
+}
+
+void AGridfallArena::BuildDecals()
+{
+	UMaterialInterface* DecalBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallDecal.M_GridfallDecal"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!DecalBase)
+	{
+		return;
+	}
+	const float LaneHalfLength = (MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f) * 0.5f;
+	FRandomStream Random(2468); // looks only
+
+	auto PlaceDecal = [this](UMaterialInstanceDynamic* Material, const FVector2D& Spot, float Size, float Yaw)
+	{
+		UDecalComponent* Decal = NewObject<UDecalComponent>(this);
+		Decal->SetupAttachment(Root);
+		Decal->SetDecalMaterial(Material);
+		// Projects straight down; X is the projection depth.
+		Decal->DecalSize = FVector(250.f, Size * 0.5f, Size * 0.5f);
+		const float Ground = GetGroundHeight(FVector(Spot.X, Spot.Y, 0.f));
+		Decal->SetRelativeLocationAndRotation(FVector(Spot.X, Spot.Y, Ground), FRotator(-90.f, Yaw, 0.f));
+		Decal->RegisterComponent();
+	};
+
+	for (const TCHAR* Kind : { TEXT("DecalCrack"), TEXT("DecalPaint"), TEXT("DecalDust") })
+	{
+		for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(Kind))
+		{
+			UTexture* Texture = Cast<UTexture>(Spec->Asset.TryLoad());
+			if (!Texture)
+			{
+				continue;
+			}
+			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(DecalBase, this);
+			Material->SetTextureParameterValue(TEXT("Decal"), Texture);
+			Material->SetVectorParameterValue(TEXT("Tint"), Spec->Tint);
+			const float Size = FMath::Max(Spec->Scale, 50.f);
+			const FString KindName(Kind);
+
+			if (KindName == TEXT("DecalPaint"))
+			{
+				// Faded centre-line dashes down each road, with gaps where it has worn away.
+				const float Spacing = Size * 1.4f;
+				for (int32 LaneIndex = 0; LaneIndex < 3; ++LaneIndex)
+				{
+					for (float AlongY = -LaneHalfLength; AlongY < LaneHalfLength; AlongY += Spacing)
+					{
+						const FVector2D Spot(LaneCenters[LaneIndex] + RoadWander(LaneIndex, AlongY), AlongY);
+						if (GetRoadPaint(Spot).X > 0.7f && GetRiverAmount(Spot) < 0.05f && Random.FRand() < 0.6f)
+						{
+							PlaceDecal(Material, Spot, Size * Random.FRandRange(0.85f, 1.1f), 90.f + Random.FRandRange(-3.f, 3.f)); // stripe down the lane
+						}
+					}
+				}
+				continue;
+			}
+
+			// Cracks on the asphalt; dust drifts on the shoulders and the rest of the lane.
+			const bool bCrack = KindName == TEXT("DecalCrack");
+			int32 Placed = 0;
+			for (int32 Try = 0; Try < Spec->Count * 30 && Placed < Spec->Count; ++Try)
+			{
+				const int32 LaneIndex = Random.RandRange(0, 2);
+				const FVector2D Spot(LaneCenters[LaneIndex] + Random.FRandRange(-LaneWidth * 0.5f, LaneWidth * 0.5f),
+					Random.FRandRange(-LaneHalfLength, LaneHalfLength));
+				const FVector2D Paint = GetRoadPaint(Spot);
+				const bool bFits = bCrack ? Paint.X > 0.6f : (Paint.Y > 0.3f || Random.FRand() < 0.25f);
+				if (!bFits || GetRiverAmount(Spot) > 0.05f)
+				{
+					continue;
+				}
+				PlaceDecal(Material, Spot, Size * Random.FRandRange(0.7f, 1.4f), Random.FRandRange(0.f, 360.f));
+				++Placed;
+			}
+		}
+	}
 }
 
 void AGridfallArena::BuildWater()
@@ -327,6 +412,35 @@ float AGridfallArena::GetMountainHeight(const FVector2D& Point) const
 	return Rise * (900.f + Ridges * 1400.f + Detail * 160.f);
 }
 
+FVector2D AGridfallArena::GetRoadPaint(const FVector2D& Point) const
+{
+	const float RoadHalfWidth = GridfallContent::GetRule(TEXT("RoadWidth"), 1300.f) * 0.5f;
+	const float LaneHalfLength = (MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f) * 0.5f;
+	const float AlongY = static_cast<float>(Point.Y);
+	if (FMath::Abs(AlongY) > LaneHalfLength + 400.f)
+	{
+		return FVector2D::ZeroVector;
+	}
+	float Road = 0.f;
+	float Shoulder = 0.f;
+	for (int32 LaneIndex = 0; LaneIndex < 3; ++LaneIndex)
+	{
+		// A slight wander, and now and then a stretch where the asphalt has gone completely.
+		const float Wander = RoadWander(LaneIndex, AlongY);
+		const float Across = FMath::Abs(static_cast<float>(Point.X) - LaneCenters[LaneIndex] - Wander);
+		const float Gap = FMath::SmoothStep(-0.45f, -0.25f, FMath::PerlinNoise1D(AlongY * 0.00055f + LaneIndex * 5.3f));
+		const float LaneRoad = (1.f - FMath::SmoothStep(RoadHalfWidth - 120.f, RoadHalfWidth + 120.f, Across)) * Gap;
+		// Gravel shoulders along the road's edges and along the lane's own edges.
+		const float RoadShoulder = 1.f - FMath::SmoothStep(0.f, 320.f, FMath::Abs(Across - RoadHalfWidth - 150.f));
+		const float LaneShoulder = 1.f - FMath::SmoothStep(0.f, 260.f, FMath::Abs(Across - LaneWidth * 0.5f + 80.f));
+		Road = FMath::Max(Road, LaneRoad);
+		Shoulder = FMath::Max(Shoulder, FMath::Max(RoadShoulder * Gap, LaneShoulder));
+	}
+	// Fade out where the lanes run into the bases.
+	const float EndFade = 1.f - FMath::SmoothStep(LaneHalfLength - 200.f, LaneHalfLength + 400.f, FMath::Abs(AlongY));
+	return FVector2D(Road * EndFade, Shoulder * (1.f - Road) * EndFade);
+}
+
 FLinearColor AGridfallArena::GetTerrainPaint(const FVector2D& Point, float Slope) const
 {
 	// Lanes: packed dirt with ragged edges.
@@ -370,6 +484,7 @@ void AGridfallArena::BuildTerrain()
 	TArray<FVector> Vertices;
 	TArray<FVector> Normals;
 	TArray<FVector2D> UVs;
+	TArray<FVector2D> RoadUVs;
 	TArray<FLinearColor> Colors;
 	TArray<FProcMeshTangent> Tangents;
 	Vertices.Reserve(CountX * CountY);
@@ -394,6 +509,7 @@ void AGridfallArena::BuildTerrain()
 			Normals.Add(Normal);
 			Tangents.Add(FProcMeshTangent(FVector(2.f * Spacing, 0.f, DX).GetSafeNormal(), false));
 			UVs.Add(FVector2D(X, Y) / 100.f);
+			RoadUVs.Add(GetRoadPaint(FVector2D(X, Y)));
 			Colors.Add(GetTerrainPaint(FVector2D(X, Y), 1.f - Normal.Z));
 		}
 	}
@@ -420,7 +536,8 @@ void AGridfallArena::BuildTerrain()
 	Terrain->SetCanEverAffectNavigation(false);
 	Terrain->bUseAsyncCooking = true;
 	Terrain->RegisterComponent();
-	Terrain->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, false);
+	const TArray<FVector2D> NoUVs;
+	Terrain->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, RoadUVs, NoUVs, NoUVs, Colors, Tangents, false);
 
 	// The layered terrain material from Update.bat, with this map's textures.
 	UMaterialInterface* TerrainBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallTerrain.M_GridfallTerrain"),
@@ -433,13 +550,14 @@ void AGridfallArena::BuildTerrain()
 		return;
 	}
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainBase, this);
-	const TCHAR* const TerrainLayers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base"), TEXT("Mud") };
+	const TCHAR* const TerrainLayers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base"), TEXT("Mud"), TEXT("Road"), TEXT("Shoulder") };
 	// Plain colors used when a layer's texture is missing.
 	const FLinearColor FallbackColors[] =
 	{
 		FLinearColor(0.62f, 0.48f, 0.32f), FLinearColor(0.45f, 0.38f, 0.30f),
 		FLinearColor(0.48f, 0.36f, 0.27f), FLinearColor(0.40f, 0.40f, 0.40f),
-		FLinearColor(0.16f, 0.11f, 0.07f),
+		FLinearColor(0.16f, 0.11f, 0.07f), FLinearColor(0.12f, 0.12f, 0.12f),
+		FLinearColor(0.50f, 0.42f, 0.33f),
 	};
 	for (int32 LayerIndex = 0; LayerIndex < UE_ARRAY_COUNT(TerrainLayers); ++LayerIndex)
 	{

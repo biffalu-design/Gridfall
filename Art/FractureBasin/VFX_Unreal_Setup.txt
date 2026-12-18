@@ -1,0 +1,16 @@
+FRACTURE BASIN — Unreal VFX manual-import sources
+
+These are standalone original PNG assets, not .uasset files. Extract them outside Unreal's Content directory, import the PNGs through the Content Browser, then make the material and Niagara emitters below. No plugin or asset imports into the Gridfall project were performed when creating this bundle. Do not use the concept MP4 as a sprite: it contains the scene and both panels baked in.
+
+PULSE BOLT AND MUZZLE
+- T_Pulse_Bolt_CoreHaloScatter_RGB.png: 1024x128. Left is tail, right is leading tip. R = neutral-hot core, G = colored halo, B = soft optional scattering. T_Pulse_Muzzle_CoreHaloScatter_RGB.png is the separate 256x256 muzzle mask with the same channel mapping.
+- Import as linear masks (sRGB OFF, Masks compression, address Clamp). In an Unlit/Additive material: Emissive = R * CoreTint * CoreStrength + TeamColor * (G * HaloStrength + B * ScatterStrength). Start with warm-white CoreTint, then adjust exposure; bind TeamColor to a per-instance player color, never the material asset globally.
+- Give each shot one velocity-aligned sprite or custom ribbon along the shot direction, with the texture X axis pointing forward. Use actual travel, not a persistent line between shooter and target. Start by aiming for a narrow bright core around 1–2 pixels at match zoom. Tune the sprite per camera distance. Optional flash on each muzzle can last 0.04–0.08 s. Any local light should fade just as fast. A sprite halo evokes scattering but does not produce real scene reflections; add renderer-dependent lights/refraction later when appropriate.
+- Enforcer animation references: Cannon_Fire cue 0.360 s on muzzle_cannon. Repeater_Burst cues 0.340, 0.500, and 0.660 s on muzzle_repeater. Use animation notifies or your existing firing events, not both. Establish each shot's simulation, hit timing, and replication through Gridfall's existing combat system.
+
+GROUND IMPACT FLIPBOOK
+- Import Explosion_RGBA_8x8.png as a color texture (sRGB ON, alpha retained, Clamp). In a Translucent Unlit material use straight RGB color and multiply sprite opacity by the alpha channel. For an actual premultiplied shader, multiply RGB by alpha only once.
+- Use one 8x8 SubUV sprite facing the camera with its ground-level pivot adjusted in your emitter. Play sheet cells 0–47 row-major at 24 fps, once. Frame index = min(47, floor(Particles.Age * 24)), where Age is seconds. Frame 47 and all following cells are off; set the particle lifetime to 2.0 s. Do not map age to the full 64-tile grid. Start with no mipmaps in the flipbook so distant mips cannot bleed into adjacent cells; test an atlas-safe mip workflow later if needed.
+- The flipbook supplies the visual fire, grit/debris, and dust. To achieve actual heat refraction, add a separate short-lived distortion emitter at impact using a refractive material driven by an animated normal/noise map, restricted to the blast footprint and faded quickly. To make the light hit nearby surfaces, add a short warm light flash with limited radius. Neither is baked into the transparent source.
+
+All values are starting points for local testing. Runtime scene lighting, fog behavior, Niagara playback, collision, and performance in Gridfall were not tested by these source exports.

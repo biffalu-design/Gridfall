@@ -155,6 +155,12 @@ private:
 	/** True on open ground: not on a lane, a base or right next to them. */
 	bool IsOpenGround(const FVector2D& Point, float Margin) const;
 
+	/** Old road down each lane: X = asphalt weight, Y = gravel shoulder weight (0..1). Painted into the terrain's second UV channel. */
+	FVector2D GetRoadPaint(const FVector2D& Point) const;
+
+	/** Road cracks, faded lane paint and dust drifts (Data/Environment.csv Decal* rows). */
+	void BuildDecals();
+
 	/**
 	 * The textured ground material for a kind of surface in Data/Environment.csv (Ground, Lane,
 	 * Base, Hill), tinted. Null if the textures or Update.bat's ground material are missing.
