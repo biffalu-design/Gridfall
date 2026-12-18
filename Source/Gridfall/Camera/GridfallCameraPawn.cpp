@@ -1,7 +1,10 @@
 #include "Camera/GridfallCameraPawn.h"
 
 #include "Camera/CameraComponent.h"
+#include "Combat/GridfallCore.h"
 #include "Components/SceneComponent.h"
+#include "Core/GridfallPlayerState.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 
@@ -40,6 +43,11 @@ void AGridfallCameraPawn::Tick(float DeltaSeconds)
 	if (!PC || !PC->IsLocalController())
 	{
 		return;
+	}
+
+	if (!bFocusedOnBase)
+	{
+		bFocusedOnBase = FocusOnOwnBase();
 	}
 
 	// Screen up is world -Y (north), screen right is world +X.
@@ -82,4 +90,29 @@ void AGridfallCameraPawn::UpdateCameraOffset()
 	const float PitchRad = FMath::DegreesToRadians(Pitch);
 	Camera->SetRelativeLocation(FVector(0.f, FMath::Cos(PitchRad) * CurrentZoom, FMath::Sin(PitchRad) * CurrentZoom));
 	Camera->SetRelativeRotation(FRotator(-Pitch, -90.f, 0.f));
+}
+
+bool AGridfallCameraPawn::FocusOnOwnBase()
+{
+	const AGridfallPlayerState* MyState = GetPlayerState<AGridfallPlayerState>();
+	if (!MyState || MyState->GetTeam() == EGridfallTeam::None)
+	{
+		return false;
+	}
+
+	for (TActorIterator<AGridfallCore> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == MyState->GetTeam())
+		{
+			const FVector CoreLocation = It->GetActorLocation();
+			// Sit a little north of the Core so the base and the field ahead are both in view.
+			const float Ahead = CoreLocation.Y > 0.f ? -3000.f : 3000.f;
+			SetActorLocation(FVector(
+				FMath::Clamp(CoreLocation.X, -PanLimit.X, PanLimit.X),
+				FMath::Clamp(CoreLocation.Y + Ahead, -PanLimit.Y, PanLimit.Y),
+				0.f));
+			return true;
+		}
+	}
+	return false;
 }

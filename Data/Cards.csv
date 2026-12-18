@@ -1,6 +1,6 @@
 Name,Type,Cost,Building,IncomeBonus,InstantEnergy,EffectUnit,EffectDuration,AttackSpeedMultiplier,DamageTakenMultiplier,Description
 Assembly Bay,Building,60,Assembly Bay,,,,,,,Spawns The Trio: a cheap three-soldier rifle squad.
-Servo Works,Building,120,Servo Works,,,,,,,Spawns Bruisers: slow armored brawlers.
+Servo Works,Building,120,Servo Works,,,,,,,Spawns Enforcers: slow armored brawlers.
 Drone Nest,Building,100,Drone Nest,,,,,,,Spawns Wasp Drones: fast flyers.
 Rail Forge,Building,220,Rail Forge,,,,,,,"Spawns Railgunners: long range, fragile."
 Repair Spire,Building,140,Repair Spire,,,,,,,Spawns Medic Bots that heal allies.

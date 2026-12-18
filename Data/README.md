@@ -14,7 +14,7 @@ Units.csv, a card's `Building` column names a row in Buildings.csv, and
 Decks.csv names cards. If you rename something, rename it everywhere.
 
 Distances are in Unreal units (100 = 1 meter). A Trooper is about 140 tall,
-and the map is 20,000 wide.
+and the map is 40,000 long (top to bottom) and 10,800 wide.
 
 ## Units.csv
 

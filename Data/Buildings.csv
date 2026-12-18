@@ -1,6 +1,6 @@
 Name,Description,Model,Unit,SpawnInterval,Health,Armor,Shield,Width,Height,TurretDamage,TurretInterval,TurretRange,TurretProjectileSpeed,TurretSplashRadius,TurretAirOnly,TurretAccuracy,Notes
 Assembly Bay,Spawns The Trio.,AssemblyBay,The Trio,6,800,15,0,400,250,,,,,,,,
-Servo Works,Spawns Bruisers.,ServoWorks,Bruiser,10,1000,15,0,500,300,,,,,,,,
+Servo Works,Spawns Enforcers.,ServoWorks,Enforcer,10,1000,15,0,500,300,,,,,,,,
 Drone Nest,Spawns Wasp Drones.,DroneNest,Wasp Drone,8,700,15,0,400,380,,,,,,,,
 Rail Forge,Spawns Railgunners.,RailForge,Railgunner,12,900,15,0,450,420,,,,,,,,
 Repair Spire,Spawns Medic Bots.,RepairSpire,Medic Bot,11,700,15,0,300,520,,,,,,,,

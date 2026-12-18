@@ -51,10 +51,15 @@ protected:
 
 	/** How far from the map centre the camera focus may travel (X, Y). */
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	FVector2D PanLimit = FVector2D(10000.f, 5500.f);
+	FVector2D PanLimit = FVector2D(5400.f, 20000.f);
 
 private:
 	void UpdateCameraOffset();
+
+	/** Moves the focus onto our own Core once our team is known. Returns true when done. */
+	bool FocusOnOwnBase();
+
+	bool bFocusedOnBase = false;
 
 	float CurrentZoom = 0.f;
 	float TargetZoom = 0.f;

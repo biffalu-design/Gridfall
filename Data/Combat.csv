@@ -4,8 +4,8 @@ AccuracyAtMaxRange,0.75,Accuracy multiplier at the very edge of the range. Falls
 MovingTargetAccuracy,0.85,Multiplier when the target is on the move.
 FlyingTargetAccuracy,0.9,Multiplier when the target is flying.
 ObstructionAccuracy,0.5,Multiplier for each building or Core standing in the line of fire. Flyers shoot over them.
-WeatherFogAccuracy,0.75,Multiplier when the shooter or target is in the fog zone (north band of the map).
-WeatherAcidRainAccuracy,0.9,Multiplier when the shooter or target is in the acid rain zone (south band of the map).
+WeatherFogAccuracy,0.75,Multiplier when the shooter or target is in the fog zone (west strip of the map, outside the bases).
+WeatherAcidRainAccuracy,0.9,Multiplier when the shooter or target is in the acid rain zone (east strip of the map, outside the bases).
 HighGroundPer100,0.05,Bonus per 100 units the shooter stands above its target (and penalty when below). The test map is flat for now.
 MinHitChance,0.05,No shot is ever less likely to hit than this.
 MissDistanceMin,60,A missed shot lands at least this far from the target's edge.

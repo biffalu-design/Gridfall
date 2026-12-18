@@ -1,12 +1,13 @@
 Deck,Card,Copies
-Unit,Assembly Bay,3
-Unit,Servo Works,3
-Unit,Drone Nest,3
-Unit,Rail Forge,2
-Unit,Repair Spire,2
-Unit,Flak Pylon,3
-Unit,Overclock,2
-Unit,Neural Link,2
+Unit,Servo Works,20
 Resource,Power Cell,6
 Resource,Capacitor Burst,4
 Resource,Reactor Coupling,2
+# Parked while we test the Enforcer alone. Remove the # to put a card back.
+#Unit,Assembly Bay,3
+#Unit,Drone Nest,3
+#Unit,Rail Forge,2
+#Unit,Repair Spire,2
+#Unit,Flak Pylon,3
+#Unit,Overclock,2
+#Unit,Neural Link,2

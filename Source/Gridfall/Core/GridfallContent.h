@@ -7,7 +7,7 @@ enum class EGridfallAbility : uint8
 {
 	None,
 	FragGrenade,   // Trooper: lobs a grenade that splashes and knocks back
-	Charge,        // Bruiser: dashes into melee, first hit is doubled and knocks back
+	Charge,        // Enforcer: dashes into melee, first hit is doubled and knocks back
 	DiveBomb,      // Wasp Drone: crashes into an enemy building and explodes
 	PiercingShot,  // every shot passes through everything in a line
 	ShieldPulse,   // Medic Bot: recharges the shields of nearby allies

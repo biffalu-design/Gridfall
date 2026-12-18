@@ -16,9 +16,9 @@ class USkyAtmosphereComponent;
  * Placeholder blockout of the first map, Fracture Basin, built from basic
  * shapes at runtime. It will be replaced by a real level once we have art.
  *
- * Layout (top of screen is north, world -Y):
- *   Team A base on the west (-X), Team B base on the east (+X).
- *   North and South Relays (energy), central Uplink (faster spawns),
+ * Layout (top of screen is north, world -Y). The map runs top to bottom:
+ *   Team A base at the south end (+Y), Team B base at the north end (-Y).
+ *   West and East Relays (energy), central Uplink (faster spawns),
  *   and one Outpost (vision) in front of each base.
  */
 UCLASS()
@@ -39,8 +39,8 @@ public:
 	FVector GetRandomBuildLocation(EGridfallTeam Team) const;
 
 	/**
-	 * Which weather zone a spot is in: "Fog" (north ridge), "AcidRain"
-	 * (south flats) or NAME_None. Used by combat accuracy.
+	 * Which weather zone a spot is in: "Fog" (west ridge), "AcidRain"
+	 * (east flats) or NAME_None. Used by combat accuracy.
 	 */
 	FName GetWeatherAt(const FVector& Location) const;
 
@@ -49,7 +49,7 @@ public:
 
 	/** Map size in Unreal units (1 unit = 1 cm). */
 	UPROPERTY(EditAnywhere, Category = "Arena")
-	FVector2D MapSize = FVector2D(20000.f, 10800.f);
+	FVector2D MapSize = FVector2D(10800.f, 40000.f);
 
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FLinearColor RelayColor = FLinearColor(0.10f, 0.85f, 0.55f);
@@ -61,12 +61,12 @@ private:
 	void BuildBlockout();
 	void BuildBase(EGridfallTeam Team);
 
-	/** Build areas: one per player, two per team, north and south of the Core. */
+	/** Build areas: one per player, two per team, west and east of the Core. */
 	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
 
 	static constexpr float BuildHeight = 30.f;
 
-	/** How much of the map's height each weather band (north and south) covers. */
+	/** How much of the map's width each weather band (west and east) covers. */
 	static constexpr float WeatherZoneFraction = 0.23f;
 
 	/** Adds a coloured box whose bottom sits at Location.Z. Size is in units. */

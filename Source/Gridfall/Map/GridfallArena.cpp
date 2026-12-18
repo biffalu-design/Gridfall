@@ -15,9 +15,14 @@ namespace
 	// Engine basic shapes are 100 units across, centred on their pivot.
 	constexpr float BasicShapeSize = 100.f;
 
-	constexpr float BaseInsetFromEdge = 2000.f;
-	constexpr float BuildAreaOffsetY = 1300.f;
-	const FVector2D BuildAreaSize(2600.f, 1000.f);
+	// Bases sit at the north and south ends. Each player gets a big build
+	// area on one side of their Core (west or east).
+	constexpr float BaseInsetFromEdge = 2600.f;
+	constexpr float BuildAreaOffsetX = 2700.f;
+	const FVector2D BuildAreaSize(3800.f, 3400.f);
+
+	/** Weather bands stop this far from each end, so bases stay clear. */
+	constexpr float WeatherBaseClearance = 5500.f;
 
 	/** Keeps buildings from hanging over the edge of a build area. */
 	constexpr float BuildAreaMargin = 150.f;
@@ -68,27 +73,30 @@ void AGridfallArena::BuildBlockout()
 		return;
 	}
 
+	const float HalfX = MapSize.X * 0.5f;
 	const float HalfY = MapSize.Y * 0.5f;
 
 	// Ground, with its top surface at Z = 0.
 	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.18f, 0.19f, 0.21f));
 
-	// Weather zones: northern ridge (fog) and southern flats (acid rain).
-	const float ZoneDepth = MapSize.Y * WeatherZoneFraction;
-	AddBox(FVector(0.f, -HalfY + ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
-	AddBox(FVector(0.f,  HalfY - ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
+	// Weather zones along the sides: western ridge (fog) and eastern flats (acid rain).
+	const float ZoneWidth = MapSize.X * WeatherZoneFraction;
+	const float ZoneLength = MapSize.Y - WeatherBaseClearance * 2.f;
+	AddBox(FVector(-HalfX + ZoneWidth * 0.5f, 0.f, 0.f), FVector(ZoneWidth, ZoneLength, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
+	AddBox(FVector( HalfX - ZoneWidth * 0.5f, 0.f, 0.f), FVector(ZoneWidth, ZoneLength, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
 
-	// Team bases at the west and east ends. Cores are spawned by the game mode.
+	// Team bases at the south (Team A) and north (Team B) ends. Cores are spawned by the game mode.
 	BuildBase(EGridfallTeam::A);
 	BuildBase(EGridfallTeam::B);
 
 	// Relay Stations.
-	const float RelayY = HalfY - 1300.f;
-	AddCylinder(FVector(0.f, -RelayY, 0.f), 800.f, 150.f, RelayColor);   // North Relay
-	AddCylinder(FVector(0.f,  RelayY, 0.f), 800.f, 150.f, RelayColor);   // South Relay
+	const float RelayX = HalfX - 1300.f;
+	const float OutpostY = MapSize.Y * 0.195f;
+	AddCylinder(FVector(-RelayX, 0.f, 0.f), 800.f, 150.f, RelayColor);   // West Relay
+	AddCylinder(FVector( RelayX, 0.f, 0.f), 800.f, 150.f, RelayColor);   // East Relay
 	AddCylinder(FVector(0.f, 0.f, 0.f), 1200.f, 250.f, RelayColor);      // Uplink
-	AddCylinder(FVector(-3900.f, 0.f, 0.f), 600.f, 120.f, RelayColor);  // Team A Outpost
-	AddCylinder(FVector( 3900.f, 0.f, 0.f), 600.f, 120.f, RelayColor);  // Team B Outpost
+	AddCylinder(FVector(0.f,  OutpostY, 0.f), 600.f, 120.f, RelayColor); // Team A Outpost
+	AddCylinder(FVector(0.f, -OutpostY, 0.f), 600.f, 120.f, RelayColor); // Team B Outpost
 }
 
 void AGridfallArena::BuildBase(EGridfallTeam Team)
@@ -97,7 +105,7 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 	const FVector Center = GetBaseCenter(Team);
 
 	// Base floor.
-	AddBox(Center, FVector(3100.f, 3900.f, 20.f), Color * 0.35f);
+	AddBox(Center, FVector(BuildAreaOffsetX * 2.f + BuildAreaSize.X + 400.f, BuildAreaSize.Y + 600.f, 20.f), Color * 0.35f);
 
 	// One build area per player (two players per team).
 	for (int32 Slot = 0; Slot < 2; ++Slot)
@@ -111,13 +119,18 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 
 FName AGridfallArena::GetWeatherAt(const FVector& Location) const
 {
+	const float HalfX = MapSize.X * 0.5f;
 	const float HalfY = MapSize.Y * 0.5f;
-	const float ZoneDepth = MapSize.Y * WeatherZoneFraction;
-	if (Location.Y < -HalfY + ZoneDepth)
+	if (FMath::Abs(Location.Y) > HalfY - WeatherBaseClearance)
+	{
+		return NAME_None;
+	}
+	const float ZoneWidth = MapSize.X * WeatherZoneFraction;
+	if (Location.X < -HalfX + ZoneWidth)
 	{
 		return TEXT("Fog");
 	}
-	if (Location.Y > HalfY - ZoneDepth)
+	if (Location.X > HalfX - ZoneWidth)
 	{
 		return TEXT("AcidRain");
 	}
@@ -126,14 +139,15 @@ FName AGridfallArena::GetWeatherAt(const FVector& Location) const
 
 FVector AGridfallArena::GetBaseCenter(EGridfallTeam Team) const
 {
-	const float BaseX = MapSize.X * 0.5f - BaseInsetFromEdge;
-	return FVector(Team == EGridfallTeam::A ? -BaseX : BaseX, 0.f, 0.f);
+	// Team A is at the south end (bottom of the screen), Team B at the north end.
+	const float BaseY = MapSize.Y * 0.5f - BaseInsetFromEdge;
+	return FVector(0.f, Team == EGridfallTeam::A ? BaseY : -BaseY, 0.f);
 }
 
 FBox2D AGridfallArena::GetBuildArea(EGridfallTeam Team, int32 Slot) const
 {
 	const FVector Base = GetBaseCenter(Team);
-	const FVector2D Center(Base.X, Base.Y + (Slot == 0 ? -BuildAreaOffsetY : BuildAreaOffsetY));
+	const FVector2D Center(Base.X + (Slot == 0 ? -BuildAreaOffsetX : BuildAreaOffsetX), Base.Y);
 	return FBox2D(Center - BuildAreaSize * 0.5f, Center + BuildAreaSize * 0.5f);
 }
 
