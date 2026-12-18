@@ -84,15 +84,15 @@ FBox2D AGridfallHUD::GetSandboxRect(int32 Element, const FVector2D& ViewportSize
 	}
 }
 
-FBox2D AGridfallHUD::GetStatEditorRect(int32 Element, const FVector2D& ViewportSize)
+FBox2D AGridfallHUD::GetStatEditorRect(int32 Element, const FVector2D& ViewportSize, int32 StatCount)
 {
 	// Left of the sandbox panel.
 	const float Width = 300.f;
 	const float Left = ViewportSize.X - 330.f - 24.f - 24.f - Width - 12.f;
 	const float Top = 80.f;
-	const float RowHeight = 28.f;
 	const float RowsTop = Top + 50.f;
-	const int32 StatCount = GridfallContent::GetTunableStatCount();
+	// Rows shrink a little when a unit has lots of ability numbers, so the Save button stays on screen.
+	const float RowHeight = FMath::Clamp(static_cast<float>(ViewportSize.Y - RowsTop - 70.f) / FMath::Max(1, StatCount), 20.f, 28.f);
 	auto Box = [](float X, float Y, float W, float H) { return FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)); };
 	if (Element == StatEditSide)
 	{
@@ -124,33 +124,34 @@ void AGridfallHUD::DrawStatEditor()
 		return;
 	}
 
-	const FBox2D Panel = GetStatEditorRect(StatPanel, Viewport);
+	const int32 StatCount = GridfallContent::GetTunableStatCount(*Unit);
+	const FBox2D Panel = GetStatEditorRect(StatPanel, Viewport, StatCount);
 	DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
 
 	const bool bEnemySide = PC->GetSandboxEditSide() == 1;
-	const FBox2D SideRect = GetStatEditorRect(StatEditSide, Viewport);
+	const FBox2D SideRect = GetStatEditorRect(StatEditSide, Viewport, StatCount);
 	DrawRect(bEnemySide ? FLinearColor(0.30f, 0.10f, 0.08f, 0.95f) : FLinearColor(0.08f, 0.22f, 0.30f, 0.95f),
 		SideRect.Min.X, SideRect.Min.Y, SideRect.GetSize().X, SideRect.GetSize().Y);
 	DrawText(FString::Printf(TEXT("Stats: %s  (%s, click to switch)"), *Unit->Name, bEnemySide ? TEXT("enemy") : TEXT("yours")),
 		FLinearColor::White, SideRect.Min.X + 8.f, SideRect.Min.Y + 11.f, Font, 1.05f);
 
 	const FLinearColor ButtonColor(0.15f, 0.25f, 0.32f, 0.95f);
-	for (int32 Stat = 0; Stat < GridfallContent::GetTunableStatCount(); ++Stat)
+	for (int32 Stat = 0; Stat < StatCount; ++Stat)
 	{
-		const FBox2D Minus = GetStatEditorRect(StatMinusBase + Stat * 2, Viewport);
-		const FBox2D Plus = GetStatEditorRect(StatMinusBase + Stat * 2 + 1, Viewport);
+		const FBox2D Minus = GetStatEditorRect(StatMinusBase + Stat * 2, Viewport, StatCount);
+		const FBox2D Plus = GetStatEditorRect(StatMinusBase + Stat * 2 + 1, Viewport, StatCount);
 		const float Value = GridfallContent::GetTunableStat(*Unit, Stat);
 		const FString ValueText = FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.001f)
 			? FString::FromInt(FMath::RoundToInt(Value)) : FString::Printf(TEXT("%.2f"), Value);
-		DrawText(GridfallContent::GetTunableStatName(Stat), FLinearColor(0.75f, 0.8f, 0.85f), SideRect.Min.X, Minus.Min.Y + 5.f, Font, 1.f);
-		DrawText(ValueText, FLinearColor::White, SideRect.Min.X + 150.f, Minus.Min.Y + 5.f, Font, 1.05f);
+		DrawText(GridfallContent::GetTunableStatName(*Unit, Stat), FLinearColor(0.75f, 0.8f, 0.85f), SideRect.Min.X, Minus.Min.Y + 3.f, Font, 1.f);
+		DrawText(ValueText, FLinearColor::White, SideRect.Min.X + 165.f, Minus.Min.Y + 3.f, Font, 1.05f);
 		DrawRect(ButtonColor, Minus.Min.X, Minus.Min.Y, Minus.GetSize().X, Minus.GetSize().Y);
 		DrawRect(ButtonColor, Plus.Min.X, Plus.Min.Y, Plus.GetSize().X, Plus.GetSize().Y);
-		DrawText(TEXT("-"), FLinearColor::White, Minus.Min.X + 11.f, Minus.Min.Y + 3.f, Font, 1.2f);
-		DrawText(TEXT("+"), FLinearColor::White, Plus.Min.X + 10.f, Plus.Min.Y + 3.f, Font, 1.2f);
+		DrawText(TEXT("-"), FLinearColor::White, Minus.Min.X + 11.f, Minus.Min.Y + 1.f, Font, 1.2f);
+		DrawText(TEXT("+"), FLinearColor::White, Plus.Min.X + 10.f, Plus.Min.Y + 1.f, Font, 1.2f);
 	}
 
-	const FBox2D Save = GetStatEditorRect(StatSave, Viewport);
+	const FBox2D Save = GetStatEditorRect(StatSave, Viewport, StatCount);
 	DrawRect(FLinearColor(0.10f, 0.30f, 0.22f, 0.95f), Save.Min.X, Save.Min.Y, Save.GetSize().X, Save.GetSize().Y);
 	DrawText(TEXT("Save these stats to Units.csv"), FLinearColor::White, Save.Min.X + 10.f, Save.Min.Y + 11.f, Font, 1.05f);
 }

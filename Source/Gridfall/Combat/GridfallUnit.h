@@ -177,6 +177,11 @@ protected:
 	float AttackCooldown = 0.f;
 	float AbilityCooldown = 0.f;
 
+	/** The target it last started aiming at, and how long until it's lined up (Units.csv AimTime). */
+	TWeakObjectPtr<AGridfallCombatant> AimedTarget;
+	float AimTimeLeft = 0.f;
+	bool IsAimed() const { return AimTimeLeft <= 0.f; }
+
 	// Ability state (server).
 	bool bCharging = false;
 	float ChargeTimeLeft = 0.f;

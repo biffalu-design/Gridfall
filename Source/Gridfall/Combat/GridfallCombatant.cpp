@@ -182,11 +182,14 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount, AActor* DamageInstiga
 		float HealthDamage = Remaining;
 		if (Armor > 0.f)
 		{
-			HealthDamage = FMath::Max(Remaining - Armor, Remaining * GridfallContent::MinDamageFraction);
+			// Armor blocks up to its value. Whatever gets past it also strips the same amount of
+			// armor off for good: 12 damage into 9 armor = 3 health and 3 armor lost.
+			const float MinFraction = FMath::Clamp(GridfallContent::GetRule(TEXT("MinDamageFraction"), GridfallContent::MinDamageFraction), 0.f, 1.f);
+			HealthDamage = FMath::Max(Remaining - Armor, Remaining * MinFraction);
 			if (Remaining > Armor)
 			{
-				// Big hits blow armor off for good.
-				Armor = FMath::Max(0.f, Armor - (Remaining - Armor) * GridfallContent::ArmorStripFactor);
+				const float StripFactor = FMath::Max(0.f, GridfallContent::GetRule(TEXT("ArmorStripFactor"), GridfallContent::ArmorStripFactor));
+				Armor = FMath::Max(0.f, Armor - (Remaining - Armor) * StripFactor);
 			}
 
 			// Marked: armor that blocks damage gets worn away.

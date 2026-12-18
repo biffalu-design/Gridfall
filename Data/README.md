@@ -25,7 +25,7 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | Description | What it is and what it does, in your words. |
 | Model | Which placeholder model to use: Trooper, Bruiser, Drone, Railgunner, Medic, Buggy, RocketWalker, AssaultTruck, ArtilleryTruck, Tank, RocketCopter, GunnerCopter, Bunker, ShieldDrone or Transporter. Leave blank for a plain box. |
 | SquadSize | How many come out together each time the building spawns. |
-| Health / Armor / Shield | Defenses. Shield soaks damage first and recharges. Armor reduces every hit by its value, and a hit bigger than the armor blows part of it off. |
+| Health / Armor / Shield | Defenses. Shield soaks damage first and recharges. Armor blocks up to its value from every hit, and whatever gets past it strips the same amount of armor for good: 9 armor hit for 12 loses 3 health and 3 armor; the next 12-damage hit does 6 and strips 6. Hits no bigger than the armor still do 15% (Combat.csv MinDamageFraction; ArmorStripFactor scales the stripping). |
 | Damage | Damage per attack. For healers, the healing per heal. |
 | AttackInterval | Seconds between attacks. |
 | Range | Attack range, measured edge to edge. Melee is about 100 to 150. |
@@ -36,6 +36,8 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
 | Sight | How far it sees through the fog of war. Hills and trees block it; standing on a hill adds to it. Blank = AggroRange + 200. Units only attack enemies their team can see. |
 | HoldRange | Optional. If set, the unit keeps walking toward its target while shooting until it's this close, then holds position (the Enforcer uses 300). Blank = it stops as soon as the target is in Range. |
+| SquadSpacing | Optional. Gap between members of a squad (centre to centre) when they spawn. Blank = the unit's width + 30. |
+| AimTime | Optional. Seconds it takes to aim at a new target before it can fire (attacks and aimed abilities). Blank = fires straight away. Ranged units start at 1. |
 | Evasion | Optional. % chance a projectile that would have hit it misses anyway (the Suicide Drone uses 75). |
 | TargetPriority | Optional. `Armored` = goes after enemy units with at least Combat.csv ArmoredThreshold armor first. Blank = nearest enemy. |
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
@@ -59,7 +61,7 @@ Abilities and their settings:
 | Ability | Settings | Built? |
 |---|---|---|
 | None | | yes |
-| FragGrenade | Cooldown, Damage, Radius (blast), Range (throw) | yes |
+| FragGrenade | Cooldown, Damage, Radius (blast), Range (throw), Accuracy (blank = the unit's) | yes |
 | Charge | Cooldown, Damage (the slam at the end), Range (how close it must be to start) | yes |
 | DiveBomb | Damage, Radius (blast), Range (how close to a building to dive), AnyTarget=1 to dive on units too. The unit dies. | yes |
 | PiercingShot | Width (of the line it hits). Uses the unit's Damage and Range. | yes |
@@ -67,12 +69,12 @@ Abilities and their settings:
 | Mark | ArmorLoss, PerBlocked, Cooldown, Duration. Marks an armored enemy in range. | yes |
 | CloakedStrike | CritMultiplier. Invisible and untargetable until its first attack. | yes |
 | Summon | Unit (a name from Units.csv), Count, Uses (0 = unlimited, uses Cooldown) | yes |
-| ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback. A heavy shot between normal attacks. | yes |
+| ArmCannon | Cooldown, Damage, Radius (small blast), ProjectileSpeed, Knockback, Accuracy (blank = the unit's). A heavy shot between normal attacks. | yes |
 | Flare | Cooldown, Range (how far ahead it's fired), Radius, Duration (seconds), AccuracyBonus (% added to hit chance for your shots fired from or into the lit area). Removes the fog in the area. | yes |
 | LayMines | Cooldown, Damage, Radius (blast), Trigger (how close an enemy must get), Uses (0 = unlimited), Lifetime (seconds, 0 = forever). Dropped while fighting; the enemy can't see them. | yes |
 | Burst | Shots, ShotDelay (seconds between shots in a burst), Reload (seconds after the last shot). Replaces AttackInterval. | yes |
 | DomeShield | Radius, Capacity (damage soaked before it breaks), Recharge (seconds until it comes back). Enemy projectiles fired from outside into the dome stop at its edge; shots from inside go out. | yes |
-| Deploy | SetupTime, DeployRange (how close an enemy must be before it sets up), Barrels (cannons firing together), GrenadeCooldown, GrenadeDamage, GrenadeRadius, GrenadeRange. Can't move or shoot while setting up; never moves once deployed. | yes |
+| Deploy | SetupTime, DeployRange (how close an enemy must be before it sets up), Barrels (cannons firing together), GrenadeCooldown, GrenadeDamage, GrenadeRadius, GrenadeRange, GrenadeAccuracy (blank = the unit's). Can't move or shoot while setting up; never moves once deployed. | yes |
 | Transport | Unit (which squad it carries), Squads, UnloadRange (unloads once when an enemy is this close), ShellRadius, ShellReduction (% less damage taken by allies near it). | yes |
 
 ## UnitUpgrades.csv
@@ -311,8 +313,10 @@ lane. On the right:
 - **Spawn both sides** (or one side). They start a little apart, walk up to each other and
   fight exactly as in a match. Spawn more at any time. **Clear all units** wipes the field.
 - **Stats** panel (left of it): change the selected unit's Health, Armor, Shield, Damage,
-  Attack Interval, Range, Aggro Range, Move Speed, Accuracy, Splash, Evasion, Sight, Ability
-  Damage and Ability Cooldown with - and +. Units already fighting change instantly.
+  Attack Interval, Range, Aggro Range, Move Speed, Accuracy, Splash, Evasion, Sight, Stop Range
+  (HoldRange), Squad Spacing and Aim Time with - and +, followed (indented) by every number its
+  ability uses: cooldown, damage, blast radius, range, accuracy and so on. Numbers the
+  spreadsheet leaves blank show the value the game uses by default. Units already fighting change instantly.
   Click the title to switch between your unit and the enemy unit.
 - Changes last until you stop playing. **Save these stats to Units.csv** writes them into the
   spreadsheet (close it in Excel first). Then push it with GitHub Desktop as usual.

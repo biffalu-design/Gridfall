@@ -446,32 +446,33 @@ bool AGridfallPlayerController::HandleSandboxClick()
 	}
 
 	// Stat editor (left of the sandbox panel).
-	const int32 StatCount = GridfallContent::GetTunableStatCount();
 	const int32 EditUnit = SandboxUnits[SandboxEditSide];
-	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatEditSide, Viewport).IsInside(Mouse))
+	const FGridfallUnitSpec* EditSpec = GridfallContent::FindUnit(EditUnit);
+	const int32 StatCount = EditSpec ? GridfallContent::GetTunableStatCount(*EditSpec) : 0;
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatEditSide, Viewport, StatCount).IsInside(Mouse))
 	{
 		SandboxEditSide = 1 - SandboxEditSide;
 		return true;
 	}
-	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatSave, Viewport).IsInside(Mouse))
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatSave, Viewport, StatCount).IsInside(Mouse))
 	{
 		ServerSandboxSaveStats(EditUnit);
 		return true;
 	}
 	for (int32 Stat = 0; Stat < StatCount; ++Stat)
 	{
-		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2, Viewport).IsInside(Mouse))
+		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2, Viewport, StatCount).IsInside(Mouse))
 		{
 			ServerSandboxAdjustStat(EditUnit, Stat, -1);
 			return true;
 		}
-		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2 + 1, Viewport).IsInside(Mouse))
+		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2 + 1, Viewport, StatCount).IsInside(Mouse))
 		{
 			ServerSandboxAdjustStat(EditUnit, Stat, 1);
 			return true;
 		}
 	}
-	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatPanel, Viewport).IsInside(Mouse))
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatPanel, Viewport, StatCount).IsInside(Mouse))
 	{
 		return true;
 	}

@@ -60,6 +60,8 @@ struct FGridfallUnitSpec
 	float Accuracy = 100.f;       // % chance a projectile hits, before modifiers
 	float Sight = 0.f;            // how far it sees through the fog of war (0 = AggroRange + 200)
 	float HoldRange = 0.f;        // >0: keeps walking (and shooting) until this close, then holds; 0 = stops at Range
+	float SquadSpacing = 0.f;     // gap between squad members (centre to centre); 0 = width + 30
+	float AimTime = 0.f;          // seconds it takes to aim at a new target before it can fire
 	float Evasion = 0.f;          // % chance an incoming projectile misses it anyway
 	FString TargetPriority;       // lower case: "armored" = goes after armored enemies first; blank = nearest
 	bool bFlying = false;
@@ -278,14 +280,19 @@ namespace GridfallContent
 	// Sandbox stat tuning: stats you can change live, and saving them back.
 	// ------------------------------------------------------------------
 
-	/** How many stats the sandbox can tune (Health, Armor, ... Ability Cooldown). */
-	GRIDFALL_API int32 GetTunableStatCount();
+	/**
+	 * Stats the sandbox can tune for this unit: the main stats (Health ... Squad Spacing),
+	 * then every number its ability uses (Cooldown, Damage, Radius, Accuracy...).
+	 */
+	GRIDFALL_API int32 GetTunableStatCount(const FGridfallUnitSpec& Spec);
 	/** Display name of a tunable stat. */
-	GRIDFALL_API FString GetTunableStatName(int32 Stat);
+	GRIDFALL_API FString GetTunableStatName(const FGridfallUnitSpec& Spec, int32 Stat);
 	GRIDFALL_API float GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat);
 	GRIDFALL_API void SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float Value);
 	/** One click's worth of change: Direction +1 or -1. Returns the new value. */
 	GRIDFALL_API float StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int32 Direction);
+	/** Copies every tunable stat (and the ability's settings, if it's the same ability) from one spec to another. */
+	GRIDFALL_API void CopyTunableStats(const FGridfallUnitSpec& From, FGridfallUnitSpec& To);
 
 	/** The live (changeable) stats of a unit type, for the sandbox. */
 	GRIDFALL_API FGridfallUnitSpec* FindUnitMutable(int32 UnitType);
@@ -305,7 +312,7 @@ namespace GridfallContent
 
 	// Defense rules.
 	constexpr float MinDamageFraction = 0.15f;   // armor never blocks more than 85% of a hit
-	constexpr float ArmorStripFactor = 0.5f;     // a hit bigger than the armor removes half the excess from the armor
+	constexpr float ArmorStripFactor = 1.f;      // a hit bigger than the armor removes the excess from the armor too (Combat.csv can override)
 	constexpr float ShieldRegenDelay = 4.f;      // seconds without damage before shields recharge
 	constexpr float ShieldRegenPerSecond = 0.15f; // fraction of max shield per second
 

@@ -105,7 +105,7 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 	}
 
 	const int32 SquadSize = UnitSpec->SquadSize;
-	const float Spacing = UnitSpec->BodySize.Y + 30.f;
+	const float Spacing = UnitSpec->SquadSpacing > 0.f ? UnitSpec->SquadSpacing : UnitSpec->BodySize.Y + 30.f;
 
 	// Team A's base is at the south end (+Y) and attacks north; Team B the reverse.
 	const float TowardEnemy = (InTeam == EGridfallTeam::A) ? -1.f : 1.f;
@@ -150,10 +150,7 @@ void AGridfallUnit::SandboxRefreshStats()
 	{
 		return;
 	}
-	for (int32 Stat = 0; Stat < GridfallContent::GetTunableStatCount(); ++Stat)
-	{
-		GridfallContent::SetTunableStat(Spec, Stat, GridfallContent::GetTunableStat(*Base, Stat));
-	}
+	GridfallContent::CopyTunableStats(*Base, Spec);
 	// New maximums; current values keep the same fraction.
 	auto Rescale = [](float& Value, float& ValueMax, float NewMax)
 	{
@@ -697,6 +694,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 
 	AttackCooldown -= DeltaSeconds;
 	AbilityCooldown -= DeltaSeconds;
+	AimTimeLeft -= DeltaSeconds;
 	RetargetTimer -= DeltaSeconds;
 	for (FGridfallAbilityState& State : ExtraAbilityState)
 	{
@@ -754,6 +752,13 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 		return;
 	}
 
+	// A new target takes AimTime seconds to line up before the unit can fire at it.
+	if (AimedTarget.Get() != CurrentTarget)
+	{
+		AimedTarget = CurrentTarget;
+		AimTimeLeft = Spec.AimTime;
+	}
+
 	FVector ToTarget = CurrentTarget->GetActorLocation() - GetActorLocation();
 	ToTarget.Z = 0.f;
 	const float EdgeDistance = ToTarget.Size() - CurrentTarget->GetCollisionRadius() - CollisionRadius;
@@ -777,7 +782,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 		Direction = Direction.GetSafeNormal();
 		SetActorLocation(GetActorLocation() + Direction * GetCurrentMoveSpeed() * DeltaSeconds);
 	}
-	if (EdgeDistance <= Spec.Range && AttackCooldown <= 0.f)
+	if (EdgeDistance <= Spec.Range && AttackCooldown <= 0.f && IsAimed())
 	{
 		AttackCooldown = NextAttackCooldown();
 		Attack(CurrentTarget);
@@ -886,7 +891,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 	switch (Spec.Ability)
 	{
 	case EGridfallAbility::FragGrenade:
-		if (AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() && EdgeDistance <= Spec.AbilityRange)
+		if (AbilityCooldown <= 0.f && IsAimed() && !CurrentTarget->IsFlying() && EdgeDistance <= Spec.AbilityRange)
 		{
 			AbilityCooldown = Spec.AbilityCooldown;
 
@@ -901,7 +906,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.Team = Team;
 			Shot.Style = EGridfallShotStyle::Grenade;
 			Shot.Instigator = this;
-			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.AbilityRange);
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, GridfallContent::GetAbilitySetting(Spec, TEXT("Accuracy"), Spec.Accuracy), Spec.AbilityRange);
 			MulticastFireProjectile(Shot);
 		}
 		return false;
@@ -997,7 +1002,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 
 	case EGridfallAbility::Mark:
 		// Mark an armored enemy in range; its armor wears away as it blocks hits.
-		if (AbilityCooldown <= 0.f && CurrentTarget->GetArmor() > 0.f && !CurrentTarget->IsMarked() && EdgeDistance <= Spec.Range)
+		if (AbilityCooldown <= 0.f && IsAimed() && CurrentTarget->GetArmor() > 0.f && !CurrentTarget->IsMarked() && EdgeDistance <= Spec.Range)
 		{
 			AbilityCooldown = Spec.AbilityCooldown;
 			CurrentTarget->ApplyMark(
@@ -1017,7 +1022,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 
 	case EGridfallAbility::ArmCannon:
 		// A heavy cannon shot on its own cooldown, slotted in between the normal attacks.
-		if (AbilityCooldown <= 0.f && EdgeDistance <= Spec.Range && (!CurrentTarget->IsFlying() || Spec.bCanHitAir))
+		if (AbilityCooldown <= 0.f && IsAimed() && EdgeDistance <= Spec.Range && (!CurrentTarget->IsFlying() || Spec.bCanHitAir))
 		{
 			AbilityCooldown = FMath::Max(Spec.AbilityCooldown, 0.2f);
 			AttackCooldown = FMath::Max(AttackCooldown, 0.35f);
@@ -1036,7 +1041,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.Instigator = this;
 			Shot.bSplashHitsAir = false;
 			Shot.bSplashHitsGround = true;
-			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.Range);
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, GridfallContent::GetAbilitySetting(Spec, TEXT("Accuracy"), Spec.Accuracy), Spec.Range);
 			MulticastFireProjectile(Shot);
 		}
 		return false;
@@ -1051,7 +1056,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			return true;
 		}
 		// Deployed: lobs grenades on a cooldown, as well as firing its cannons.
-		if (DeployState == 2 && AbilityCooldown <= 0.f && !CurrentTarget->IsFlying() &&
+		if (DeployState == 2 && AbilityCooldown <= 0.f && IsAimed() && !CurrentTarget->IsFlying() &&
 			EdgeDistance <= GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeRange"), Spec.Range))
 		{
 			AbilityCooldown = GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeCooldown"), 6.f);
@@ -1068,7 +1073,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.bAbility = true;
 			Shot.Style = EGridfallShotStyle::Grenade;
 			Shot.Instigator = this;
-			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.Range);
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, GridfallContent::GetAbilitySetting(Spec, TEXT("GrenadeAccuracy"), Spec.Accuracy), Spec.Range);
 			MulticastFireProjectile(Shot);
 		}
 		return false;

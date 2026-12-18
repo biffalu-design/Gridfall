@@ -45,7 +45,7 @@ public:
 	static constexpr int32 StatSave = 1;
 	static constexpr int32 StatPanel = 2;
 	static constexpr int32 StatMinusBase = 10; // stat N: minus = 10 + 2N, plus = 11 + 2N
-	static FBox2D GetStatEditorRect(int32 Element, const FVector2D& ViewportSize);
+	static FBox2D GetStatEditorRect(int32 Element, const FVector2D& ViewportSize, int32 StatCount);
 
 	/** Screen rectangle of a sandbox element. Shared with the player controller for clicks. */
 	static FBox2D GetSandboxRect(int32 Element, const FVector2D& ViewportSize);

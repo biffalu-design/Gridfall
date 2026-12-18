@@ -394,6 +394,8 @@ namespace
 				Spec.Sight = FMath::Max(Spec.AggroRange, Spec.Range) + 200.f;
 			}
 			Spec.HoldRange = FMath::Max(0.f, Table.Number(Row, TEXT("HoldRange"), 0.f));
+			Spec.SquadSpacing = FMath::Max(0.f, Table.Number(Row, TEXT("SquadSpacing"), 0.f));
+			Spec.AimTime = FMath::Max(0.f, Table.Number(Row, TEXT("AimTime"), 0.f));
 			Spec.Evasion = FMath::Clamp(Table.Number(Row, TEXT("Evasion"), 0.f), 0.f, 95.f);
 			Spec.TargetPriority = Table.Text(Row, TEXT("TargetPriority")).Replace(TEXT(" "), TEXT("")).ToLower();
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
@@ -1193,9 +1195,174 @@ namespace
 		{ TEXT("Splash Radius"),   TEXT("SplashRadius"),   false, 20.f,  false, 0.f,   3000.f },
 		{ TEXT("Evasion %"),       TEXT("Evasion"),        false, 5.f,   false, 0.f,   95.f },
 		{ TEXT("Sight"),           TEXT("Sight"),          false, 100.f, false, 100.f, 10000.f },
-		{ TEXT("Ability Damage"),  TEXT("Damage"),         true,  0.1f,  true,  0.f,   100000.f },
-		{ TEXT("Ability Cooldown"),TEXT("Cooldown"),       true,  0.5f,  false, 0.f,   600.f },
+		{ TEXT("Stop Range"),      TEXT("HoldRange"),      false, 25.f,  false, 0.f,   10000.f },
+		{ TEXT("Squad Spacing"),   TEXT("SquadSpacing"),   false, 10.f,  false, 0.f,   2000.f },
+		{ TEXT("Aim Time"),        TEXT("AimTime"),        false, 0.1f,  false, 0.f,   10.f },
 	};
+	constexpr int32 CoreStatCount = UE_ARRAY_COUNT(TunableStats);
+
+	// Defaults the game code uses when a setting is missing, so the sandbox shows the real number.
+	constexpr float DefaultUnitAccuracy = -1.f;   // the unit's Accuracy
+	constexpr float DefaultUnitRange = -2.f;      // the unit's Range
+	constexpr float DefaultUnitRangePlus = -3.f;  // the unit's Range + 300
+
+	struct FAbilityKeyDefault
+	{
+		const TCHAR* Key;
+		float Default;
+	};
+
+	TArray<FAbilityKeyDefault> GetAbilityKeyDefaults(EGridfallAbility Ability)
+	{
+		switch (Ability)
+		{
+		case EGridfallAbility::ArmCannon:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 0.f }, { TEXT("Accuracy"), DefaultUnitAccuracy },
+				{ TEXT("ProjectileSpeed"), 3000.f }, { TEXT("Knockback"), 0.f } };
+		case EGridfallAbility::FragGrenade:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 0.f }, { TEXT("Range"), 0.f }, { TEXT("Accuracy"), DefaultUnitAccuracy } };
+		case EGridfallAbility::Deploy:
+			return { { TEXT("SetupTime"), 60.f }, { TEXT("DeployRange"), DefaultUnitRangePlus }, { TEXT("Barrels"), 1.f },
+				{ TEXT("GrenadeCooldown"), 6.f }, { TEXT("GrenadeDamage"), 60.f }, { TEXT("GrenadeRadius"), 180.f },
+				{ TEXT("GrenadeRange"), DefaultUnitRange }, { TEXT("GrenadeAccuracy"), DefaultUnitAccuracy } };
+		case EGridfallAbility::Burst:
+			return { { TEXT("Shots"), 4.f }, { TEXT("ShotDelay"), 0.3f }, { TEXT("Reload"), 10.f } };
+		case EGridfallAbility::DomeShield:
+			return { { TEXT("Radius"), 650.f }, { TEXT("Capacity"), 600.f }, { TEXT("Recharge"), 15.f } };
+		case EGridfallAbility::Transport:
+			return { { TEXT("Squads"), 2.f }, { TEXT("UnloadRange"), 1400.f }, { TEXT("ShellRadius"), 600.f }, { TEXT("ShellReduction"), 30.f } };
+		case EGridfallAbility::DiveBomb:
+			return { { TEXT("Damage"), 0.f }, { TEXT("Radius"), 0.f }, { TEXT("Range"), 0.f } };
+		case EGridfallAbility::Mark:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Duration"), 8.f }, { TEXT("ArmorLoss"), 5.f }, { TEXT("PerBlocked"), 20.f } };
+		case EGridfallAbility::CloakedStrike:
+			return { { TEXT("CritMultiplier"), 2.f } };
+		case EGridfallAbility::ShieldPulse:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Restore"), 0.f }, { TEXT("Radius"), 0.f } };
+		case EGridfallAbility::Summon:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Count"), 0.f }, { TEXT("Uses"), 0.f } };
+		case EGridfallAbility::Flare:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Range"), 1600.f }, { TEXT("Radius"), 900.f }, { TEXT("Duration"), 0.f }, { TEXT("AccuracyBonus"), 25.f } };
+		case EGridfallAbility::LayMines:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f }, { TEXT("Radius"), 250.f }, { TEXT("Trigger"), 120.f }, { TEXT("Uses"), 0.f }, { TEXT("Lifetime"), 0.f } };
+		case EGridfallAbility::Charge:
+			return { { TEXT("Cooldown"), 0.f }, { TEXT("Damage"), 0.f } };
+		default:
+			return {};
+		}
+	}
+
+	bool IsNumberText(const FString& Text)
+	{
+		float Unused = 0.f;
+		return !Text.IsEmpty() && LexTryParseString(Unused, *Text);
+	}
+
+	/** The ability numbers the sandbox shows for a unit: the ability's known keys, then any other numbers in its settings. */
+	TArray<FString> GetAbilityTunableKeys(const FGridfallUnitSpec& Spec)
+	{
+		TArray<FString> Keys;
+		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Spec.Ability))
+		{
+			Keys.Add(Entry.Key);
+		}
+		TArray<FString> Extra;
+		for (const TPair<FString, FString>& Setting : Spec.AbilitySettings)
+		{
+			if (!IsNumberText(Setting.Value))
+			{
+				continue; // e.g. Unit=Cyber Hound
+			}
+			const bool bKnown = Keys.ContainsByPredicate([&Setting](const FString& Key) { return Key.Equals(Setting.Key, ESearchCase::IgnoreCase); });
+			if (!bKnown)
+			{
+				Extra.Add(Setting.Key);
+			}
+		}
+		Extra.Sort();
+		Keys.Append(Extra);
+		return Keys;
+	}
+
+	float GetAbilityKeyDefault(const FGridfallUnitSpec& Spec, const FString& Key)
+	{
+		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Spec.Ability))
+		{
+			if (Key.Equals(Entry.Key, ESearchCase::IgnoreCase))
+			{
+				if (Entry.Default == DefaultUnitAccuracy)  return Spec.Accuracy;
+				if (Entry.Default == DefaultUnitRange)     return Spec.Range;
+				if (Entry.Default == DefaultUnitRangePlus) return Spec.Range + 300.f;
+				return Entry.Default;
+			}
+		}
+		return 0.f;
+	}
+
+	/** "GrenadeRadius" -> "Grenade Radius". */
+	FString PrettyKey(const FString& Key)
+	{
+		FString Out;
+		for (int32 Index = 0; Index < Key.Len(); ++Index)
+		{
+			const TCHAR Char = Key[Index];
+			if (Index == 0)
+			{
+				Out.AppendChar(FChar::ToUpper(Char));
+				continue;
+			}
+			if (FChar::IsUpper(Char) && !FChar::IsUpper(Key[Index - 1]))
+			{
+				Out.AppendChar(TEXT(' '));
+			}
+			Out.AppendChar(Char);
+		}
+		if (Key.EndsWith(TEXT("Accuracy"), ESearchCase::IgnoreCase) || Key.EndsWith(TEXT("Reduction"), ESearchCase::IgnoreCase)
+			|| Key.EndsWith(TEXT("Bonus"), ESearchCase::IgnoreCase))
+		{
+			Out += TEXT(" %");
+		}
+		return Out;
+	}
+
+	/** How much one click changes an ability number, and its limits. */
+	void GetAbilityKeyStep(const FString& Key, float& OutStep, bool& bOutPercent, float& OutMin, float& OutMax)
+	{
+		auto Has = [&Key](const TCHAR* Part) { return Key.Contains(Part, ESearchCase::IgnoreCase); };
+		bOutPercent = false;
+		OutMin = 0.f;
+		OutMax = 100000.f;
+		if (Has(TEXT("Accuracy")) || Has(TEXT("Reduction")) || Has(TEXT("Bonus")))
+		{
+			OutStep = 5.f;
+			OutMax = 100.f;
+		}
+		else if (Has(TEXT("Delay")) || Has(TEXT("Multiplier")))
+		{
+			OutStep = 0.05f;
+		}
+		else if (Has(TEXT("Cooldown")) || Has(TEXT("Duration")) || Has(TEXT("Reload")) || Has(TEXT("Time")) || Has(TEXT("Recharge")) || Has(TEXT("Lifetime")))
+		{
+			OutStep = 0.5f;
+		}
+		else if (Has(TEXT("Shots")) || Has(TEXT("Barrels")) || Has(TEXT("Squads")) || Has(TEXT("Count")) || Has(TEXT("Uses")) || Has(TEXT("ArmorLoss")))
+		{
+			OutStep = 1.f;
+		}
+		else if (Has(TEXT("Radius")) || Has(TEXT("Trigger")) || Has(TEXT("Width")) || Has(TEXT("PerBlocked")))
+		{
+			OutStep = 25.f;
+		}
+		else if (Has(TEXT("Range")) || Has(TEXT("Speed")) || Has(TEXT("Knockback")))
+		{
+			OutStep = 100.f;
+		}
+		else
+		{
+			OutStep = 0.1f; // Damage, Capacity, Restore...: 10% of the current value
+			bOutPercent = true;
+		}
+	}
 
 	FString FormatStatNumber(float Value)
 	{
@@ -1253,14 +1420,20 @@ namespace
 	}
 }
 
-int32 GridfallContent::GetTunableStatCount()
+int32 GridfallContent::GetTunableStatCount(const FGridfallUnitSpec& Spec)
 {
-	return UE_ARRAY_COUNT(TunableStats);
+	return CoreStatCount + GetAbilityTunableKeys(Spec).Num();
 }
 
-FString GridfallContent::GetTunableStatName(int32 Stat)
+FString GridfallContent::GetTunableStatName(const FGridfallUnitSpec& Spec, int32 Stat)
 {
-	return (Stat >= 0 && Stat < GetTunableStatCount()) ? FString(TunableStats[Stat].Name) : FString();
+	if (Stat >= 0 && Stat < CoreStatCount)
+	{
+		return TunableStats[Stat].Name;
+	}
+	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const int32 KeyIndex = Stat - CoreStatCount;
+	return Keys.IsValidIndex(KeyIndex) ? TEXT("  ") + PrettyKey(Keys[KeyIndex]) : FString();
 }
 
 float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
@@ -1279,62 +1452,105 @@ float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
 	case 9:  return Spec.SplashRadius;
 	case 10: return Spec.Evasion;
 	case 11: return Spec.Sight;
-	case 12: return SettingNumber(Spec.AbilitySettings, TEXT("Damage"), 0.f);
-	case 13: return SettingNumber(Spec.AbilitySettings, TEXT("Cooldown"), 0.f);
-	default: return 0.f;
+	case 12: return Spec.HoldRange;
+	case 13: return Spec.SquadSpacing;
+	case 14: return Spec.AimTime;
+	default: break;
 	}
+	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const int32 KeyIndex = Stat - CoreStatCount;
+	if (!Keys.IsValidIndex(KeyIndex))
+	{
+		return 0.f;
+	}
+	return SettingNumber(Spec.AbilitySettings, *Keys[KeyIndex], GetAbilityKeyDefault(Spec, Keys[KeyIndex]));
 }
 
 void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float Value)
 {
-	if (Stat < 0 || Stat >= GetTunableStatCount())
+	if (Stat >= 0 && Stat < CoreStatCount)
+	{
+		const FTunableStat& Info = TunableStats[Stat];
+		Value = FMath::Clamp(Value, Info.Min, Info.Max);
+		switch (Stat)
+		{
+		case 0:  Spec.MaxHealth = Value; break;
+		case 1:  Spec.MaxArmor = Value; break;
+		case 2:  Spec.MaxShield = Value; break;
+		case 3:  Spec.Damage = Value; break;
+		case 4:  Spec.AttackInterval = Value; break;
+		case 5:  Spec.Range = Value; break;
+		case 6:  Spec.AggroRange = Value; break;
+		case 7:  Spec.MoveSpeed = Value; break;
+		case 8:  Spec.Accuracy = Value; break;
+		case 9:  Spec.SplashRadius = Value; break;
+		case 10: Spec.Evasion = Value; break;
+		case 11: Spec.Sight = Value; break;
+		case 12: Spec.HoldRange = Value; break;
+		case 13: Spec.SquadSpacing = Value; break;
+		case 14: Spec.AimTime = Value; break;
+		default: break;
+		}
+		return;
+	}
+
+	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const int32 KeyIndex = Stat - CoreStatCount;
+	if (!Keys.IsValidIndex(KeyIndex))
 	{
 		return;
 	}
-	const FTunableStat& Info = TunableStats[Stat];
-	Value = FMath::Clamp(Value, Info.Min, Info.Max);
-	switch (Stat)
-	{
-	case 0:  Spec.MaxHealth = Value; break;
-	case 1:  Spec.MaxArmor = Value; break;
-	case 2:  Spec.MaxShield = Value; break;
-	case 3:  Spec.Damage = Value; break;
-	case 4:  Spec.AttackInterval = Value; break;
-	case 5:  Spec.Range = Value; break;
-	case 6:  Spec.AggroRange = Value; break;
-	case 7:  Spec.MoveSpeed = Value; break;
-	case 8:  Spec.Accuracy = Value; break;
-	case 9:  Spec.SplashRadius = Value; break;
-	case 10: Spec.Evasion = Value; break;
-	case 11: Spec.Sight = Value; break;
-	case 12:
-		Spec.AbilitySettings.Add(TEXT("damage"), FormatStatNumber(Value));
-		Spec.AbilityDamage = Value;
-		break;
-	case 13:
-		Spec.AbilitySettings.Add(TEXT("cooldown"), FormatStatNumber(Value));
-		Spec.AbilityCooldown = Value;
-		break;
-	default:
-		break;
-	}
+	float StepSize = 0.f;
+	bool bPercent = false;
+	float MinValue = 0.f;
+	float MaxValue = 0.f;
+	GetAbilityKeyStep(Keys[KeyIndex], StepSize, bPercent, MinValue, MaxValue);
+	Value = FMath::Clamp(Value, MinValue, MaxValue);
+
+	// Write it into the settings, then re-read the common numbers (Cooldown, Damage, Radius, Range).
+	TMap<FString, FString> Settings = Spec.AbilitySettings;
+	Settings.Add(Keys[KeyIndex].ToLower(), FormatStatNumber(Value));
+	SetAbility(Spec, Spec.Ability, Settings);
 }
 
 float GridfallContent::StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int32 Direction)
 {
-	if (Stat < 0 || Stat >= GetTunableStatCount())
+	if (Stat < 0 || Stat >= GetTunableStatCount(Spec))
 	{
 		return 0.f;
 	}
-	const FTunableStat& Info = TunableStats[Stat];
-	const float Current = GetTunableStat(Spec, Stat);
-	float Step = Info.Step;
-	if (Info.bPercent)
+	float StepSize = 0.f;
+	bool bPercent = false;
+	if (Stat < CoreStatCount)
 	{
-		Step = FMath::Max(1.f, FMath::RoundToFloat(FMath::Abs(Current) * Info.Step));
+		StepSize = TunableStats[Stat].Step;
+		bPercent = TunableStats[Stat].bPercent;
 	}
-	SetTunableStat(Spec, Stat, Current + Step * static_cast<float>(FMath::Sign(Direction)));
+	else
+	{
+		float MinValue = 0.f;
+		float MaxValue = 0.f;
+		GetAbilityKeyStep(GetAbilityTunableKeys(Spec)[Stat - CoreStatCount], StepSize, bPercent, MinValue, MaxValue);
+	}
+	const float Current = GetTunableStat(Spec, Stat);
+	if (bPercent)
+	{
+		StepSize = FMath::Max(1.f, FMath::RoundToFloat(FMath::Abs(Current) * StepSize));
+	}
+	SetTunableStat(Spec, Stat, Current + StepSize * static_cast<float>(FMath::Sign(Direction)));
 	return GetTunableStat(Spec, Stat);
+}
+
+void GridfallContent::CopyTunableStats(const FGridfallUnitSpec& From, FGridfallUnitSpec& To)
+{
+	for (int32 Stat = 0; Stat < CoreStatCount; ++Stat)
+	{
+		SetTunableStat(To, Stat, GetTunableStat(From, Stat));
+	}
+	if (From.Ability == To.Ability)
+	{
+		SetAbility(To, From.Ability, From.AbilitySettings);
+	}
 }
 
 FGridfallUnitSpec* GridfallContent::FindUnitMutable(int32 UnitType)
@@ -1389,27 +1605,28 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 		return false;
 	}
 
-	for (int32 Stat = 0; Stat < GetTunableStatCount(); ++Stat)
+	TArray<FString>& UnitRow = Rows[RowIndex];
+	auto CellAt = [&UnitRow](int32 Column) -> FString&
 	{
-		const FTunableStat& Info = TunableStats[Stat];
-		const FString Value = FormatStatNumber(GetTunableStat(Spec, Stat));
-		const int32 Column = ColumnIndex(Info.bAbility ? TEXT("AbilitySettings") : Info.Column);
-		TArray<FString>& Row = Rows[RowIndex];
-		while (Row.Num() <= Column)
+		while (UnitRow.Num() <= Column)
 		{
-			Row.Add(FString());
+			UnitRow.Add(FString());
 		}
-		if (Info.bAbility)
+		return UnitRow[Column];
+	};
+	for (int32 Stat = 0; Stat < CoreStatCount; ++Stat)
+	{
+		const int32 Column = ColumnIndex(TunableStats[Stat].Column);
+		CellAt(Column) = FormatStatNumber(GetTunableStat(Spec, Stat));
+	}
+	// Ability numbers: only the ones the unit's settings actually have (so defaults stay defaults).
+	const int32 SettingsColumn = ColumnIndex(TEXT("AbilitySettings"));
+	for (const FString& Key : GetAbilityTunableKeys(Spec))
+	{
+		const FString* Value = Spec.AbilitySettings.Find(Key.ToLower());
+		if (Value && IsNumberText(*Value))
 		{
-			// Only ability numbers the unit actually uses.
-			if (Spec.AbilitySettings.Contains(FString(Info.Column).ToLower()))
-			{
-				Row[Column] = SetSettingInCell(Row[Column], Info.Column, Value);
-			}
-		}
-		else
-		{
-			Row[Column] = Value;
+			CellAt(SettingsColumn) = SetSettingInCell(CellAt(SettingsColumn), Key, *Value);
 		}
 	}
 
