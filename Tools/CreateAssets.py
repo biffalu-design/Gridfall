@@ -165,6 +165,81 @@ def create_ground_material():
     unreal.log(f"Gridfall: created {full_path}")
 
 
+def create_terrain_material():
+    """The map's ground: four textured layers (Sand, Lane, Rock, Base) blended by the terrain
+    mesh's vertex colors (R lane, G rock, B base). Textures tile by world position."""
+    full_path, material = new_material("M_GridfallTerrain")
+    world = mel.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -2400, 0)
+    mask = mel.create_material_expression(material, unreal.MaterialExpressionComponentMask, -2200, 0)
+    mask.set_editor_property("r", True)
+    mask.set_editor_property("g", True)
+    mask.set_editor_property("b", False)
+    mask.set_editor_property("a", False)
+    mel.connect_material_expressions(world, "", mask, "")
+
+    default_color = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")  # plain white: a missing layer shows as its Tint color
+    default_normal = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+
+    def layer(name, y):
+        tile = scalar_param(material, name + "Tile", 800.0, -2000, y + 150)
+        uv = mel.create_material_expression(material, unreal.MaterialExpressionDivide, -1800, y)
+        mel.connect_material_expressions(mask, "", uv, "A")
+        mel.connect_material_expressions(tile, "", uv, "B")
+        big_uv = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -1800, y + 150)
+        big_uv.set_editor_property("const_b", 0.137)
+        mel.connect_material_expressions(uv, "", big_uv, "A")
+
+        def sampler(param, uv_node, default, sampler_type, x, sy):
+            node = mel.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, x, sy)
+            node.set_editor_property("parameter_name", param)
+            node.set_editor_property("texture", default)
+            node.set_editor_property("sampler_type", sampler_type)
+            mel.connect_material_expressions(uv_node, "", node, "UVs")
+            return node
+
+        albedo = sampler(name + "Albedo", uv, default_color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -1500, y)
+        albedo_big = sampler(name + "Albedo", big_uv, default_color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -1500, y + 250)
+        normal = sampler(name + "Normal", uv, default_normal, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -1500, y + 500)
+        mix = mel.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -1200, y)
+        mix.set_editor_property("const_alpha", 0.35)
+        mel.connect_material_expressions(albedo, "RGB", mix, "A")
+        mel.connect_material_expressions(albedo_big, "RGB", mix, "B")
+        tint = vector_param(material, name + "Tint", unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -1200, y + 200)
+        tinted = mel.create_material_expression(material, unreal.MaterialExpressionMultiply, -1000, y)
+        mel.connect_material_expressions(mix, "", tinted, "A")
+        mel.connect_material_expressions(tint, "", tinted, "B")
+        return tinted, normal
+
+    sand_color, sand_normal = layer("Sand", -1600)
+    lane_color, lane_normal = layer("Lane", -600)
+    rock_color, rock_normal = layer("Rock", 400)
+    base_color, base_normal = layer("Base", 1400)
+
+    vertex = mel.create_material_expression(material, unreal.MaterialExpressionVertexColor, -900, 2400)
+
+    def blend(a, a_out, b, b_out, alpha_out, x, y):
+        node = mel.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, x, y)
+        mel.connect_material_expressions(a, a_out, node, "A")
+        mel.connect_material_expressions(b, b_out, node, "B")
+        mel.connect_material_expressions(vertex, alpha_out, node, "Alpha")
+        return node
+
+    color = blend(sand_color, "", lane_color, "", "R", -700, -1000)
+    color = blend(color, "", rock_color, "", "G", -500, -600)
+    color = blend(color, "", base_color, "", "B", -300, -200)
+    normal = blend(sand_normal, "RGB", lane_normal, "RGB", "R", -700, 1800)
+    normal = blend(normal, "", rock_normal, "RGB", "G", -500, 1900)
+    normal = blend(normal, "", base_normal, "RGB", "B", -300, 2000)
+    roughness = scalar_param(material, "Roughness", 0.9, -300, 600)
+
+    mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(material)
+    eal.save_asset(full_path, only_if_is_dirty=False)
+    unreal.log(f"Gridfall: created {full_path}")
+
+
 def write_version_marker():
     project_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
     with open(os.path.join(project_dir, "Tools", "AssetsVersion.txt"), "r") as source:
@@ -179,4 +254,5 @@ create_surface_material()
 create_glow_material()
 create_smoke_material()
 create_ground_material()
+create_terrain_material()
 write_version_marker()

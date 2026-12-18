@@ -820,6 +820,13 @@ namespace
 			}
 			Spec.Scale = FMath::Max(0.01f, Table.Number(Row, TEXT("Scale"), 1.f));
 			Spec.Count = FMath::Clamp(Table.Integer(Row, TEXT("Count"), 0), 0, 50000);
+			// Tint: "R G B" from 0 to 1 (e.g. "1 0.9 0.8"). Blank = no change.
+			TArray<FString> TintParts;
+			Table.Text(Row, TEXT("Tint")).ParseIntoArrayWS(TintParts);
+			if (TintParts.Num() == 3)
+			{
+				Spec.Tint = FLinearColor(FCString::Atof(*TintParts[0]), FCString::Atof(*TintParts[1]), FCString::Atof(*TintParts[2]));
+			}
 			Content.Environment.Add(Spec);
 		}
 	}

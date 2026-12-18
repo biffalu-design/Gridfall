@@ -206,21 +206,30 @@ missing on this PC, or a blank row, falls back to the game's built-in effect.
 | ScaleParam | The effect's own size setting, if it has one (the laser pack's is `Scale`). Blank = resize the whole effect. |
 | Lifetime | Seconds until the effect is removed (it stops making new smoke/sparks at 60% of this). Default 1.5. |
 
-## Environment.csv (ground, trees, rocks, plants)
+## Environment.csv (terrain, trees, rocks, plants)
 
-Dresses the map. Gameplay shapes (lanes, hills, bases, where trees stand) stay in code;
-this only says what they look like. Missing packs fall back to plain shapes.
+Dresses the map. Gameplay shapes (lanes, mesas, bases, where trees stand) stay in code;
+this only says what they look like. Missing packs fall back to plain colors/shapes.
+
+The ground is one sculpted terrain: flat lanes and bases, low dunes between the lanes,
+flat-topped mesas (the hills), and mountains around the edge. It's painted with four layers.
 
 | Kind | What it is | Scale | Count |
 |---|---|---|---|
-| Ground, Lane, Base, Hill | Albedo texture (+ Normal) for that surface | Size of one texture tile | - |
+| TerrainSand | Texture (+ Normal) for open ground | Size of one texture tile | - |
+| TerrainLane | Texture for the three lanes | Tile size | - |
+| TerrainRock | Texture for steep slopes (mesa sides, mountains) | Tile size | - |
+| TerrainBase | Texture for the base floors | Tile size | - |
+| Pad | Texture for the raised build pads | Tile size | - |
 | Tree | Models for the groves (several rows = mixed) | Size multiplier | - |
-| BorderTree | The forest outside the map | Size multiplier | How many |
-| Rock | Big rocks on hill rims and in the rough | Size multiplier | How many |
+| BorderTree | Trees on the ridges outside the map | Size multiplier | How many |
+| Rock | Big rocks on mesa rims and in the rough | Size multiplier | How many |
+| MountainRock | Boulders on the mountains outside the map | Size multiplier | How many |
 | LaneStone | Stones and pebbles along lane edges | Size multiplier | How many |
 | Grass, Plant, Flower | Ground cover off the lanes (flowers in patches) | Size multiplier | How many |
 
-Fewer Grass/Plant counts make the game run faster on slower PCs.
+Tint (optional): three numbers "R G B" that recolor a texture, e.g. `1.2 1 0.8` for warmer.
+Lower Grass/Plant counts make the game run faster on slower PCs.
 
 ## Fog of war and terrain
 

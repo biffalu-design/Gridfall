@@ -5,6 +5,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Core/GridfallContent.h"
 #include "Engine/Texture.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -59,6 +60,7 @@ AGridfallArena::AGridfallArena()
 	Sun->SetupAttachment(Root);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetRelativeRotation(FRotator(-50.f, -60.f, 0.f));
+	Sun->SetLightColor(FLinearColor(1.f, 0.92f, 0.8f)); // hot, slightly golden desert sun
 	Sun->SetAtmosphereSunLight(true);
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
@@ -72,9 +74,9 @@ AGridfallArena::AGridfallArena()
 	// A light haze for depth; thin enough not to wash out the overhead view.
 	HeightFog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("HeightFog"));
 	HeightFog->SetupAttachment(Root);
-	HeightFog->SetFogDensity(0.0015f);
+	HeightFog->SetFogDensity(0.0006f);
 	HeightFog->SetFogHeightFalloff(0.05f);
-	HeightFog->SetFogInscatteringColor(FLinearColor(0.45f, 0.55f, 0.7f));
+	HeightFog->SetFogInscatteringColor(FLinearColor(0.75f, 0.62f, 0.45f)); // warm desert dust
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -103,29 +105,20 @@ void AGridfallArena::BuildBlockout()
 		return;
 	}
 
-	// Ground, with its top surface at Z = 0, plus a wide skirt under the forest around the map.
-	ApplyGround(AddBox(FVector(0.f, 0.f, -110.f), FVector(MapSize.X + 16000.f, MapSize.Y + 16000.f, 100.f), FLinearColor(0.12f, 0.14f, 0.11f)),
-		TEXT("Ground"), FLinearColor(0.8f, 0.8f, 0.8f));
-	ApplyGround(AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.16f, 0.17f, 0.17f)), TEXT("Ground"));
-
-	// Lane floors, so the three lanes read clearly.
-	const float LaneLength = MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f;
-	for (int32 Lane = 0; Lane < 3; ++Lane)
+	// Invisible flat ground at Z = 0, only so tumbling wreckage has something to land on.
+	if (UStaticMeshComponent* Floor = AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X + 4000.f, MapSize.Y + 4000.f, 100.f), FLinearColor::Black))
 	{
-		ApplyGround(AddBox(FVector(LaneCenters[Lane], 0.f, 0.f), FVector(LaneWidth, LaneLength, 2.f), FLinearColor(0.22f, 0.23f, 0.24f)), TEXT("Lane"));
+		Floor->SetHiddenInGame(true);
 	}
 
-	// Weather over the middle of the side lanes: fog on the left (cold and grey), acid rain on the right (sickly yellow).
-	ApplyGround(AddBox(FVector(LaneCenters[0], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.27f, 0.28f, 0.31f)),
-		TEXT("Lane"), FLinearColor(0.75f, 0.82f, 0.95f));
-	ApplyGround(AddBox(FVector(LaneCenters[2], 0.f, 2.f), FVector(LaneWidth, WeatherHalfLength * 2.f, 2.f), FLinearColor(0.23f, 0.25f, 0.18f)),
-		TEXT("Lane"), FLinearColor(0.95f, 1.f, 0.55f));
+	// Hills first: the terrain, trees and props all sit on them.
+	BuildHills();
+	BuildTerrain();
 
 	// Team bases at the south (Team A) and north (Team B) ends. Cores are spawned by the game mode.
 	BuildBase(EGridfallTeam::A);
 	BuildBase(EGridfallTeam::B);
 
-	BuildHills();
 	BuildTrees();
 	BuildScatter();
 }
@@ -195,7 +188,7 @@ AGridfallArena* AGridfallArena::Find(const UWorld* World)
 
 void AGridfallArena::BuildHills()
 {
-	// Test hills, mirrored north-south so both teams get the same map.
+	// Desert mesas, mirrored north-south so both teams get the same map.
 	// Most sit in the rough ground between lanes; a couple give high ground in the middle lane.
 	// Center X, Center Y, Radius, Height.
 	const FVector4f Layout[] =
@@ -220,11 +213,186 @@ void AGridfallArena::BuildHills()
 			Hill.Height = Entry.W;
 			Hills.Add(Hill);
 
-			// A sphere squashed into a mound, centred on the ground so only its top half shows.
-			ApplyGround(AddShape(SphereMesh, FVector(Hill.Center.X, Hill.Center.Y, 0.f),
-				FVector(Hill.Radius * 2.f, Hill.Radius * 2.f, Hill.Height * 2.f), FLinearColor(0.24f, 0.25f, 0.22f)), TEXT("Hill"));
+			// Invisible, for wreckage to bounce off; the terrain mesh is what you see.
+			if (UStaticMeshComponent* Collider = AddShape(SphereMesh, FVector(Hill.Center.X, Hill.Center.Y, 0.f),
+				FVector(Hill.Radius * 1.6f, Hill.Radius * 1.6f, Hill.Height * 2.f), FLinearColor::Black))
+			{
+				Collider->SetHiddenInGame(true);
+			}
 		}
 	}
+}
+
+float AGridfallArena::GetDuneHeight(const FVector2D& Point) const
+{
+	// How far from the nearest lane edge or base: dunes fade in over 600 units.
+	float Clearance = TNumericLimits<float>::Max();
+	for (const float LaneX : LaneCenters)
+	{
+		Clearance = FMath::Min(Clearance, FMath::Abs(Point.X - LaneX) - LaneWidth * 0.5f);
+	}
+	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
+	Clearance = FMath::Min(Clearance, FloorFront - FMath::Abs(Point.Y));
+	const float Fade = FMath::SmoothStep(0.f, 600.f, Clearance);
+	if (Fade <= 0.f)
+	{
+		return 0.f;
+	}
+	// Long wind-blown ripples plus some lumpiness. Mirrored like the rest of the map.
+	const FVector2D P(Point.X, FMath::Abs(Point.Y));
+	const float Ripples = FMath::PerlinNoise2D(FVector2D(P.X * 0.00035f, P.Y * 0.0011f));
+	const float Lumps = FMath::PerlinNoise2D(P * 0.0009f + FVector2D(31.7f, 12.3f));
+	return Fade * FMath::Max(0.f, 40.f + Ripples * 45.f + Lumps * 25.f);
+}
+
+float AGridfallArena::GetMountainHeight(const FVector2D& Point) const
+{
+	// Distance outside the playable rectangle.
+	const FVector2D Half = MapSize * 0.5f;
+	const float OutX = FMath::Max(0.f, FMath::Abs(Point.X) - Half.X);
+	const float OutY = FMath::Max(0.f, FMath::Abs(Point.Y) - Half.Y);
+	const float Outside = FMath::Sqrt(OutX * OutX + OutY * OutY);
+	if (Outside <= 0.f)
+	{
+		return 0.f;
+	}
+	// Rocky ridges that start just past the edge and climb into mountains.
+	const float Rise = FMath::SmoothStep(200.f, 4500.f, Outside);
+	const float Ridges = 1.f - FMath::Abs(FMath::PerlinNoise2D(Point * 0.00025f));
+	const float Detail = FMath::PerlinNoise2D(Point * 0.0012f + FVector2D(7.1f, 3.9f));
+	return Rise * (900.f + Ridges * 1400.f + Detail * 160.f);
+}
+
+FLinearColor AGridfallArena::GetTerrainPaint(const FVector2D& Point, float Slope) const
+{
+	// Lanes: packed dirt with ragged edges.
+	float Lane = 0.f;
+	const float LaneHalfLength = (MapSize.Y - (BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f) * 2.f) * 0.5f;
+	const float Wobble = FMath::PerlinNoise2D(Point * 0.004f) * 180.f;
+	for (const float LaneX : LaneCenters)
+	{
+		const float Edge = LaneWidth * 0.5f + Wobble - FMath::Abs(Point.X - LaneX);
+		Lane = FMath::Max(Lane, FMath::SmoothStep(-150.f, 150.f, Edge) * (FMath::Abs(Point.Y) <= LaneHalfLength + 600.f ? 1.f : 0.f));
+	}
+
+	// Base floors: across the whole width at each end of the map.
+	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
+	const bool bInsideX = FMath::Abs(Point.X) < MapSize.X * 0.5f - 200.f;
+	const float Base = bInsideX ? FMath::SmoothStep(-100.f, 200.f, FMath::Abs(Point.Y) - FloorFront + Wobble * 0.5f) *
+		(FMath::Abs(Point.Y) < MapSize.Y * 0.5f - 100.f ? 1.f : 0.f) : 0.f;
+
+	// Rock on steep slopes (mesa sides, mountains), with a little noise so it isn't a clean line.
+	const float Rock = FMath::Clamp(FMath::SmoothStep(0.18f, 0.45f, Slope) + FMath::PerlinNoise2D(Point * 0.002f) * 0.15f, 0.f, 1.f);
+
+	return FLinearColor(Lane * (1.f - Base), Rock, Base, 1.f);
+}
+
+void AGridfallArena::BuildTerrain()
+{
+	// A grid over the map plus a wide border of mountains.
+	constexpr float Spacing = 160.f;
+	constexpr float Border = 9000.f;
+	const FVector2D Min = -MapSize * 0.5f - FVector2D(Border);
+	const int32 CountX = FMath::CeilToInt((MapSize.X + Border * 2.f) / Spacing) + 1;
+	const int32 CountY = FMath::CeilToInt((MapSize.Y + Border * 2.f) / Spacing) + 1;
+
+	auto HeightAt = [this](float X, float Y)
+	{
+		return GetGroundHeight(FVector(X, Y, 0.f));
+	};
+
+	TArray<FVector> Vertices;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FLinearColor> Colors;
+	TArray<FProcMeshTangent> Tangents;
+	Vertices.Reserve(CountX * CountY);
+	Normals.Reserve(CountX * CountY);
+	UVs.Reserve(CountX * CountY);
+	Colors.Reserve(CountX * CountY);
+	Tangents.Reserve(CountX * CountY);
+
+	for (int32 IndexY = 0; IndexY < CountY; ++IndexY)
+	{
+		for (int32 IndexX = 0; IndexX < CountX; ++IndexX)
+		{
+			const float X = Min.X + IndexX * Spacing;
+			const float Y = Min.Y + IndexY * Spacing;
+			const float Z = HeightAt(X, Y);
+			Vertices.Add(FVector(X, Y, Z));
+
+			// Normal from the slope of the height function.
+			const float DX = HeightAt(X + Spacing, Y) - HeightAt(X - Spacing, Y);
+			const float DY = HeightAt(X, Y + Spacing) - HeightAt(X, Y - Spacing);
+			const FVector Normal = FVector(-DX, -DY, 2.f * Spacing).GetSafeNormal();
+			Normals.Add(Normal);
+			Tangents.Add(FProcMeshTangent(FVector(2.f * Spacing, 0.f, DX).GetSafeNormal(), false));
+			UVs.Add(FVector2D(X, Y) / 100.f);
+			Colors.Add(GetTerrainPaint(FVector2D(X, Y), 1.f - Normal.Z));
+		}
+	}
+
+	TArray<int32> Triangles;
+	Triangles.Reserve((CountX - 1) * (CountY - 1) * 6);
+	for (int32 IndexY = 0; IndexY < CountY - 1; ++IndexY)
+	{
+		for (int32 IndexX = 0; IndexX < CountX - 1; ++IndexX)
+		{
+			const int32 A = IndexY * CountX + IndexX;
+			const int32 B = A + 1;
+			const int32 C = A + CountX;
+			const int32 D = C + 1;
+			// Unreal draws triangles that are clockwise as seen by the camera. From above, +X is
+			// up the screen and +Y to the right, so A -> B (x+1) -> C (y+1) is clockwise: faces point up.
+			Triangles.Append({ A, B, C, B, D, C });
+		}
+	}
+
+	Terrain = NewObject<UProceduralMeshComponent>(this, TEXT("Terrain"));
+	Terrain->SetupAttachment(Root);
+	Terrain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Terrain->SetCanEverAffectNavigation(false);
+	Terrain->bUseAsyncCooking = true;
+	Terrain->RegisterComponent();
+	Terrain->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, false);
+
+	// The layered terrain material from Update.bat, with this map's textures.
+	UMaterialInterface* TerrainBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallTerrain.M_GridfallTerrain"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!TerrainBase)
+	{
+		UMaterialInstanceDynamic* Plain = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
+		Plain->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.42f, 0.33f, 0.22f));
+		Terrain->SetMaterial(0, Plain);
+		return;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainBase, this);
+	const TCHAR* const Layers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base") };
+	// Plain colors used when a layer's texture is missing.
+	const FLinearColor FallbackColors[] =
+	{
+		FLinearColor(0.62f, 0.48f, 0.32f), FLinearColor(0.45f, 0.38f, 0.30f),
+		FLinearColor(0.48f, 0.36f, 0.27f), FLinearColor(0.40f, 0.40f, 0.40f),
+	};
+	for (int32 LayerIndex = 0; LayerIndex < UE_ARRAY_COUNT(Layers); ++LayerIndex)
+	{
+		const FString Layer = Layers[LayerIndex];
+		const TArray<const FGridfallEnvironmentSpec*> Specs = GridfallContent::GetEnvironment(TEXT("Terrain") + Layer);
+		UTexture* Albedo = Specs.Num() > 0 ? Cast<UTexture>(Specs[0]->Asset.TryLoad()) : nullptr;
+		if (!Albedo)
+		{
+			Material->SetVectorParameterValue(FName(Layer + TEXT("Tint")), FallbackColors[LayerIndex]);
+			continue;
+		}
+		Material->SetTextureParameterValue(FName(Layer + TEXT("Albedo")), Albedo);
+		Material->SetVectorParameterValue(FName(Layer + TEXT("Tint")), Specs[0]->Tint);
+		if (UTexture* Normal = Cast<UTexture>(Specs[0]->Normal.TryLoad()))
+		{
+			Material->SetTextureParameterValue(FName(Layer + TEXT("Normal")), Normal);
+		}
+		Material->SetScalarParameterValue(FName(Layer + TEXT("Tile")), FMath::Max(Specs[0]->Scale, 50.f));
+	}
+	Terrain->SetMaterial(0, Material);
 }
 
 void AGridfallArena::BuildTrees()
@@ -232,16 +400,17 @@ void AGridfallArena::BuildTrees()
 	// Groves: Center X, Center Y, Radius, tree count. Mirrored north-south like the hills.
 	const FVector4f Groves[] =
 	{
-		FVector4f(-3500.f,  800.f, 700.f, 10.f),
-		FVector4f( 3500.f,  800.f, 700.f, 10.f),
-		FVector4f(-3500.f, 5300.f, 650.f,  9.f),
-		FVector4f( 3500.f, 5300.f, 650.f,  9.f),
-		FVector4f(-1300.f, 7000.f, 450.f,  5.f),
-		FVector4f( 1500.f, 1800.f, 400.f,  4.f),
-		FVector4f(-7000.f, 3400.f, 500.f,  6.f),
-		FVector4f( 7000.f, 3400.f, 500.f,  6.f),
-		FVector4f(-9900.f, 5600.f, 550.f,  6.f),
-		FVector4f( 9900.f, 5600.f, 550.f,  6.f),
+		// Semi-desert: small, loose clumps rather than forests.
+		FVector4f(-3500.f,  800.f, 900.f, 6.f),
+		FVector4f( 3500.f,  800.f, 900.f, 6.f),
+		FVector4f(-3500.f, 5300.f, 800.f, 5.f),
+		FVector4f( 3500.f, 5300.f, 800.f, 5.f),
+		FVector4f(-1300.f, 7000.f, 500.f, 3.f),
+		FVector4f( 1500.f, 1800.f, 450.f, 3.f),
+		FVector4f(-7000.f, 3400.f, 600.f, 4.f),
+		FVector4f( 7000.f, 3400.f, 600.f, 4.f),
+		FVector4f(-9900.f, 5600.f, 650.f, 4.f),
+		FVector4f( 9900.f, 5600.f, 650.f, 4.f),
 	};
 
 	// Real tree models, if the pack is on this PC.
@@ -276,7 +445,7 @@ void AGridfallArena::BuildTrees()
 				bool bCrowded = false;
 				for (const FVector2D& Other : Spots)
 				{
-					bCrowded |= FVector2D::Distance(Other, Spot) < 200.f;
+					bCrowded |= FVector2D::Distance(Other, Spot) < 320.f;
 				}
 				if (!bCrowded)
 				{
@@ -335,17 +504,19 @@ void AGridfallArena::BuildTrees()
 
 float AGridfallArena::GetGroundHeight(const FVector& Location) const
 {
+	const FVector2D Point(Location.X, Location.Y);
 	float Height = 0.f;
 	for (const FGridfallHill& Hill : Hills)
 	{
-		const float Distance = FVector2D::Distance(FVector2D(Location.X, Location.Y), Hill.Center);
+		const float Distance = FVector2D::Distance(Point, Hill.Center);
 		if (Distance < Hill.Radius)
 		{
+			// A mesa: a flat top over the inner half, then steep rocky sides.
 			const float Fraction = Distance / Hill.Radius;
-			Height = FMath::Max(Height, Hill.Height * FMath::Sqrt(1.f - Fraction * Fraction));
+			Height = FMath::Max(Height, Hill.Height * (1.f - FMath::SmoothStep(0.5f, 1.f, Fraction)));
 		}
 	}
-	return Height;
+	return Height + GetDuneHeight(Point) + GetMountainHeight(Point);
 }
 
 int32 AGridfallArena::FindTreeOnLine(const FVector& From, const FVector& To) const
@@ -488,7 +659,7 @@ UMaterialInstanceDynamic* AGridfallArena::MakeGroundMaterial(const TCHAR* Kind, 
 		Material->SetTextureParameterValue(TEXT("Normal"), Normal);
 	}
 	Material->SetScalarParameterValue(TEXT("TileSize"), FMath::Max(Specs[0]->Scale, 50.f));
-	Material->SetVectorParameterValue(TEXT("Tint"), Tint);
+	Material->SetVectorParameterValue(TEXT("Tint"), Tint * Specs[0]->Tint);
 	return Material;
 }
 
@@ -616,8 +787,9 @@ void AGridfallArena::BuildScatter()
 		});
 	}
 
-	// A forest all around the outside of the map.
-	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(TEXT("BorderTree")))
+	// Trees and boulders on the ridges and mountains all around the outside of the map.
+	for (const TCHAR* Kind : { TEXT("BorderTree"), TEXT("MountainRock") })
+	for (const FGridfallEnvironmentSpec* Spec : GridfallContent::GetEnvironment(Kind))
 	{
 		ScatterMesh(*Spec, Random, true, [Half](FRandomStream& Rand, FVector2D& Out)
 		{
@@ -637,22 +809,53 @@ void AGridfallArena::BuildScatter()
 void AGridfallArena::BuildBase(EGridfallTeam Team)
 {
 	const FLinearColor Color = GridfallTeams::GetTeamColor(Team);
-	const float Side = (Team == EGridfallTeam::A) ? 1.f : -1.f;
-	const float FloorFront = MapSize.Y * 0.5f - BuildAreaInsetFromEdge - BuildAreaSize.Y * 0.5f - 300.f;
-	const float FloorDepth = MapSize.Y * 0.5f - FloorFront;
 
-	// Base floor across the whole width.
-	ApplyGround(AddBox(FVector(0.f, Side * (FloorFront + FloorDepth * 0.5f), 0.f), FVector(MapSize.X - 400.f, FloorDepth, 20.f), Color * 0.3f),
-		TEXT("Base"), FMath::Lerp(FLinearColor::White, Color, 0.15f));
+	// The base floor itself is painted onto the terrain. Build areas are raised pads with glowing team edges.
+	UMaterialInterface* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallSurface.M_GridfallSurface"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInstanceDynamic* EdgeGlow = nullptr;
+	if (Surface)
+	{
+		EdgeGlow = UMaterialInstanceDynamic::Create(Surface, this);
+		EdgeGlow->SetVectorParameterValue(TEXT("Color"), Color * 0.2f);
+		EdgeGlow->SetVectorParameterValue(TEXT("Emissive"), Color);
+		EdgeGlow->SetScalarParameterValue(TEXT("EmissiveStrength"), 8.f);
+		EdgeGlow->SetScalarParameterValue(TEXT("Metallic"), 0.f);
+		EdgeGlow->SetScalarParameterValue(TEXT("Roughness"), 0.5f);
+	}
 
 	// One build area per lane. A building's units fight in the lane in front of it.
+	constexpr float EdgeWidth = 40.f;
+	constexpr float EdgeHeight = 6.f;
 	for (int32 Slot = 0; Slot < 3; ++Slot)
 	{
 		const FBox2D Area = GetBuildArea(Team, Slot);
 		const FVector2D AreaCenter = Area.GetCenter();
 		const FVector2D AreaSize = Area.GetSize();
-		ApplyGround(AddBox(FVector(AreaCenter.X, AreaCenter.Y, 20.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight - 20.f), Color * 0.6f),
-			TEXT("Base"), FMath::Lerp(FLinearColor::White, Color, 0.55f));
+		ApplyGround(AddBox(FVector(AreaCenter.X, AreaCenter.Y, 0.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight), Color * 0.6f),
+			TEXT("Pad"), FMath::Lerp(FLinearColor::White, Color, 0.12f));
+
+		// Four light strips around the rim.
+		const FVector Top(AreaCenter.X, AreaCenter.Y, BuildHeight);
+		const FVector Strips[4][2] =
+		{
+			{ Top + FVector(0.f, -AreaSize.Y * 0.5f + EdgeWidth * 0.5f, 0.f), FVector(AreaSize.X, EdgeWidth, EdgeHeight) },
+			{ Top + FVector(0.f,  AreaSize.Y * 0.5f - EdgeWidth * 0.5f, 0.f), FVector(AreaSize.X, EdgeWidth, EdgeHeight) },
+			{ Top + FVector(-AreaSize.X * 0.5f + EdgeWidth * 0.5f, 0.f, 0.f), FVector(EdgeWidth, AreaSize.Y, EdgeHeight) },
+			{ Top + FVector( AreaSize.X * 0.5f - EdgeWidth * 0.5f, 0.f, 0.f), FVector(EdgeWidth, AreaSize.Y, EdgeHeight) },
+		};
+		for (const auto& Strip : Strips)
+		{
+			UStaticMeshComponent* Edge = AddBox(Strip[0], Strip[1], Color);
+			if (Edge && EdgeGlow)
+			{
+				Edge->SetMaterial(0, EdgeGlow);
+			}
+			if (Edge)
+			{
+				Edge->SetCastShadow(false);
+			}
+		}
 	}
 }
 

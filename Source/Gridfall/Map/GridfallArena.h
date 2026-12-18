@@ -13,6 +13,7 @@ class USkyLightComponent;
 class USkyAtmosphereComponent;
 class UExponentialHeightFogComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
 struct FGridfallEnvironmentSpec;
 
@@ -118,6 +119,21 @@ private:
 	void BuildHills();
 	void BuildTrees();
 
+	/**
+	 * One continuous sculpted ground mesh for the whole map and the mountains around it,
+	 * painted sand / lane / rock / base by the terrain material (Data/Environment.csv Terrain* rows).
+	 */
+	void BuildTerrain();
+
+	/** The terrain's layer weights at a spot: R lane, G rock, B base floor (sand where all are 0). */
+	FLinearColor GetTerrainPaint(const FVector2D& Point, float Slope) const;
+
+	/** Gentle desert dunes, kept flat on lanes and bases so the battle lines stay clean. */
+	float GetDuneHeight(const FVector2D& Point) const;
+
+	/** Mountains rising outside the playable area. */
+	float GetMountainHeight(const FVector2D& Point) const;
+
 	/** Grass, plants, flowers, rocks and the forest around the map, from Data/Environment.csv. Looks only. */
 	void BuildScatter();
 
@@ -178,6 +194,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena")
 	TObjectPtr<UExponentialHeightFogComponent> HeightFog;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> Terrain;
 
 	/** One instanced component per scattered mesh (thousands of copies, drawn cheaply). */
 	UPROPERTY(Transient)

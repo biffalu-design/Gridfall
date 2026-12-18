@@ -26,7 +26,8 @@ public class Gridfall : ModuleRules
 			"SlateCore",
 			"DeveloperSettings",
 			"RenderCore",
-			"Niagara"
+			"Niagara",
+			"ProceduralMeshComponent"
 		});
 	}
 }

@@ -179,6 +179,7 @@ struct FGridfallEnvironmentSpec
 	FSoftObjectPath Normal;  // ground kinds: normal map
 	float Scale = 1.f;       // ground: texture tile size; meshes: size multiplier
 	int32 Count = 0;         // scattered meshes: how many on the whole map
+	FLinearColor Tint = FLinearColor::White; // ground kinds: color multiplier
 };
 
 /**
