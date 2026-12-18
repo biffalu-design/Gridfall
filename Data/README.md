@@ -300,3 +300,22 @@ energy comes only from StartingEnergy and EnergyIncome in Combat.csv.
 - Rows that start with `#` are ignored, which is handy for parking ideas.
 - If you describe something the game can't do yet (a new ability, a new
   kind of card), write it in Notes and tell Claude.
+
+## Sandbox (testing units)
+
+Click **Sandbox** at the top right during a match. Bots, Core waves and building spawns
+pause, every unit is cleared, the fog of war is lifted, and the camera jumps to the middle
+lane. On the right:
+
+- Pick **your unit** and the **enemy unit** with < and >, and how many squads with - and +.
+- **Spawn both sides** (or one side). They start a little apart, walk up to each other and
+  fight exactly as in a match. Spawn more at any time. **Clear all units** wipes the field.
+- **Stats** panel (left of it): change the selected unit's Health, Armor, Shield, Damage,
+  Attack Interval, Range, Aggro Range, Move Speed, Accuracy, Splash, Evasion, Sight, Ability
+  Damage and Ability Cooldown with - and +. Units already fighting change instantly.
+  Click the title to switch between your unit and the enemy unit.
+- Changes last until you stop playing. **Save these stats to Units.csv** writes them into the
+  spreadsheet (close it in Excel first). Then push it with GitHub Desktop as usual.
+
+Combat.csv `SandboxCenterY` (default 4500) and `SandboxGap` (2400) set where the two sides spawn.
+Click **Exit Sandbox** to carry on with the match.

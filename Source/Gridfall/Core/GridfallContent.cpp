@@ -1162,3 +1162,272 @@ FString GridfallContent::GetAbilityText(const FGridfallUnitSpec& Spec, const TCH
 	const FString* Text = Spec.AbilitySettings.Find(FString(Key).ToLower());
 	return Text ? *Text : FString();
 }
+
+// ---------------------------------------------------------------------------
+// Sandbox stat tuning
+
+namespace
+{
+	struct FTunableStat
+	{
+		const TCHAR* Name;     // shown in the sandbox
+		const TCHAR* Column;   // Units.csv column, or the AbilitySettings key for ability stats
+		bool bAbility;         // lives in AbilitySettings
+		float Step;            // one click
+		bool bPercent;         // Step is a fraction of the current value (at least 1)
+		float Min;
+		float Max;
+	};
+
+	const FTunableStat TunableStats[] =
+	{
+		{ TEXT("Health"),          TEXT("Health"),         false, 0.1f,  true,  1.f,   100000.f },
+		{ TEXT("Armor"),           TEXT("Armor"),          false, 1.f,   false, 0.f,   500.f },
+		{ TEXT("Shield"),          TEXT("Shield"),         false, 10.f,  false, 0.f,   100000.f },
+		{ TEXT("Damage"),          TEXT("Damage"),         false, 0.1f,  true,  0.f,   100000.f },
+		{ TEXT("Attack Interval"), TEXT("AttackInterval"), false, 0.05f, false, 0.05f, 60.f },
+		{ TEXT("Range"),           TEXT("Range"),          false, 50.f,  false, 30.f,  10000.f },
+		{ TEXT("Aggro Range"),     TEXT("AggroRange"),     false, 100.f, false, 100.f, 10000.f },
+		{ TEXT("Move Speed"),      TEXT("MoveSpeed"),      false, 20.f,  false, 0.f,   3000.f },
+		{ TEXT("Accuracy %"),      TEXT("Accuracy"),       false, 5.f,   false, 0.f,   100.f },
+		{ TEXT("Splash Radius"),   TEXT("SplashRadius"),   false, 20.f,  false, 0.f,   3000.f },
+		{ TEXT("Evasion %"),       TEXT("Evasion"),        false, 5.f,   false, 0.f,   95.f },
+		{ TEXT("Sight"),           TEXT("Sight"),          false, 100.f, false, 100.f, 10000.f },
+		{ TEXT("Ability Damage"),  TEXT("Damage"),         true,  0.1f,  true,  0.f,   100000.f },
+		{ TEXT("Ability Cooldown"),TEXT("Cooldown"),       true,  0.5f,  false, 0.f,   600.f },
+	};
+
+	FString FormatStatNumber(float Value)
+	{
+		if (FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.001f))
+		{
+			return FString::FromInt(FMath::RoundToInt(Value));
+		}
+		FString Text = FString::Printf(TEXT("%.3f"), Value);
+		while (Text.EndsWith(TEXT("0")))
+		{
+			Text.LeftChopInline(1);
+		}
+		if (Text.EndsWith(TEXT(".")))
+		{
+			Text.LeftChopInline(1);
+		}
+		return Text;
+	}
+
+	FString CsvEscape(const FString& Cell)
+	{
+		int32 Unused = 0;
+		if (Cell.FindChar(TEXT(','), Unused) || Cell.FindChar(TEXT('"'), Unused) || Cell.FindChar(TEXT('\n'), Unused) || Cell.FindChar(TEXT(';'), Unused))
+		{
+			return TEXT("\"") + Cell.Replace(TEXT("\""), TEXT("\"\"")) + TEXT("\"");
+		}
+		return Cell;
+	}
+
+	/** Sets Key=Value inside an AbilitySettings cell, keeping the other pieces as written. */
+	FString SetSettingInCell(const FString& Cell, const FString& Key, const FString& Value)
+	{
+		TArray<FString> Pieces;
+		Cell.ParseIntoArray(Pieces, TEXT(","), true);
+		bool bFound = false;
+		for (FString& Piece : Pieces)
+		{
+			FString Left;
+			FString Right;
+			if (Piece.Split(TEXT("="), &Left, &Right) && Left.TrimStartAndEnd().Equals(Key, ESearchCase::IgnoreCase))
+			{
+				Piece = Left.TrimStartAndEnd() + TEXT("=") + Value;
+				bFound = true;
+			}
+			else
+			{
+				Piece = Piece.TrimStartAndEnd();
+			}
+		}
+		if (!bFound)
+		{
+			Pieces.Add(Key + TEXT("=") + Value);
+		}
+		return FString::Join(Pieces, TEXT(", "));
+	}
+}
+
+int32 GridfallContent::GetTunableStatCount()
+{
+	return UE_ARRAY_COUNT(TunableStats);
+}
+
+FString GridfallContent::GetTunableStatName(int32 Stat)
+{
+	return (Stat >= 0 && Stat < GetTunableStatCount()) ? FString(TunableStats[Stat].Name) : FString();
+}
+
+float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
+{
+	switch (Stat)
+	{
+	case 0:  return Spec.MaxHealth;
+	case 1:  return Spec.MaxArmor;
+	case 2:  return Spec.MaxShield;
+	case 3:  return Spec.Damage;
+	case 4:  return Spec.AttackInterval;
+	case 5:  return Spec.Range;
+	case 6:  return Spec.AggroRange;
+	case 7:  return Spec.MoveSpeed;
+	case 8:  return Spec.Accuracy;
+	case 9:  return Spec.SplashRadius;
+	case 10: return Spec.Evasion;
+	case 11: return Spec.Sight;
+	case 12: return SettingNumber(Spec.AbilitySettings, TEXT("Damage"), 0.f);
+	case 13: return SettingNumber(Spec.AbilitySettings, TEXT("Cooldown"), 0.f);
+	default: return 0.f;
+	}
+}
+
+void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float Value)
+{
+	if (Stat < 0 || Stat >= GetTunableStatCount())
+	{
+		return;
+	}
+	const FTunableStat& Info = TunableStats[Stat];
+	Value = FMath::Clamp(Value, Info.Min, Info.Max);
+	switch (Stat)
+	{
+	case 0:  Spec.MaxHealth = Value; break;
+	case 1:  Spec.MaxArmor = Value; break;
+	case 2:  Spec.MaxShield = Value; break;
+	case 3:  Spec.Damage = Value; break;
+	case 4:  Spec.AttackInterval = Value; break;
+	case 5:  Spec.Range = Value; break;
+	case 6:  Spec.AggroRange = Value; break;
+	case 7:  Spec.MoveSpeed = Value; break;
+	case 8:  Spec.Accuracy = Value; break;
+	case 9:  Spec.SplashRadius = Value; break;
+	case 10: Spec.Evasion = Value; break;
+	case 11: Spec.Sight = Value; break;
+	case 12:
+		Spec.AbilitySettings.Add(TEXT("damage"), FormatStatNumber(Value));
+		Spec.AbilityDamage = Value;
+		break;
+	case 13:
+		Spec.AbilitySettings.Add(TEXT("cooldown"), FormatStatNumber(Value));
+		Spec.AbilityCooldown = Value;
+		break;
+	default:
+		break;
+	}
+}
+
+float GridfallContent::StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int32 Direction)
+{
+	if (Stat < 0 || Stat >= GetTunableStatCount())
+	{
+		return 0.f;
+	}
+	const FTunableStat& Info = TunableStats[Stat];
+	const float Current = GetTunableStat(Spec, Stat);
+	float Step = Info.Step;
+	if (Info.bPercent)
+	{
+		Step = FMath::Max(1.f, FMath::RoundToFloat(FMath::Abs(Current) * Info.Step));
+	}
+	SetTunableStat(Spec, Stat, Current + Step * static_cast<float>(FMath::Sign(Direction)));
+	return GetTunableStat(Spec, Stat);
+}
+
+FGridfallUnitSpec* GridfallContent::FindUnitMutable(int32 UnitType)
+{
+	GetUnitSpecs(); // makes sure the Data folder is loaded
+	TArray<FGridfallUnitSpec>& Specs = Store().Units;
+	return Specs.IsValidIndex(UnitType) ? &Specs[UnitType] : nullptr;
+}
+
+bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutMessage)
+{
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), TEXT("Units.csv"));
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *Path))
+	{
+		OutMessage = TEXT("Couldn't open Data/Units.csv.");
+		return false;
+	}
+	TArray<TArray<FString>> Rows = ParseCsv(Text);
+	if (Rows.Num() == 0)
+	{
+		OutMessage = TEXT("Data/Units.csv is empty.");
+		return false;
+	}
+
+	// Columns by name (adds any that are missing, e.g. Evasion in an older file).
+	TArray<FString>& Header = Rows[0];
+	auto ColumnIndex = [&Header](const FString& Name)
+	{
+		for (int32 Index = 0; Index < Header.Num(); ++Index)
+		{
+			if (Header[Index].Equals(Name, ESearchCase::IgnoreCase))
+			{
+				return Index;
+			}
+		}
+		return Header.Add(Name);
+	};
+	const int32 NameColumn = ColumnIndex(TEXT("Name"));
+	int32 RowIndex = INDEX_NONE;
+	for (int32 Index = 1; Index < Rows.Num(); ++Index)
+	{
+		if (Rows[Index].IsValidIndex(NameColumn) && Rows[Index][NameColumn].Equals(Spec.Name, ESearchCase::IgnoreCase))
+		{
+			RowIndex = Index;
+			break;
+		}
+	}
+	if (RowIndex == INDEX_NONE)
+	{
+		OutMessage = FString::Printf(TEXT("%s isn't in Data/Units.csv."), *Spec.Name);
+		return false;
+	}
+
+	for (int32 Stat = 0; Stat < GetTunableStatCount(); ++Stat)
+	{
+		const FTunableStat& Info = TunableStats[Stat];
+		const FString Value = FormatStatNumber(GetTunableStat(Spec, Stat));
+		const int32 Column = ColumnIndex(Info.bAbility ? TEXT("AbilitySettings") : Info.Column);
+		TArray<FString>& Row = Rows[RowIndex];
+		while (Row.Num() <= Column)
+		{
+			Row.Add(FString());
+		}
+		if (Info.bAbility)
+		{
+			// Only ability numbers the unit actually uses.
+			if (Spec.AbilitySettings.Contains(FString(Info.Column).ToLower()))
+			{
+				Row[Column] = SetSettingInCell(Row[Column], Info.Column, Value);
+			}
+		}
+		else
+		{
+			Row[Column] = Value;
+		}
+	}
+
+	FString Out;
+	for (const TArray<FString>& Row : Rows)
+	{
+		TArray<FString> Cells;
+		for (const FString& Cell : Row)
+		{
+			Cells.Add(CsvEscape(Cell));
+		}
+		Out += FString::Join(Cells, TEXT(",")) + TEXT("\r\n");
+	}
+	if (!FFileHelper::SaveStringToFile(Out, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OutMessage = TEXT("Couldn't write Data/Units.csv. Close it in Excel and try again.");
+		return false;
+	}
+	OutMessage = FString::Printf(TEXT("Saved %s's stats to Data/Units.csv."), *Spec.Name);
+	return true;
+}

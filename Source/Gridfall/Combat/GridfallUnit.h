@@ -56,6 +56,9 @@ public:
 	void SetLaneOffset(float InOffset) { LaneOffset = InOffset; bLaneOffsetSet = true; }
 	int32 GetLane() const { return Lane; }
 
+	/** Server only. Sandbox: takes the (just edited) tunable stats from its unit type, keeping its health fraction. */
+	void SandboxRefreshStats();
+
 	/** Server only. Applies a picked upgrade to this living unit (if it's for this squad member). */
 	void ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade);
 

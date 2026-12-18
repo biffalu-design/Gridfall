@@ -58,6 +58,170 @@ FBox2D AGridfallHUD::GetActionButtonRect(int32 Button, const FVector2D& Viewport
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + ButtonSize.X, Top + ButtonSize.Y));
 }
 
+FBox2D AGridfallHUD::GetSandboxRect(int32 Element, const FVector2D& ViewportSize)
+{
+	const float Width = 330.f;
+	const float Left = ViewportSize.X - Width - 24.f;
+	const float Top = 80.f;
+	auto Box = [](float X, float Y, float W, float H) { return FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)); };
+	const float Small = 38.f;
+	switch (Element)
+	{
+	case SandboxToggle:     return Box(ViewportSize.X - 180.f - 24.f, 24.f, 180.f, 42.f);
+	case SandboxYourPrev:   return Box(Left, Top + 26.f, Small, Small);
+	case SandboxYourNext:   return Box(Left + Width - Small, Top + 26.f, Small, Small);
+	case SandboxYourLess:   return Box(Left, Top + 70.f, Small, Small);
+	case SandboxYourMore:   return Box(Left + Width - Small, Top + 70.f, Small, Small);
+	case SandboxEnemyPrev:  return Box(Left, Top + 146.f, Small, Small);
+	case SandboxEnemyNext:  return Box(Left + Width - Small, Top + 146.f, Small, Small);
+	case SandboxEnemyLess:  return Box(Left, Top + 190.f, Small, Small);
+	case SandboxEnemyMore:  return Box(Left + Width - Small, Top + 190.f, Small, Small);
+	case SandboxSpawnBoth:  return Box(Left, Top + 250.f, Width, 42.f);
+	case SandboxSpawnYours: return Box(Left, Top + 300.f, Width * 0.5f - 5.f, 42.f);
+	case SandboxSpawnEnemy: return Box(Left + Width * 0.5f + 5.f, Top + 300.f, Width * 0.5f - 5.f, 42.f);
+	case SandboxClear:      return Box(Left, Top + 350.f, Width, 42.f);
+	default:                return Box(Left - 12.f, Top - 12.f, Width + 24.f, 416.f); // SandboxPanel
+	}
+}
+
+FBox2D AGridfallHUD::GetStatEditorRect(int32 Element, const FVector2D& ViewportSize)
+{
+	// Left of the sandbox panel.
+	const float Width = 300.f;
+	const float Left = ViewportSize.X - 330.f - 24.f - 24.f - Width - 12.f;
+	const float Top = 80.f;
+	const float RowHeight = 28.f;
+	const float RowsTop = Top + 50.f;
+	const int32 StatCount = GridfallContent::GetTunableStatCount();
+	auto Box = [](float X, float Y, float W, float H) { return FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)); };
+	if (Element == StatEditSide)
+	{
+		return Box(Left, Top, Width, 38.f);
+	}
+	if (Element == StatSave)
+	{
+		return Box(Left, RowsTop + StatCount * RowHeight + 8.f, Width, 38.f);
+	}
+	if (Element == StatPanel)
+	{
+		return Box(Left - 12.f, Top - 12.f, Width + 24.f, (RowsTop - Top) + StatCount * RowHeight + 70.f);
+	}
+	const int32 Stat = (Element - StatMinusBase) / 2;
+	const bool bPlus = ((Element - StatMinusBase) % 2) == 1;
+	const float Y = RowsTop + Stat * RowHeight;
+	return Box(bPlus ? Left + Width - 30.f : Left + Width - 66.f, Y, 30.f, RowHeight - 4.f);
+}
+
+void AGridfallHUD::DrawStatEditor()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
+	UFont* Font = GEngine->GetSmallFont();
+	const int32 UnitType = PC->GetSandboxUnit(PC->GetSandboxEditSide());
+	const FGridfallUnitSpec* Unit = GridfallContent::FindUnit(UnitType);
+	if (!Unit)
+	{
+		return;
+	}
+
+	const FBox2D Panel = GetStatEditorRect(StatPanel, Viewport);
+	DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
+
+	const bool bEnemySide = PC->GetSandboxEditSide() == 1;
+	const FBox2D SideRect = GetStatEditorRect(StatEditSide, Viewport);
+	DrawRect(bEnemySide ? FLinearColor(0.30f, 0.10f, 0.08f, 0.95f) : FLinearColor(0.08f, 0.22f, 0.30f, 0.95f),
+		SideRect.Min.X, SideRect.Min.Y, SideRect.GetSize().X, SideRect.GetSize().Y);
+	DrawText(FString::Printf(TEXT("Stats: %s  (%s, click to switch)"), *Unit->Name, bEnemySide ? TEXT("enemy") : TEXT("yours")),
+		FLinearColor::White, SideRect.Min.X + 8.f, SideRect.Min.Y + 11.f, Font, 1.05f);
+
+	const FLinearColor ButtonColor(0.15f, 0.25f, 0.32f, 0.95f);
+	for (int32 Stat = 0; Stat < GridfallContent::GetTunableStatCount(); ++Stat)
+	{
+		const FBox2D Minus = GetStatEditorRect(StatMinusBase + Stat * 2, Viewport);
+		const FBox2D Plus = GetStatEditorRect(StatMinusBase + Stat * 2 + 1, Viewport);
+		const float Value = GridfallContent::GetTunableStat(*Unit, Stat);
+		const FString ValueText = FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.001f)
+			? FString::FromInt(FMath::RoundToInt(Value)) : FString::Printf(TEXT("%.2f"), Value);
+		DrawText(GridfallContent::GetTunableStatName(Stat), FLinearColor(0.75f, 0.8f, 0.85f), SideRect.Min.X, Minus.Min.Y + 5.f, Font, 1.f);
+		DrawText(ValueText, FLinearColor::White, SideRect.Min.X + 150.f, Minus.Min.Y + 5.f, Font, 1.05f);
+		DrawRect(ButtonColor, Minus.Min.X, Minus.Min.Y, Minus.GetSize().X, Minus.GetSize().Y);
+		DrawRect(ButtonColor, Plus.Min.X, Plus.Min.Y, Plus.GetSize().X, Plus.GetSize().Y);
+		DrawText(TEXT("-"), FLinearColor::White, Minus.Min.X + 11.f, Minus.Min.Y + 3.f, Font, 1.2f);
+		DrawText(TEXT("+"), FLinearColor::White, Plus.Min.X + 10.f, Plus.Min.Y + 3.f, Font, 1.2f);
+	}
+
+	const FBox2D Save = GetStatEditorRect(StatSave, Viewport);
+	DrawRect(FLinearColor(0.10f, 0.30f, 0.22f, 0.95f), Save.Min.X, Save.Min.Y, Save.GetSize().X, Save.GetSize().Y);
+	DrawText(TEXT("Save these stats to Units.csv"), FLinearColor::White, Save.Min.X + 10.f, Save.Min.Y + 11.f, Font, 1.05f);
+}
+
+void AGridfallHUD::DrawSandbox()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (!PC || !MatchState)
+	{
+		return;
+	}
+	const bool bSandbox = MatchState->IsSandbox();
+	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
+	UFont* Font = GEngine->GetSmallFont();
+
+	auto Button = [this, &Viewport, Font](int32 Element, const FString& Label, const FLinearColor& Fill)
+	{
+		const FBox2D Rect = GetSandboxRect(Element, Viewport);
+		DrawRect(Fill, Rect.Min.X, Rect.Min.Y, Rect.GetSize().X, Rect.GetSize().Y);
+		float TextWidth = 0.f;
+		float TextHeight = 0.f;
+		GetTextSize(Label, TextWidth, TextHeight, Font, 1.1f);
+		DrawText(Label, FLinearColor::White, Rect.GetCenter().X - TextWidth * 0.5f, Rect.GetCenter().Y - TextHeight * 0.5f, Font, 1.1f);
+	};
+
+	Button(SandboxToggle, bSandbox ? TEXT("Exit Sandbox") : TEXT("Sandbox"),
+		bSandbox ? FLinearColor(0.45f, 0.18f, 0.08f, 0.92f) : FLinearColor(0.12f, 0.12f, 0.16f, 0.85f));
+	if (!bSandbox)
+	{
+		return;
+	}
+
+	const FBox2D Panel = GetSandboxRect(SandboxPanel, Viewport);
+	DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.85f), Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
+
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	const FLinearColor Arrow(0.15f, 0.25f, 0.32f, 0.95f);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const int32 Prev = Side == 0 ? SandboxYourPrev : SandboxEnemyPrev;
+		const FBox2D PrevRect = GetSandboxRect(Prev, Viewport);
+		const FBox2D LessRect = GetSandboxRect(Prev + 2, Viewport);
+		const FLinearColor TeamColor = Side == 0 ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
+		DrawText(Side == 0 ? TEXT("Your unit") : TEXT("Enemy unit"), TeamColor, PrevRect.Min.X, PrevRect.Min.Y - 22.f, Font, 1.1f);
+
+		const int32 UnitType = PC->GetSandboxUnit(Side);
+		const FString UnitName = Units.IsValidIndex(UnitType)
+			? FString::Printf(TEXT("%s  (T%d)"), *Units[UnitType].Name, Units[UnitType].Tier) : TEXT("-");
+		Button(Prev, TEXT("<"), Arrow);
+		Button(Prev + 1, TEXT(">"), Arrow);
+		DrawText(UnitName, FLinearColor::White, PrevRect.Max.X + 12.f, PrevRect.Min.Y + 9.f, Font, 1.15f);
+
+		Button(Prev + 2, TEXT("-"), Arrow);
+		Button(Prev + 3, TEXT("+"), Arrow);
+		const int32 SquadSize = Units.IsValidIndex(UnitType) ? Units[UnitType].SquadSize : 1;
+		const int32 Count = PC->GetSandboxCount(Side);
+		const FString CountText = SquadSize > 1
+			? FString::Printf(TEXT("%d squads (%d units)"), Count, Count * SquadSize)
+			: FString::Printf(TEXT("%d units"), Count);
+		DrawText(CountText, FLinearColor(0.8f, 0.85f, 0.9f), LessRect.Max.X + 12.f, LessRect.Min.Y + 9.f, Font, 1.1f);
+	}
+
+	Button(SandboxSpawnBoth, TEXT("Spawn both sides"), FLinearColor(0.10f, 0.30f, 0.22f, 0.95f));
+	Button(SandboxSpawnYours, TEXT("Spawn yours"), FLinearColor(0.08f, 0.22f, 0.30f, 0.95f));
+	Button(SandboxSpawnEnemy, TEXT("Spawn enemy"), FLinearColor(0.30f, 0.10f, 0.08f, 0.95f));
+	Button(SandboxClear, TEXT("Clear all units"), FLinearColor(0.22f, 0.22f, 0.24f, 0.95f));
+
+	DrawStatEditor();
+}
+
 FBox2D AGridfallHUD::GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize)
 {
 	const FVector2D ChoiceSize(300.f, 170.f);
@@ -81,6 +245,7 @@ void AGridfallHUD::DrawHUD()
 	DrawTopPanel();
 	DrawCards();
 	DrawActionButtons();
+	DrawSandbox();
 	DrawUpgradeChoices();
 	DrawSelectedBuilding();
 	DrawResult();
@@ -91,7 +256,8 @@ void AGridfallHUD::DrawFog()
 	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
 	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
 	const AGridfallPlayerState* Me = PlayerOwner ? PlayerOwner->GetPlayerState<AGridfallPlayerState>() : nullptr;
-	if (!Vision || !Arena || !Me || !Vision->HasGrid() || Me->GetTeam() == EGridfallTeam::None)
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (!Vision || !Arena || !Me || !Vision->HasGrid() || Me->GetTeam() == EGridfallTeam::None || (MatchState && MatchState->IsSandbox()))
 	{
 		return;
 	}

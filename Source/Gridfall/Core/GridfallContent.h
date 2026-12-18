@@ -274,6 +274,28 @@ namespace GridfallContent
 	GRIDFALL_API float GetSetting(const TMap<FString, FString>& Settings, const TCHAR* Key, float Default);
 	GRIDFALL_API FString GetSettingText(const TMap<FString, FString>& Settings, const TCHAR* Key);
 
+	// ------------------------------------------------------------------
+	// Sandbox stat tuning: stats you can change live, and saving them back.
+	// ------------------------------------------------------------------
+
+	/** How many stats the sandbox can tune (Health, Armor, ... Ability Cooldown). */
+	GRIDFALL_API int32 GetTunableStatCount();
+	/** Display name of a tunable stat. */
+	GRIDFALL_API FString GetTunableStatName(int32 Stat);
+	GRIDFALL_API float GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat);
+	GRIDFALL_API void SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float Value);
+	/** One click's worth of change: Direction +1 or -1. Returns the new value. */
+	GRIDFALL_API float StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int32 Direction);
+
+	/** The live (changeable) stats of a unit type, for the sandbox. */
+	GRIDFALL_API FGridfallUnitSpec* FindUnitMutable(int32 UnitType);
+
+	/**
+	 * Writes a unit type's tunable stats into its row of Data/Units.csv, keeping
+	 * everything else in the file. OutMessage says what happened.
+	 */
+	GRIDFALL_API bool SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutMessage);
+
 	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
 	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);
 

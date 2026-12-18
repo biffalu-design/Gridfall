@@ -1,5 +1,7 @@
 #include "Map/GridfallVision.h"
 
+#include "Core/GridfallGameState.h"
+
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCombatant.h"
 #include "Combat/GridfallCore.h"
@@ -351,11 +353,14 @@ void UGridfallVisionSubsystem::UpdateLocalHiding()
 	const APlayerController* LocalPlayer = CurrentWorld->GetFirstPlayerController();
 	const AGridfallPlayerState* LocalState = LocalPlayer ? LocalPlayer->GetPlayerState<AGridfallPlayerState>() : nullptr;
 	const EGridfallTeam LocalTeam = LocalState ? LocalState->GetTeam() : EGridfallTeam::None;
+	// Sandbox: everything is visible so you can watch the fight.
+	const AGridfallGameState* MatchState = CurrentWorld->GetGameState<AGridfallGameState>();
+	const bool bSandbox = MatchState && MatchState->IsSandbox();
 
 	for (TActorIterator<AGridfallCombatant> It(CurrentWorld); It; ++It)
 	{
 		AGridfallCombatant* Other = *It;
 		const bool bEnemy = LocalTeam != EGridfallTeam::None && Other->GetTeam() != LocalTeam && Other->GetTeam() != EGridfallTeam::None;
-		Other->SetFogHidden(bEnemy && !CanTeamSee(LocalTeam, Other));
+		Other->SetFogHidden(bEnemy && !bSandbox && !CanTeamSee(LocalTeam, Other));
 	}
 }

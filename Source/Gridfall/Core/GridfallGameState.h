@@ -16,6 +16,12 @@ public:
 
 	bool IsMatchOver() const { return WinningTeam != EGridfallTeam::None; }
 
+	/** Sandbox: bots, Core waves and buildings stop; players spawn units by hand to test them. */
+	bool IsSandbox() const { return bSandbox; }
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	bool bSandbox = false;
+
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	EGridfallTeam WinningTeam = EGridfallTeam::None;
 };

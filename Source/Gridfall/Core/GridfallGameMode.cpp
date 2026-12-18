@@ -4,6 +4,7 @@
 #include "Camera/GridfallCameraPawn.h"
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallDeployables.h"
 #include "Combat/GridfallNeutral.h"
 #include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
@@ -332,6 +333,86 @@ bool AGridfallGameMode::TryUpgradeCore(AGridfallPlayerState* Player, FString& Ou
 	Player->SpendEnergy(Cost);
 	Core->ApplyCoreUpgrade();
 	return true;
+}
+
+void AGridfallGameMode::SetSandbox(bool bOn)
+{
+	if (AGridfallGameState* MatchState = GetGameState<AGridfallGameState>())
+	{
+		MatchState->bSandbox = bOn;
+	}
+	ClearUnits();
+	BroadcastMessage(bOn ? TEXT("Sandbox on: bots, waves and buildings are paused. Pick units on the right and spawn them.")
+		: TEXT("Sandbox off: the match carries on."));
+}
+
+void AGridfallGameMode::SandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnitMutable(UnitType);
+	if (!MatchState || !MatchState->IsSandbox() || !UnitSpec)
+	{
+		return;
+	}
+	GridfallContent::StepTunableStat(*UnitSpec, Stat, Direction);
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetUnitType() == UnitType)
+		{
+			It->SandboxRefreshStats();
+		}
+	}
+}
+
+bool AGridfallGameMode::SandboxSaveStats(int32 UnitType, FString& OutMessage)
+{
+	const FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnit(UnitType);
+	if (!UnitSpec)
+	{
+		OutMessage = TEXT("No such unit.");
+		return false;
+	}
+	return GridfallContent::SaveUnitStats(*UnitSpec, OutMessage);
+}
+
+void AGridfallGameMode::ClearUnits()
+{
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		It->Destroy();
+	}
+	for (TActorIterator<AGridfallMine> It(GetWorld()); It; ++It)
+	{
+		It->Destroy();
+	}
+	for (TActorIterator<AGridfallFlare> It(GetWorld()); It; ++It)
+	{
+		It->Destroy();
+	}
+}
+
+void AGridfallGameMode::SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!Player || !MatchState || !MatchState->IsSandbox() || !GridfallContent::FindUnit(UnitType))
+	{
+		return;
+	}
+	const EGridfallTeam MyTeam = Player->GetTeam() == EGridfallTeam::B ? EGridfallTeam::B : EGridfallTeam::A;
+	const EGridfallTeam SpawnTeam = bEnemy ? (MyTeam == EGridfallTeam::A ? EGridfallTeam::B : EGridfallTeam::A) : MyTeam;
+
+	// The middle lane, south of the river. Team A (south) starts at the south end of the test area.
+	const float CenterY = GridfallContent::GetRule(TEXT("SandboxCenterY"), 4500.f);
+	const float HalfGap = GridfallContent::GetRule(TEXT("SandboxGap"), 2400.f) * 0.5f;
+	const float Side = SpawnTeam == EGridfallTeam::A ? 1.f : -1.f;
+	const int32 Squads = FMath::Clamp(Count, 1, 30);
+	for (int32 Index = 0; Index < Squads; ++Index)
+	{
+		const float Column = static_cast<float>(Index % 5) - 2.f;
+		const float Row = static_cast<float>(Index / 5);
+		const FVector Origin(Column * 380.f, CenterY + Side * (HalfGap + Row * 320.f), 0.f);
+		AGridfallUnit::SpawnSquad(GetWorld(), SpawnTeam, UnitType, 1.f, bEnemy ? nullptr : Player, Origin, 0.f, 1);
+	}
 }
 
 int32 AGridfallGameMode::GetTierUnlockCost(const AGridfallPlayerState* Player)

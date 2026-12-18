@@ -6,4 +6,5 @@ void AGridfallGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGridfallGameState, WinningTeam);
+	DOREPLIFETIME(AGridfallGameState, bSandbox);
 }

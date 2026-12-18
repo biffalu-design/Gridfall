@@ -23,6 +23,33 @@ public:
 	static constexpr int32 ButtonUnlockTier = 3;
 	static constexpr int32 ActionButtonCount = 4;
 
+	/** Sandbox button (top right) and panel elements. */
+	static constexpr int32 SandboxToggle = 0;
+	static constexpr int32 SandboxYourPrev = 1;
+	static constexpr int32 SandboxYourNext = 2;
+	static constexpr int32 SandboxYourLess = 3;
+	static constexpr int32 SandboxYourMore = 4;
+	static constexpr int32 SandboxEnemyPrev = 5;
+	static constexpr int32 SandboxEnemyNext = 6;
+	static constexpr int32 SandboxEnemyLess = 7;
+	static constexpr int32 SandboxEnemyMore = 8;
+	static constexpr int32 SandboxSpawnBoth = 9;
+	static constexpr int32 SandboxSpawnYours = 10;
+	static constexpr int32 SandboxSpawnEnemy = 11;
+	static constexpr int32 SandboxClear = 12;
+	static constexpr int32 SandboxElementCount = 13;
+	static constexpr int32 SandboxPanel = 13; // the whole panel's background
+
+	/** Sandbox stat editor: side toggle, save button, the panel, and a -/+ pair per stat. */
+	static constexpr int32 StatEditSide = 0;
+	static constexpr int32 StatSave = 1;
+	static constexpr int32 StatPanel = 2;
+	static constexpr int32 StatMinusBase = 10; // stat N: minus = 10 + 2N, plus = 11 + 2N
+	static FBox2D GetStatEditorRect(int32 Element, const FVector2D& ViewportSize);
+
+	/** Screen rectangle of a sandbox element. Shared with the player controller for clicks. */
+	static FBox2D GetSandboxRect(int32 Element, const FVector2D& ViewportSize);
+
 	/** Screen rectangle of an action button. Shared with the player controller for clicks. */
 	static FBox2D GetActionButtonRect(int32 Button, const FVector2D& ViewportSize);
 
@@ -35,6 +62,8 @@ private:
 
 	void DrawCards();
 	void DrawActionButtons();
+	void DrawSandbox();
+	void DrawStatEditor();
 	void DrawUpgradeChoices();
 	void DrawUnitLevels(float Y);
 	void DrawTopPanel();

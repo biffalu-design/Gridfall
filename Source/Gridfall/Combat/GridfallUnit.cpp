@@ -143,6 +143,31 @@ void AGridfallUnit::OnRep_UnitType()
 	ApplySpec();
 }
 
+void AGridfallUnit::SandboxRefreshStats()
+{
+	const FGridfallUnitSpec* Base = GridfallContent::FindUnit(UnitType);
+	if (!Base || !bHasSpec || !IsAlive())
+	{
+		return;
+	}
+	for (int32 Stat = 0; Stat < GridfallContent::GetTunableStatCount(); ++Stat)
+	{
+		GridfallContent::SetTunableStat(Spec, Stat, GridfallContent::GetTunableStat(*Base, Stat));
+	}
+	// New maximums; current values keep the same fraction.
+	auto Rescale = [](float& Value, float& ValueMax, float NewMax)
+	{
+		const float Fraction = ValueMax > 0.f ? Value / ValueMax : 1.f;
+		ValueMax = NewMax;
+		Value = NewMax * Fraction;
+	};
+	Rescale(Health, MaxHealth, FMath::Max(1.f, Spec.MaxHealth * PowerScale));
+	Rescale(Armor, MaxArmor, Spec.MaxArmor * PowerScale);
+	Rescale(Shield, MaxShield, Spec.MaxShield * PowerScale);
+	Health = FMath::Max(Health, 1.f);
+	UpdateBars();
+}
+
 void AGridfallUnit::OnRep_DomeUp()
 {
 	UpdateDomeVisual();
@@ -600,6 +625,28 @@ void AGridfallUnit::MarchAlongLane(float DeltaSeconds)
 		SetLaneOffset(FMath::FRandRange(-1.f, 1.f) * GridfallContent::GetRule(TEXT("LaneSpread"), 1600.f));
 	}
 	MarchPoint = Arena->GetLaneMarchPoint(Team, Lane, GetActorLocation(), LaneOffset);
+
+	// Sandbox: no marching on the enemy base. Head for the nearest enemy unit instead, or wait.
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (MatchState && MatchState->IsSandbox())
+	{
+		const AGridfallUnit* Nearest = nullptr;
+		double NearestDistance = TNumericLimits<double>::Max();
+		for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+		{
+			const AGridfallUnit* Other = *It;
+			if (Other->IsAlive() && Other->GetTeam() != Team && Other->GetTeam() != EGridfallTeam::None)
+			{
+				const double Distance = FVector::Dist2D(Other->GetActorLocation(), GetActorLocation());
+				if (Distance < NearestDistance)
+				{
+					Nearest = Other;
+					NearestDistance = Distance;
+				}
+			}
+		}
+		MarchPoint = Nearest ? Nearest->GetActorLocation() : GetActorLocation();
+	}
 	if (!Spec.bHealer)
 	{
 		TickExtraAbilities(nullptr, TNumericLimits<float>::Max());

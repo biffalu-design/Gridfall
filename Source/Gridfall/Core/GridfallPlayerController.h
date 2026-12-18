@@ -42,6 +42,12 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientShowMessage(const FString& Message);
 
+	/** Sandbox panel picks: [0] = your side, [1] = the enemy side. */
+	int32 GetSandboxUnit(int32 Side) const { return SandboxUnits[Side == 0 ? 0 : 1]; }
+	int32 GetSandboxCount(int32 Side) const { return SandboxCounts[Side == 0 ? 0 : 1]; }
+	/** Which side's unit the stat editor is changing: 0 = yours, 1 = the enemy's. */
+	int32 GetSandboxEditSide() const { return SandboxEditSide; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -67,8 +73,26 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerUnlockTier();
 
+	UFUNCTION(Server, Reliable)
+	void ServerSetSandbox(bool bOn);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSandboxSpawn(int32 UnitType, int32 Count, bool bEnemy);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSandboxClear();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSandboxSaveStats(int32 UnitType);
+
 private:
 	void HandleLeftClick();
+
+	/** Clicks on the Sandbox button and panel. Returns true if the click was used. */
+	bool HandleSandboxClick();
 	bool GetMouseGroundLocation(FVector& OutLocation) const;
 	int32 GetCardUnderMouse() const;
 	int32 GetChoiceUnderMouse(int32 ChoiceCount) const;
@@ -79,6 +103,9 @@ private:
 
 	int32 SelectedHandIndex = INDEX_NONE;
 	int32 LevelUpHandIndex = INDEX_NONE;
+	int32 SandboxUnits[2] = { 0, 0 };
+	int32 SandboxCounts[2] = { 1, 1 };
+	int32 SandboxEditSide = 0;
 	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;
 
 	FString StatusMessage;

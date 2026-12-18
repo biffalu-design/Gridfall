@@ -123,7 +123,7 @@ void AGridfallBuilding::Tick(float DeltaSeconds)
 	}
 
 	const AGridfallGameState* GameState = GetWorld()->GetGameState<AGridfallGameState>();
-	if (GameState && GameState->IsMatchOver())
+	if (GameState && (GameState->IsMatchOver() || GameState->IsSandbox()))
 	{
 		return;
 	}

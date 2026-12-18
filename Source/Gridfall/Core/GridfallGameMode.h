@@ -55,6 +55,24 @@ public:
 	 */
 	bool TryUnlockTier(AGridfallPlayerState* Player, FString& OutReason);
 
+	/** Sandbox: turns it on or off. Either way the field is cleared of units. */
+	void SetSandbox(bool bOn);
+
+	/**
+	 * Sandbox: spawns Count squads of UnitType in the middle lane, for the player's
+	 * team or (bEnemy) the other team. The two sides start a little apart and close in.
+	 */
+	void SandboxSpawn(AGridfallPlayerState* Player, int32 UnitType, int32 Count, bool bEnemy);
+
+	/** Sandbox: one +/- click on a unit type's stat. Living units of that type change right away. */
+	void SandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);
+
+	/** Sandbox: writes a unit type's current stats into Data/Units.csv. */
+	bool SandboxSaveStats(int32 UnitType, FString& OutMessage);
+
+	/** Removes every unit, mine and flare. */
+	void ClearUnits();
+
 	/** Energy to unlock the player's next tier, or -1 if they have every tier. */
 	static int32 GetTierUnlockCost(const AGridfallPlayerState* Player);
 

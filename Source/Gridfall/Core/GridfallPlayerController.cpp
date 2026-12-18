@@ -3,6 +3,7 @@
 #include "Combat/GridfallBuilding.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
+#include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
 #include "Engine/World.h"
@@ -103,6 +104,12 @@ void AGridfallPlayerController::HandleLeftClick()
 		return;
 	}
 	const TArray<int32>& Hand = Me->GetHand();
+
+	// Sandbox button and panel.
+	if (HandleSandboxClick())
+	{
+		return;
+	}
 
 	// 0. Picking an upgrade from a Level Up card?
 	if (Hand.IsValidIndex(LevelUpHandIndex))
@@ -403,6 +410,156 @@ void AGridfallPlayerController::ServerUnlockTier_Implementation()
 	else
 	{
 		ClientShowMessage(Reason);
+	}
+}
+
+bool AGridfallPlayerController::HandleSandboxClick()
+{
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	int32 ViewportX = 0;
+	int32 ViewportY = 0;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return false;
+	}
+	GetViewportSize(ViewportX, ViewportY);
+	const FVector2D Viewport(ViewportX, ViewportY);
+	const FVector2D Mouse(MouseX, MouseY);
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	const bool bSandbox = MatchState && MatchState->IsSandbox();
+
+	if (AGridfallHUD::GetSandboxRect(AGridfallHUD::SandboxToggle, Viewport).IsInside(Mouse))
+	{
+		ServerSetSandbox(!bSandbox);
+		if (!bSandbox && GetPawn())
+		{
+			// Look at the test area in the middle lane.
+			const FVector Here = GetPawn()->GetActorLocation();
+			GetPawn()->SetActorLocation(FVector(0.f, GridfallContent::GetRule(TEXT("SandboxCenterY"), 4500.f), Here.Z));
+		}
+		return true;
+	}
+	if (!bSandbox)
+	{
+		return false;
+	}
+
+	// Stat editor (left of the sandbox panel).
+	const int32 StatCount = GridfallContent::GetTunableStatCount();
+	const int32 EditUnit = SandboxUnits[SandboxEditSide];
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatEditSide, Viewport).IsInside(Mouse))
+	{
+		SandboxEditSide = 1 - SandboxEditSide;
+		return true;
+	}
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatSave, Viewport).IsInside(Mouse))
+	{
+		ServerSandboxSaveStats(EditUnit);
+		return true;
+	}
+	for (int32 Stat = 0; Stat < StatCount; ++Stat)
+	{
+		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2, Viewport).IsInside(Mouse))
+		{
+			ServerSandboxAdjustStat(EditUnit, Stat, -1);
+			return true;
+		}
+		if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatMinusBase + Stat * 2 + 1, Viewport).IsInside(Mouse))
+		{
+			ServerSandboxAdjustStat(EditUnit, Stat, 1);
+			return true;
+		}
+	}
+	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatPanel, Viewport).IsInside(Mouse))
+	{
+		return true;
+	}
+
+	int32 Element = INDEX_NONE;
+	for (int32 Index = 1; Index < AGridfallHUD::SandboxElementCount; ++Index)
+	{
+		if (AGridfallHUD::GetSandboxRect(Index, Viewport).IsInside(Mouse))
+		{
+			Element = Index;
+			break;
+		}
+	}
+	if (Element == INDEX_NONE)
+	{
+		// Clicks elsewhere on the panel do nothing (and don't place cards under it).
+		return AGridfallHUD::GetSandboxRect(AGridfallHUD::SandboxPanel, Viewport).IsInside(Mouse);
+	}
+
+	const int32 UnitCount = GridfallContent::GetUnitSpecs().Num();
+	auto Cycle = [UnitCount](int32& Unit, int32 Step)
+	{
+		if (UnitCount > 0)
+		{
+			Unit = (Unit + Step + UnitCount) % UnitCount;
+		}
+	};
+	switch (Element)
+	{
+	case AGridfallHUD::SandboxYourPrev:   Cycle(SandboxUnits[0], -1); break;
+	case AGridfallHUD::SandboxYourNext:   Cycle(SandboxUnits[0], 1); break;
+	case AGridfallHUD::SandboxYourLess:   SandboxCounts[0] = FMath::Max(1, SandboxCounts[0] - 1); break;
+	case AGridfallHUD::SandboxYourMore:   SandboxCounts[0] = FMath::Min(30, SandboxCounts[0] + 1); break;
+	case AGridfallHUD::SandboxEnemyPrev:  Cycle(SandboxUnits[1], -1); break;
+	case AGridfallHUD::SandboxEnemyNext:  Cycle(SandboxUnits[1], 1); break;
+	case AGridfallHUD::SandboxEnemyLess:  SandboxCounts[1] = FMath::Max(1, SandboxCounts[1] - 1); break;
+	case AGridfallHUD::SandboxEnemyMore:  SandboxCounts[1] = FMath::Min(30, SandboxCounts[1] + 1); break;
+	case AGridfallHUD::SandboxSpawnBoth:
+		ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false);
+		ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true);
+		break;
+	case AGridfallHUD::SandboxSpawnYours: ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false); break;
+	case AGridfallHUD::SandboxSpawnEnemy: ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true); break;
+	case AGridfallHUD::SandboxClear:      ServerSandboxClear(); break;
+	default: break;
+	}
+	return true;
+}
+
+void AGridfallPlayerController::ServerSetSandbox_Implementation(bool bOn)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->SetSandbox(bOn);
+	}
+}
+
+void AGridfallPlayerController::ServerSandboxSpawn_Implementation(int32 UnitType, int32 Count, bool bEnemy)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->SandboxSpawn(GetGridfallPlayerState(), UnitType, Count, bEnemy);
+	}
+}
+
+void AGridfallPlayerController::ServerSandboxAdjustStat_Implementation(int32 UnitType, int32 Stat, int32 Direction)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->SandboxAdjustStat(UnitType, Stat, Direction);
+	}
+}
+
+void AGridfallPlayerController::ServerSandboxSaveStats_Implementation(int32 UnitType)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		FString Message;
+		GameMode->SandboxSaveStats(UnitType, Message);
+		ClientShowMessage(Message);
+	}
+}
+
+void AGridfallPlayerController::ServerSandboxClear_Implementation()
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->ClearUnits();
 	}
 }
 
