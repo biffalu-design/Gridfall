@@ -1,5 +1,5 @@
 Level,Cost,SpawnInterval,Units,Description,Notes
-1,0,20,"The Trio, Enforcer",Trio + Enforcer every 20s,Starting level. Claude's first-draft numbers.
-2,200,18,"The Trio, Enforcer, Enforcer",Trio + 2 Enforcers every 18s,
-3,350,16,"The Trio, The Trio, Enforcer, Enforcer",2 Trios + 2 Enforcers every 16s,
-4,500,14,"The Trio, The Trio, Enforcer, Enforcer, Enforcer",2 Trios + 3 Enforcers every 14s,
+1,0,40,"The Trio, Enforcer",Trio + Enforcer every 40s,Starting level. Kyle: spawn rate halved (intervals doubled).
+2,200,36,"The Trio, Enforcer, Enforcer",Trio + 2 Enforcers every 36s,
+3,350,32,"The Trio, The Trio, Enforcer, Enforcer",2 Trios + 2 Enforcers every 32s,
+4,500,28,"The Trio, The Trio, Enforcer, Enforcer, Enforcer",2 Trios + 3 Enforcers every 28s,

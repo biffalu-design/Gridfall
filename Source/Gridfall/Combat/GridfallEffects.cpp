@@ -205,6 +205,11 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 		const float FullFraction = FMath::Clamp(GridfallContent::GetRule(TEXT("AccuracyFullRangeFraction"), 0.5f), 0.f, 0.99f);
 		const float Falloff = FMath::Clamp((Edge / MaxRange - FullFraction) / (1.f - FullFraction), 0.f, 1.f);
 		Chance *= FMath::Lerp(1.f, GridfallContent::GetRule(TEXT("AccuracyAtMaxRange"), 0.75f), Falloff);
+
+		// Plain distance too: long shots are harder for everyone, however long their range.
+		const float FreeDistance = GridfallContent::GetRule(TEXT("AccuracyFreeDistance"), 500.f);
+		const float LossPer1000 = GridfallContent::GetRule(TEXT("AccuracyLossPer1000"), 0.2f);
+		Chance *= FMath::Max(0.f, 1.f - LossPer1000 * FMath::Max(0.f, Edge - FreeDistance) / 1000.f);
 	}
 
 	// Moving and flying targets are harder to hit.

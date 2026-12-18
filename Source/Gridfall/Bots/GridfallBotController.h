@@ -21,7 +21,7 @@ public:
 	AGridfallBotController();
 
 	/** Server only. Creates this bot's player state and joins it to a team. */
-	void SetupBot(EGridfallTeam Team);
+	void SetupBot(EGridfallTeam Team, const FString& BotName = TEXT("Bot"));
 
 	AGridfallPlayerState* GetBotState() const { return BotState; }
 

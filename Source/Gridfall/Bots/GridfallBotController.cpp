@@ -15,7 +15,7 @@ AGridfallBotController::AGridfallBotController()
 {
 }
 
-void AGridfallBotController::SetupBot(EGridfallTeam Team)
+void AGridfallBotController::SetupBot(EGridfallTeam Team, const FString& BotName)
 {
 	if (!HasAuthority() || BotState)
 	{
@@ -29,7 +29,7 @@ void AGridfallBotController::SetupBot(EGridfallTeam Team)
 	if (BotState)
 	{
 		BotState->SetIsABot(true);
-		BotState->SetPlayerName(TEXT("Bot"));
+		BotState->SetPlayerName(BotName);
 		BotState->SetupForMatch(Team);
 	}
 }

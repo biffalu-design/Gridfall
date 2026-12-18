@@ -71,6 +71,9 @@ protected:
 	/** Server: with nothing to fight, walk up the unit's lane toward the enemy base. */
 	void MarchAlongLane(float DeltaSeconds);
 
+	/** Move speed right now: slower in the river and mud (flyers aren't affected). */
+	float GetCurrentMoveSpeed() const;
+
 	/** Server: keeps the unit on the ground as it walks over hills (flyers keep their height above it). */
 	void SnapToGround();
 

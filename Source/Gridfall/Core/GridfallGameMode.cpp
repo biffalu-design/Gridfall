@@ -80,8 +80,10 @@ void AGridfallGameMode::StartPlay()
 
 	SpawnNeutrals();
 
-	// Prototype: one bot opponent on Team B.
-	SpawnBot(EGridfallTeam::B);
+	// 2v2: the human plays on Team A with a bot ally, against two bots on Team B.
+	SpawnBot(EGridfallTeam::A, TEXT("Ally Bot"));
+	SpawnBot(EGridfallTeam::B, TEXT("Enemy Bot 1"));
+	SpawnBot(EGridfallTeam::B, TEXT("Enemy Bot 2"));
 }
 
 void AGridfallGameMode::SpawnNeutrals()
@@ -147,7 +149,7 @@ void AGridfallGameMode::OnNeutralDestroyed(int32 NeutralType, int32 SpotIndex, E
 		GrantCardEffect(KillerTeam, Spec->RewardCardId);
 		const FGridfallCardSpec* Reward = GridfallContent::FindCard(Spec->RewardCardId);
 		BroadcastMessage(FString::Printf(TEXT("%s team destroyed %s: %s"),
-			KillerTeam == EGridfallTeam::A ? TEXT("Blue") : TEXT("Orange"), *Spec->Name,
+			KillerTeam == EGridfallTeam::A ? TEXT("Cyan") : TEXT("Red"), *Spec->Name,
 			Reward ? *Reward->Description : TEXT("")));
 	}
 
@@ -343,14 +345,14 @@ void AGridfallGameMode::BroadcastMessage(const FString& Message)
 	}
 }
 
-void AGridfallGameMode::SpawnBot(EGridfallTeam Team)
+void AGridfallGameMode::SpawnBot(EGridfallTeam Team, const FString& BotName)
 {
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AGridfallBotController* Bot = GetWorld()->SpawnActor<AGridfallBotController>(AGridfallBotController::StaticClass(), FTransform::Identity, Params);
 	if (Bot)
 	{
-		Bot->SetupBot(Team);
+		Bot->SetupBot(Team, BotName);
 	}
 }
 
@@ -358,7 +360,7 @@ void AGridfallGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
 
-	// Prototype: every human plays on Team A against the bot on Team B.
+	// Prototype: every human plays on Team A (with the ally bot) against the two bots on Team B.
 	if (AGridfallPlayerState* PlayerState = NewPlayer ? NewPlayer->GetPlayerState<AGridfallPlayerState>() : nullptr)
 	{
 		PlayerState->SetupForMatch(EGridfallTeam::A);

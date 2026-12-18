@@ -71,7 +71,7 @@ public:
 private:
 	bool CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const;
 	void PlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, int32 CardId, const FVector& Location);
-	void SpawnBot(EGridfallTeam Team);
+	void SpawnBot(EGridfallTeam Team, const FString& BotName);
 	void SpawnNeutrals();
 	void SpawnNeutralAt(int32 SpotIndex);
 

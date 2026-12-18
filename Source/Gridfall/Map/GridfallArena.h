@@ -63,6 +63,15 @@ public:
 	/** Height of the ground (hills included) at a spot. */
 	float GetGroundHeight(const FVector& Location) const;
 
+	/** 0..1: how deep in the river a spot is (1 = in the water). */
+	float GetRiverAmount(const FVector2D& Point) const;
+
+	/** 0..1: how muddy a spot is. */
+	float GetMudAmount(const FVector2D& Point) const;
+
+	/** Ground units' speed multiplier here: slower wading through the river or mud (Combat.csv). */
+	float GetMoveSpeedMultiplier(const FVector& Location) const;
+
 	const TArray<FGridfallTree>& GetTrees() const { return Trees; }
 	bool IsTreeStanding(int32 Index) const { return Trees.IsValidIndex(Index) && !(DestroyedTrees.IsValidIndex(Index) && DestroyedTrees[Index]); }
 
@@ -118,6 +127,7 @@ private:
 	void BuildBase(EGridfallTeam Team);
 	void BuildHills();
 	void BuildTrees();
+	void BuildWater();
 
 	/**
 	 * One continuous sculpted ground mesh for the whole map and the mountains around it,
@@ -161,6 +171,9 @@ private:
 	void OnRep_DestroyedTrees();
 
 	TArray<FGridfallHill> Hills;
+
+	/** Mud patches: X, Y, radius. Mirrored north-south. */
+	TArray<FVector> MudPatches;
 	TArray<FGridfallTree> Trees;
 
 	/** One entry per tree, 1 once it has been destroyed. */

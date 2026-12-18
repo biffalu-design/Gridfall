@@ -67,17 +67,16 @@ void AGridfallCore::SpawnWave()
 		return;
 	}
 
-	// The team's first player owns the wave (earns its XP and decides its upgrades).
+	// One player on the team owns the wave (earns its XP and decides its upgrades): a human if there is one.
 	AGridfallPlayerState* WaveOwner = nullptr;
 	if (const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>())
 	{
 		for (APlayerState* Player : MatchState->PlayerArray)
 		{
 			AGridfallPlayerState* GridfallPlayer = Cast<AGridfallPlayerState>(Player);
-			if (GridfallPlayer && GridfallPlayer->GetTeam() == Team)
+			if (GridfallPlayer && GridfallPlayer->GetTeam() == Team && (!WaveOwner || (WaveOwner->IsABot() && !GridfallPlayer->IsABot())))
 			{
 				WaveOwner = GridfallPlayer;
-				break;
 			}
 		}
 	}

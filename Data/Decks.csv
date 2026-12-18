@@ -1,5 +1,6 @@
 Deck,Card,Copies
-Unit,Enforcer Foundry,20
+Unit,Enforcer Foundry,14
+Unit,Motor Pool,6
 # Parked while we test the Enforcer alone. Remove the # to put a card back.
 #Unit,Assembly Bay,3
 #Unit,Drone Nest,3
@@ -8,7 +9,6 @@ Unit,Enforcer Foundry,20
 #Unit,Flak Pylon,3
 #Unit,Overclock,2
 #Unit,Neural Link,2
-#Unit,Motor Pool,3
 # Resource deck parked for now: energy comes from the flat EnergyIncome in Combat.csv.
 #Resource,Power Cell,6
 #Resource,Capacitor Burst,4

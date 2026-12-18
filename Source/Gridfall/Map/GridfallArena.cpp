@@ -97,6 +97,21 @@ void AGridfallArena::BeginPlay()
 	BuildBlockout();
 }
 
+namespace
+{
+	// The river runs east-west across the middle of the map (Y = 0), winding between the lanes
+	// but crossing each lane exactly at the centre line, so neither team is closer to it.
+	constexpr float RiverHalfWidth = 380.f;
+	constexpr float RiverBankWidth = 260.f;
+	constexpr float RiverDepth = 70.f;
+	constexpr float WaterLevel = -28.f;
+
+	float RiverCenterY(float X)
+	{
+		return 420.f * FMath::Sin(X * UE_TWO_PI / 7000.f);
+	}
+}
+
 void AGridfallArena::BuildBlockout()
 {
 	if (!CubeMesh || !CylinderMesh || !SphereMesh || !ConeMesh || !ShapeMaterial)
@@ -119,8 +134,39 @@ void AGridfallArena::BuildBlockout()
 	BuildBase(EGridfallTeam::A);
 	BuildBase(EGridfallTeam::B);
 
+	BuildWater();
 	BuildTrees();
 	BuildScatter();
+}
+
+void AGridfallArena::BuildWater()
+{
+	// One flat sheet of water at water level across the river band; the terrain hides it
+	// everywhere except the river channel, which dips below it.
+	UStaticMeshComponent* Water = AddBox(FVector(0.f, 0.f, WaterLevel - 4.f), FVector(MapSize.X, 2600.f, 4.f), FLinearColor(0.05f, 0.11f, 0.12f));
+	if (!Water)
+	{
+		return;
+	}
+	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Water->SetCastShadow(false);
+
+	// Data/Environment.csv "Water": a water material from a pack, if there is one.
+	const TArray<const FGridfallEnvironmentSpec*> Specs = GridfallContent::GetEnvironment(TEXT("Water"));
+	if (UMaterialInterface* Material = Specs.Num() > 0 ? Cast<UMaterialInterface>(Specs[0]->Asset.TryLoad()) : nullptr)
+	{
+		Water->SetMaterial(0, Material);
+		return;
+	}
+	if (UMaterialInterface* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallSurface.M_GridfallSurface"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* Glossy = UMaterialInstanceDynamic::Create(Surface, this);
+		Glossy->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.08f, 0.09f));
+		Glossy->SetScalarParameterValue(TEXT("Metallic"), 0.f);
+		Glossy->SetScalarParameterValue(TEXT("Roughness"), 0.05f);
+		Water->SetMaterial(0, Glossy);
+	}
 }
 
 float AGridfallArena::GetLaneX(int32 Lane) const
@@ -201,6 +247,23 @@ void AGridfallArena::BuildHills()
 		FVector4f(-9800.f, 1500.f, 1100.f, 380.f),
 		FVector4f( 9800.f, 1500.f, 1100.f, 380.f),
 	};
+
+	// Mud: X, Y, radius. Mostly on the river banks where the lanes cross, plus a few in the open.
+	const FVector3f Mud[] =
+	{
+		FVector3f(    0.f, 1150.f, 650.f),
+		FVector3f(-7000.f, 1050.f, 600.f),
+		FVector3f( 7000.f, 1050.f, 600.f),
+		FVector3f( 1300.f, 4300.f, 480.f),
+		FVector3f(-1500.f, 9000.f, 450.f),
+		FVector3f(-5200.f, 6200.f, 500.f),
+	};
+	MudPatches.Reset();
+	for (const FVector3f& Entry : Mud)
+	{
+		MudPatches.Add(FVector(Entry.X, Entry.Y, Entry.Z));
+		MudPatches.Add(FVector(Entry.X, -Entry.Y, Entry.Z));
+	}
 
 	Hills.Reset();
 	for (const FVector4f& Entry : Layout)
@@ -284,7 +347,9 @@ FLinearColor AGridfallArena::GetTerrainPaint(const FVector2D& Point, float Slope
 	// Rock on steep slopes (mesa sides, mountains), with a little noise so it isn't a clean line.
 	const float Rock = FMath::Clamp(FMath::SmoothStep(0.18f, 0.45f, Slope) + FMath::PerlinNoise2D(Point * 0.002f) * 0.15f, 0.f, 1.f);
 
-	return FLinearColor(Lane * (1.f - Base), Rock, Base, 1.f);
+	// Alpha: 1 = normal ground, 0 = mud (mud patches and the river bed).
+	const float Wet = FMath::Max(GetMudAmount(Point), GetRiverAmount(Point));
+	return FLinearColor(Lane * (1.f - Base), Rock, Base, 1.f - Wet);
 }
 
 void AGridfallArena::BuildTerrain()
@@ -367,12 +432,13 @@ void AGridfallArena::BuildTerrain()
 		return;
 	}
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainBase, this);
-	const TCHAR* const TerrainLayers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base") };
+	const TCHAR* const TerrainLayers[] = { TEXT("Sand"), TEXT("Lane"), TEXT("Rock"), TEXT("Base"), TEXT("Mud") };
 	// Plain colors used when a layer's texture is missing.
 	const FLinearColor FallbackColors[] =
 	{
 		FLinearColor(0.62f, 0.48f, 0.32f), FLinearColor(0.45f, 0.38f, 0.30f),
 		FLinearColor(0.48f, 0.36f, 0.27f), FLinearColor(0.40f, 0.40f, 0.40f),
+		FLinearColor(0.16f, 0.11f, 0.07f),
 	};
 	for (int32 LayerIndex = 0; LayerIndex < UE_ARRAY_COUNT(TerrainLayers); ++LayerIndex)
 	{
@@ -411,6 +477,11 @@ void AGridfallArena::BuildTrees()
 		FVector4f( 7000.f, 3400.f, 600.f, 4.f),
 		FVector4f(-9900.f, 5600.f, 650.f, 4.f),
 		FVector4f( 9900.f, 5600.f, 650.f, 4.f),
+		// Clusters right in the middle lane, where the fighting happens, to block shots and sight.
+		FVector4f(-1300.f, 2800.f, 450.f, 4.f),
+		FVector4f( 1350.f, 5800.f, 450.f, 4.f),
+		FVector4f(-1250.f, 8600.f, 400.f, 3.f),
+		FVector4f( 1500.f, 2300.f, 350.f, 3.f),
 	};
 
 	// Real tree models, if the pack is on this PC.
@@ -502,6 +573,41 @@ void AGridfallArena::BuildTrees()
 	RefreshTrees();
 }
 
+
+float AGridfallArena::GetRiverAmount(const FVector2D& Point) const
+{
+	const float Across = FMath::Abs(static_cast<float>(Point.Y) - RiverCenterY(static_cast<float>(Point.X)));
+	return 1.f - FMath::SmoothStep(RiverHalfWidth, RiverHalfWidth + RiverBankWidth, Across);
+}
+
+float AGridfallArena::GetMudAmount(const FVector2D& Point) const
+{
+	float Mud = 0.f;
+	for (const FVector& Patch : MudPatches)
+	{
+		const float Distance = static_cast<float>(FVector2D::Distance(Point, FVector2D(Patch.X, Patch.Y)));
+		// Ragged edges so it doesn't look like a circle.
+		const float Edge = static_cast<float>(Patch.Z) * (1.f + 0.3f * FMath::PerlinNoise2D(Point * 0.004f + FVector2D(Patch.X, Patch.Y) * 0.001f));
+		Mud = FMath::Max(Mud, 1.f - FMath::SmoothStep(Edge * 0.75f, Edge, Distance));
+	}
+	return Mud;
+}
+
+float AGridfallArena::GetMoveSpeedMultiplier(const FVector& Location) const
+{
+	const FVector2D Point(Location.X, Location.Y);
+	float Multiplier = 1.f;
+	if (GetRiverAmount(Point) > 0.5f)
+	{
+		Multiplier = FMath::Min(Multiplier, GridfallContent::GetRule(TEXT("RiverMoveSpeed"), 0.5f));
+	}
+	if (GetMudAmount(Point) > 0.5f)
+	{
+		Multiplier = FMath::Min(Multiplier, GridfallContent::GetRule(TEXT("MudMoveSpeed"), 0.6f));
+	}
+	return FMath::Clamp(Multiplier, 0.05f, 1.f);
+}
+
 float AGridfallArena::GetGroundHeight(const FVector& Location) const
 {
 	const FVector2D Point(Location.X, Location.Y);
@@ -516,7 +622,10 @@ float AGridfallArena::GetGroundHeight(const FVector& Location) const
 			Height = FMath::Max(Height, Hill.Height * (1.f - FMath::SmoothStep(0.5f, 1.f, Fraction)));
 		}
 	}
-	return Height + GetDuneHeight(Point) + GetMountainHeight(Point);
+	// The river cuts a shallow channel (through dunes and mesa edges alike), inside the map only.
+	const float River = GetRiverAmount(Point) * (1.f - FMath::SmoothStep(MapSize.X * 0.5f - 800.f, MapSize.X * 0.5f, static_cast<float>(FMath::Abs(Point.X))));
+	const float Ground = Height + GetDuneHeight(Point) + GetMountainHeight(Point);
+	return FMath::Lerp(Ground, -RiverDepth, River);
 }
 
 int32 AGridfallArena::FindTreeOnLine(const FVector& From, const FVector& To) const
@@ -631,7 +740,7 @@ bool AGridfallArena::IsOpenGround(const FVector2D& Point, float Margin) const
 			return false;
 		}
 	}
-	return true;
+	return GetRiverAmount(Point) < 0.05f && GetMudAmount(Point) < 0.3f;
 }
 
 UMaterialInstanceDynamic* AGridfallArena::MakeGroundMaterial(const TCHAR* Kind, const FLinearColor& Tint)
@@ -877,16 +986,20 @@ void AGridfallArena::BuildLaneRoads(float LaneLength)
 		{
 			continue;
 		}
-		UHierarchicalInstancedStaticMeshComponent* Road = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
-		Road->SetMobility(EComponentMobility::Movable);
-		Road->SetupAttachment(Root);
-		Road->SetStaticMesh(Meshes[Index]);
-		Road->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Road->SetCanEverAffectNavigation(false);
-		Road->SetCastShadow(false);
-		Road->RegisterComponent();
-		Road->AddInstances(Instances[Index], false);
-		ScatterComponents.Add(Road);
+		// Plain components, not instanced: pack road materials often aren't set up for instancing
+		// (Unreal then draws them with its grey default material).
+		for (const FTransform& Piece : Instances[Index])
+		{
+			UStaticMeshComponent* Road = NewObject<UStaticMeshComponent>(this);
+			Road->SetMobility(EComponentMobility::Movable);
+			Road->SetupAttachment(Root);
+			Road->SetStaticMesh(Meshes[Index]);
+			Road->SetRelativeTransform(Piece);
+			Road->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Road->SetCanEverAffectNavigation(false);
+			Road->SetCastShadow(false);
+			Road->RegisterComponent();
+		}
 	}
 }
 

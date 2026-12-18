@@ -93,7 +93,8 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 			Origin.X + Across + FMath::FRandRange(-20.f, 20.f),
 			Origin.Y + TowardEnemy * (FrontOffset + (Member % 2) * 40.f),
 			0.f);
-		const FTransform SpawnTransform(FRotator(0.f, TowardEnemy > 0.f ? 90.f : -90.f, 0.f), SpawnLocation);
+		// The actor itself never turns; the model turns inside it (TickModel), so spawn unrotated.
+		const FTransform SpawnTransform(FRotator::ZeroRotator, SpawnLocation);
 
 		AGridfallUnit* Spawned = World->SpawnActorDeferred<AGridfallUnit>(
 			AGridfallUnit::StaticClass(), SpawnTransform, nullptr, nullptr,
@@ -419,7 +420,17 @@ void AGridfallUnit::MarchAlongLane(float DeltaSeconds)
 	}
 	FVector Direction = ToPoint.GetSafeNormal() + ComputeSeparation();
 	Direction.Z = 0.f;
-	SetActorLocation(GetActorLocation() + Direction.GetSafeNormal() * Spec.MoveSpeed * DeltaSeconds);
+	SetActorLocation(GetActorLocation() + Direction.GetSafeNormal() * GetCurrentMoveSpeed() * DeltaSeconds);
+}
+
+float AGridfallUnit::GetCurrentMoveSpeed() const
+{
+	if (bIsFlying)
+	{
+		return Spec.MoveSpeed;
+	}
+	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+	return Arena ? Spec.MoveSpeed * Arena->GetMoveSpeedMultiplier(GetActorLocation()) : Spec.MoveSpeed;
 }
 
 void AGridfallUnit::SnapToGround()
@@ -508,7 +519,7 @@ void AGridfallUnit::TickBehavior(float DeltaSeconds)
 		FVector Direction = ToTarget.GetSafeNormal() + ComputeSeparation();
 		Direction.Z = 0.f;
 		Direction = Direction.GetSafeNormal();
-		SetActorLocation(GetActorLocation() + Direction * Spec.MoveSpeed * DeltaSeconds);
+		SetActorLocation(GetActorLocation() + Direction * GetCurrentMoveSpeed() * DeltaSeconds);
 	}
 	if (EdgeDistance <= Spec.Range && AttackCooldown <= 0.f)
 	{
@@ -659,7 +670,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			}
 			else
 			{
-				SetActorLocation(GetActorLocation() + Direction * Spec.MoveSpeed * GridfallContent::ChargeSpeedMultiplier * DeltaSeconds);
+				SetActorLocation(GetActorLocation() + Direction * GetCurrentMoveSpeed() * GridfallContent::ChargeSpeedMultiplier * DeltaSeconds);
 			}
 			return true;
 		}

@@ -174,8 +174,8 @@ def create_ground_material():
 
 
 def create_terrain_material():
-    """The map's ground: four textured layers (Sand, Lane, Rock, Base) blended by the terrain
-    mesh's vertex colors (R lane, G rock, B base). Textures tile by world position."""
+    """The map's ground: five textured layers (Sand, Lane, Rock, Base, Mud) blended by the terrain
+    mesh's vertex colors (R lane, G rock, B base, alpha 0 = mud). Textures tile by world position."""
     full_path, material = new_material("M_GridfallTerrain")
     world = mel.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -2400, 0)
     mask = mel.create_material_expression(material, unreal.MaterialExpressionComponentMask, -2200, 0)
@@ -222,6 +222,7 @@ def create_terrain_material():
     lane_color, lane_normal = layer("Lane", -600)
     rock_color, rock_normal = layer("Rock", 400)
     base_color, base_normal = layer("Base", 1400)
+    mud_color, mud_normal = layer("Mud", 2900)
 
     vertex = mel.create_material_expression(material, unreal.MaterialExpressionVertexColor, -900, 2400)
 
@@ -238,7 +239,14 @@ def create_terrain_material():
     normal = blend(sand_normal, "RGB", lane_normal, "RGB", "R", -700, 1800)
     normal = blend(normal, "", rock_normal, "RGB", "G", -500, 1900)
     normal = blend(normal, "", base_normal, "RGB", "B", -300, 2000)
-    roughness = scalar_param(material, "Roughness", 0.9, -300, 600)
+    # Vertex alpha: 1 = normal ground, 0 = mud (wet, darker, shinier).
+    color = blend(mud_color, "", color, "", "A", -100, -200)
+    normal = blend(mud_normal, "RGB", normal, "", "A", -100, 2000)
+    dry_roughness = scalar_param(material, "Roughness", 0.9, -500, 600)
+    roughness = mel.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -300, 600)
+    roughness.set_editor_property("const_a", 0.3)
+    mel.connect_material_expressions(dry_roughness, "", roughness, "B")
+    mel.connect_material_expressions(vertex, "A", roughness, "Alpha")
 
     mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
