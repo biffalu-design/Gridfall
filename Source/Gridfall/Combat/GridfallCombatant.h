@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Core/GridfallTypes.h"
 #include "Combat/GridfallEffects.h"
+#include "Combat/GridfallModel.h"
 #include "GridfallCombatant.generated.h"
 
 class UStaticMesh;
@@ -93,6 +94,15 @@ protected:
 	void UpdateBars();
 	void StartHitFlash(const FLinearColor& FlashColor);
 
+	/** Swaps the placeholder box for a code-built model. It is built once play has begun. */
+	void SetModel(const FGridfallModel& InModel);
+
+	/** Stretches the model, e.g. taller for upgraded buildings. */
+	void SetModelScale(const FVector& Scale);
+
+	/** Units turn to face where they walk and shoot; buildings stay put. */
+	bool bTurnsToMove = false;
+
 	UFUNCTION()
 	void OnRep_Team();
 
@@ -172,4 +182,50 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> HealthBarMaterial;
+
+private:
+	void BuildModel();
+	void DestroyModel();
+	void ApplyModelColors(float FlashStrength);
+	FLinearColor GetModelColor(EGridfallPartMaterial Slot) const;
+	void UpdateArmorPlates(bool bAnimateLoss);
+	void TickModel(float DeltaSeconds);
+	void NotifyFired(const FVector& TargetLocation);
+
+	UPROPERTY(VisibleAnywhere, Category = "Combatant")
+	TObjectPtr<USceneComponent> ModelRoot;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SphereMesh;
+
+	/** One component per model part (a scene component for joints). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USceneComponent>> ModelComponents;
+
+	/** One material per EGridfallPartMaterial slot. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> ModelMaterials;
+
+	FGridfallModel Model;
+	bool bModelDirty = false;
+	bool bHasModel = false;
+	bool bSurfaceMaterial = false;
+	TArray<int32> AnimatedParts;
+	TArray<int32> ArmorPlateParts;
+	FVector ModelScale = FVector::OneVector;
+
+	// Animation state (cosmetic, on every machine).
+	bool bFacingSet = false;
+	float FacingYaw = 0.f;
+	float DesiredYaw = 0.f;
+	float AimYaw = 0.f;
+	float TurretYaw = 0.f;
+	float AimHoldTime = 0.f;
+	float RecoilAlpha = 0.f;
+	bool bPunchLeft = false;
+	float WalkPhase = 0.f;
+	float WalkAmount = 0.f;
+	float ModelTime = 0.f;
+	bool bHasLastLocation = false;
+	FVector LastModelLocation = FVector::ZeroVector;
 };

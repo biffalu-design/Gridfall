@@ -83,6 +83,23 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Create editor assets (materials) when Tools\AssetsVersion.txt changes.
+set "WANT_ASSETS="
+set "HAVE_ASSETS="
+if exist "Tools\AssetsVersion.txt" set /p WANT_ASSETS=<"Tools\AssetsVersion.txt"
+if exist "Saved\GridfallAssets.version" set /p HAVE_ASSETS=<"Saved\GridfallAssets.version"
+if not "%WANT_ASSETS%"=="%HAVE_ASSETS%" (
+    echo.
+    echo [2b] Creating materials. This runs only when they change...
+    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\CreateAssets.py" -unattended -nop4 -nosplash
+    if errorlevel 1 (
+        echo.
+        echo Creating materials failed. The game still works with plain colors.
+        echo Send Claude a screenshot of the messages above.
+        pause
+    )
+)
+
 echo.
 echo [3/3] Opening the editor...
 start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\Gridfall.uproject"

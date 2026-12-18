@@ -98,9 +98,17 @@ void AGridfallBuilding::ApplySpec()
 	if (const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType))
 	{
 		// Upgraded buildings stand a little taller.
+		const float HeightScale = 1.f + 0.2f * (Level - 1);
 		FVector Size = Spec->Size;
-		Size.Z *= 1.f + 0.2f * (Level - 1);
+		Size.Z *= HeightScale;
 		SetBodyShape(false, Size, 0.f);
+
+		if (ModelBuildingType != BuildingType)
+		{
+			ModelBuildingType = BuildingType;
+			SetModel(GridfallModels::GetBuildingModel(BuildingType, Spec->Size));
+		}
+		SetModelScale(FVector(1.f, 1.f, HeightScale));
 	}
 }
 

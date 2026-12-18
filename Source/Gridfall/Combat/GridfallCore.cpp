@@ -6,6 +6,7 @@
 AGridfallCore::AGridfallCore()
 {
 	SetBodyShape(true, FVector(700.f, 700.f, 900.f), 20.f);
+	SetModel(GridfallModels::GetCoreModel());
 }
 
 void AGridfallCore::OnDeath()

@@ -318,6 +318,27 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 	}
 }
 
+void AGridfallEffect::SpawnDebris(UWorld* World, const FVector& Location, const FRotator& Rotation, const FVector& Size, const FLinearColor& DebrisColor, const FVector& Outward)
+{
+	AGridfallEffect* Effect = SpawnEffect(World, Location);
+	if (!Effect)
+	{
+		return;
+	}
+	Effect->Kind = EKind::Wreckage;
+	Effect->Duration = 3.f;
+
+	UStaticMeshComponent* Piece = Effect->AddPart(CubeShape(), DebrisColor);
+	Piece->SetWorldRotation(Rotation);
+	// Very thin pieces can fall through the ground, so keep some thickness.
+	Piece->SetRelativeScale3D(Size.ComponentMax(FVector(8.f)) / EffectShapeSize);
+	Piece->SetCollisionProfileName(TEXT("PhysicsActor"));
+	Piece->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Piece->SetSimulatePhysics(true);
+	Piece->SetPhysicsLinearVelocity(Outward * FMath::FRandRange(200.f, 350.f) + FVector(0.f, 0.f, FMath::FRandRange(250.f, 450.f)));
+	Piece->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * 400.f);
+}
+
 void AGridfallEffect::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);

@@ -23,7 +23,8 @@ units fight across a large map completely on their own.
 ## Layout
 
 - `Source/Gridfall/Core`   game mode, game/player state, player controller, HUD, card, unit and building data
-- `Source/Gridfall/Combat` Cores, buildings and units
+- `Source/Gridfall/Combat` Cores, buildings, units, effects and the code-built models (`GridfallModel.cpp`)
+- `Tools/CreateAssets.py` creates the shared metal/glow material; `Update.bat` runs it when `Tools/AssetsVersion.txt` changes
 - `Source/Gridfall/Bots`   computer players
 - `Source/Gridfall/Camera` overhead camera
 - `Source/Gridfall/Map`    placeholder blockout of the first map, Fracture Basin

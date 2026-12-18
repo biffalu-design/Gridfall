@@ -95,6 +95,9 @@ public:
 	static void SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& Color);
 	static void SpawnWreckage(UWorld* World, const FVector& Location, const FVector& Size, const FLinearColor& Color, bool bFlying);
 
+	/** One tumbling piece, e.g. an armor plate blown off. Size is in units. */
+	static void SpawnDebris(UWorld* World, const FVector& Location, const FRotator& Rotation, const FVector& Size, const FLinearColor& Color, const FVector& Outward);
+
 private:
 	enum class EKind : uint8 { Beam, Explosion, Pulse, Wreckage };
 

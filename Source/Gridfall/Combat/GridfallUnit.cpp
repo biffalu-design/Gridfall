@@ -19,6 +19,7 @@ namespace
 AGridfallUnit::AGridfallUnit()
 {
 	SetReplicateMovement(true);
+	bTurnsToMove = true;
 }
 
 void AGridfallUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -60,6 +61,7 @@ void AGridfallUnit::ApplySpec()
 		bHasSpec = true;
 		bIsFlying = Spec.bFlying;
 		SetBodyShape(Spec.bCylinder, Spec.BodySize, Spec.bFlying ? FlyingHeight : 0.f);
+		SetModel(GridfallModels::GetUnitModel(UnitType));
 	}
 }
 

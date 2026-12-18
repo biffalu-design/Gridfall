@@ -22,3 +22,6 @@ Plugins/*/Intermediate/
 # OS files
 Thumbs.db
 .DS_Store
+
+# Assets generated locally by Tools/CreateAssets.py
+Content/Gridfall/Generated/

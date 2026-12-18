@@ -70,4 +70,7 @@ protected:
 	/** Seconds until the next unit. The first one comes out quickly. */
 	float SpawnTimer = 2.f;
 	float TurretCooldown = 0.f;
+
+	/** Which building type the current model was built for. */
+	int32 ModelBuildingType = INDEX_NONE;
 };

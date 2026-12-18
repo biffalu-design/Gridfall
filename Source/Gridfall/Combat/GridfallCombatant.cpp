@@ -43,9 +43,11 @@ AGridfallCombatant::AGridfallCombatant()
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	CubeMesh = CubeFinder.Object;
 	CylinderMesh = CylinderFinder.Object;
+	SphereMesh = SphereFinder.Object;
 	ShapeMaterial = MaterialFinder.Object;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
@@ -55,6 +57,9 @@ AGridfallCombatant::AGridfallCombatant()
 	Body->SetupAttachment(Root);
 	Body->SetStaticMesh(CubeMesh);
 	MakeVisualOnly(Body);
+
+	ModelRoot = CreateDefaultSubobject<USceneComponent>(TEXT("ModelRoot"));
+	ModelRoot->SetupAttachment(Root);
 
 	BarBack = MakeBar(this, Root, CubeMesh, TEXT("BarBack"));
 	HealthBar = MakeBar(this, Root, CubeMesh, TEXT("HealthBar"));
@@ -81,6 +86,10 @@ void AGridfallCombatant::BeginPlay()
 	Super::BeginPlay();
 	RefreshColors();
 	UpdateBars();
+	if (bModelDirty)
+	{
+		BuildModel();
+	}
 }
 
 void AGridfallCombatant::SetTeamAndDefenses(EGridfallTeam InTeam, float InMaxHealth, float InMaxArmor, float InMaxShield)
@@ -106,17 +115,24 @@ void AGridfallCombatant::Tick(float DeltaSeconds)
 		UpdateBars();
 	}
 
-	// Hit flash (everyone).
+	// Hit flash (everyone). The last step lands exactly on the base colors.
 	if (FlashTimeLeft > 0.f)
 	{
 		FlashTimeLeft -= DeltaSeconds;
+		const float Strength = FMath::Clamp(FlashTimeLeft / FlashSeconds, 0.f, 1.f);
 		if (BodyMaterial)
 		{
 			const FLinearColor Base = IsAlive() ? GridfallTeams::GetTeamColor(Team) : FLinearColor(0.05f, 0.05f, 0.05f);
-			const float Strength = FMath::Clamp(FlashTimeLeft / FlashSeconds, 0.f, 1.f);
 			BodyMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor::LerpUsingHSV(Base, FlashColor, Strength));
 		}
+		ApplyModelColors(Strength);
 	}
+
+	if (bModelDirty)
+	{
+		BuildModel();
+	}
+	TickModel(DeltaSeconds);
 }
 
 void AGridfallCombatant::ReceiveCombatDamage(float Amount)
@@ -156,6 +172,7 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount)
 
 	StartHitFlash(Remaining > 0.f ? FLinearColor::White : FLinearColor(0.3f, 0.9f, 1.f));
 	UpdateBars();
+	UpdateArmorPlates(true);
 
 	if (!IsAlive())
 	{
@@ -207,6 +224,7 @@ void AGridfallCombatant::MulticastShowDeath_Implementation()
 
 void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallShot& Shot)
 {
+	NotifyFired(Shot.To);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AGridfallProjectile* Projectile = GetWorld()->SpawnActor<AGridfallProjectile>(AGridfallProjectile::StaticClass(), FTransform(Shot.From), Params))
@@ -217,6 +235,7 @@ void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallS
 
 void AGridfallCombatant::MulticastShowBeam_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, FLinearColor Color, float Width)
 {
+	NotifyFired(To);
 	AGridfallEffect::SpawnBeam(GetWorld(), From, To, Color, Width);
 }
 
@@ -283,6 +302,7 @@ void AGridfallCombatant::RefreshColors()
 
 	const FLinearColor BodyColor = IsAlive() ? GridfallTeams::GetTeamColor(Team) : FLinearColor(0.05f, 0.05f, 0.05f);
 	BodyMaterial->SetVectorParameterValue(TEXT("Color"), BodyColor);
+	ApplyModelColors(0.f);
 	UpdateBars();
 }
 
@@ -368,4 +388,344 @@ void AGridfallCombatant::OnRep_Shield(float OldShield)
 void AGridfallCombatant::OnRep_Armor()
 {
 	UpdateBars();
+	UpdateArmorPlates(true);
+}
+
+// ----------------------------------------------------------------------
+// Code-built models
+// ----------------------------------------------------------------------
+
+namespace
+{
+	constexpr float ModelTurnRate = 540.f;   // degrees per second
+	constexpr float AimHoldSeconds = 0.8f;
+	constexpr float RecoilRecoverRate = 4.f; // 1 / seconds
+	constexpr float PunchAngle = 75.f;
+	constexpr float MaxStepPerFrame = 400.f; // bigger jumps are teleports, not walking
+	const FLinearColor Gunmetal(0.32f, 0.33f, 0.36f);
+	const FLinearColor DarkMetal(0.04f, 0.04f, 0.045f);
+	const FLinearColor MedicGreen(0.2f, 1.f, 0.35f);
+	const FLinearColor DeadColor(0.03f, 0.03f, 0.03f);
+
+	/** The shared metal/glow material made by Tools/CreateAssets.py, or null if it hasn't been created yet. */
+	UMaterialInterface* FindSurfaceMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cached;
+		static bool bLookedUp = false;
+		if (!bLookedUp || !Cached.IsValid())
+		{
+			bLookedUp = true;
+			Cached = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Gridfall/Generated/M_GridfallSurface.M_GridfallSurface"),
+				nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		return Cached.Get();
+	}
+}
+
+void AGridfallCombatant::SetModel(const FGridfallModel& InModel)
+{
+	if (!InModel.IsValid())
+	{
+		return;
+	}
+	Model = InModel;
+	bModelDirty = true;
+	Body->SetVisibility(false);
+	if (HasActorBegunPlay())
+	{
+		BuildModel();
+	}
+}
+
+void AGridfallCombatant::SetModelScale(const FVector& Scale)
+{
+	ModelScale = Scale;
+	ModelRoot->SetRelativeScale3D(ModelScale);
+}
+
+void AGridfallCombatant::DestroyModel()
+{
+	for (USceneComponent* Component : ModelComponents)
+	{
+		if (Component)
+		{
+			Component->DestroyComponent();
+		}
+	}
+	ModelComponents.Reset();
+	AnimatedParts.Reset();
+	ArmorPlateParts.Reset();
+	bHasModel = false;
+}
+
+void AGridfallCombatant::BuildModel()
+{
+	bModelDirty = false;
+	DestroyModel();
+
+	// One material per slot, shared by every part that uses it.
+	if (ModelMaterials.Num() == 0)
+	{
+		UMaterialInterface* Surface = FindSurfaceMaterial();
+		bSurfaceMaterial = Surface != nullptr;
+		UMaterialInterface* Base = Surface ? Surface : ShapeMaterial.Get();
+		if (!Base)
+		{
+			return;
+		}
+		for (int32 Slot = 0; Slot < static_cast<int32>(EGridfallPartMaterial::Count); ++Slot)
+		{
+			ModelMaterials.Add(UMaterialInstanceDynamic::Create(Base, this));
+		}
+	}
+
+	ModelComponents.SetNum(Model.Parts.Num());
+	for (int32 Index = 0; Index < Model.Parts.Num(); ++Index)
+	{
+		const FGridfallPart& Part = Model.Parts[Index];
+		USceneComponent* Parent = ModelRoot;
+		if (ModelComponents.IsValidIndex(Part.Parent) && Part.Parent < Index && ModelComponents[Part.Parent])
+		{
+			Parent = ModelComponents[Part.Parent];
+		}
+
+		USceneComponent* Component = nullptr;
+		if (Part.Shape == EGridfallPartShape::None)
+		{
+			Component = NewObject<USceneComponent>(this);
+		}
+		else
+		{
+			UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+			UStaticMesh* Shape = CubeMesh;
+			if (Part.Shape == EGridfallPartShape::Cylinder)
+			{
+				Shape = CylinderMesh;
+			}
+			else if (Part.Shape == EGridfallPartShape::Sphere)
+			{
+				Shape = SphereMesh;
+			}
+			Mesh->SetStaticMesh(Shape);
+			MakeVisualOnly(Mesh);
+			Mesh->SetMaterial(0, ModelMaterials[static_cast<int32>(Part.Material)]);
+			Mesh->SetRelativeScale3D(Part.Size / CombatantShapeSize);
+			Component = Mesh;
+		}
+
+		Component->SetMobility(EComponentMobility::Movable);
+		Component->SetupAttachment(Parent);
+		Component->SetRelativeLocationAndRotation(Part.Location, Part.Rotation);
+		Component->RegisterComponent();
+		ModelComponents[Index] = Component;
+
+		if (Part.Anim != EGridfallPartAnim::None)
+		{
+			AnimatedParts.Add(Index);
+		}
+		if (Part.bArmorPlate)
+		{
+			ArmorPlateParts.Add(Index);
+		}
+	}
+
+	bHasModel = true;
+	Body->SetVisibility(false);
+	ModelRoot->SetRelativeScale3D(ModelScale);
+	ApplyModelColors(0.f);
+	UpdateArmorPlates(false);
+	TickModel(0.f);
+}
+
+FLinearColor AGridfallCombatant::GetModelColor(EGridfallPartMaterial Slot) const
+{
+	const FLinearColor TeamColor = GridfallTeams::GetTeamColor(Team);
+	switch (Slot)
+	{
+	case EGridfallPartMaterial::Hull:   return FLinearColor::LerpUsingHSV(Gunmetal, TeamColor * 0.3f, 0.15f);
+	case EGridfallPartMaterial::Dark:   return DarkMetal;
+	case EGridfallPartMaterial::Glow:   return TeamColor;
+	case EGridfallPartMaterial::Armor:  return TeamColor * 0.55f;
+	case EGridfallPartMaterial::Accent: return MedicGreen;
+	default:                            return FLinearColor::White;
+	}
+}
+
+void AGridfallCombatant::ApplyModelColors(float FlashStrength)
+{
+	if (ModelMaterials.Num() < static_cast<int32>(EGridfallPartMaterial::Count))
+	{
+		return;
+	}
+
+	const bool bAlive = IsAlive();
+	for (int32 Slot = 0; Slot < ModelMaterials.Num(); ++Slot)
+	{
+		UMaterialInstanceDynamic* Material = ModelMaterials[Slot];
+		if (!Material)
+		{
+			continue;
+		}
+
+		const EGridfallPartMaterial Kind = static_cast<EGridfallPartMaterial>(Slot);
+		const bool bGlows = Kind == EGridfallPartMaterial::Glow || Kind == EGridfallPartMaterial::Accent;
+		FLinearColor Color = bAlive ? GetModelColor(Kind) : DeadColor;
+
+		// Only the metal flashes when hit; glows stay readable.
+		if (FlashStrength > 0.f && (Kind == EGridfallPartMaterial::Hull || Kind == EGridfallPartMaterial::Armor))
+		{
+			Color = FLinearColor::LerpUsingHSV(Color, FlashColor, FlashStrength);
+		}
+
+		if (bSurfaceMaterial)
+		{
+			// Glowing parts use a dim base color plus emissive light.
+			Material->SetVectorParameterValue(TEXT("Color"), bGlows ? Color * 0.2f : Color);
+			Material->SetVectorParameterValue(TEXT("Emissive"), bGlows && bAlive ? Color : FLinearColor::Black);
+			Material->SetScalarParameterValue(TEXT("EmissiveStrength"), bGlows && bAlive ? 6.f : 0.f);
+			Material->SetScalarParameterValue(TEXT("Metallic"), bGlows ? 0.f : (Kind == EGridfallPartMaterial::Dark ? 0.6f : 0.9f));
+			Material->SetScalarParameterValue(TEXT("Roughness"), bGlows ? 0.5f : (Kind == EGridfallPartMaterial::Dark ? 0.55f : 0.35f));
+		}
+		else
+		{
+			Material->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
+}
+
+void AGridfallCombatant::UpdateArmorPlates(bool bAnimateLoss)
+{
+	if (!bHasModel || ArmorPlateParts.Num() == 0 || !IsAlive())
+	{
+		return;
+	}
+
+	// One plate per slice of armor. Plates come off from the end of the list.
+	const int32 PlateCount = ArmorPlateParts.Num();
+	const int32 PlatesWanted = MaxArmor > 0.f
+		? FMath::Clamp(FMath::CeilToInt(Armor / MaxArmor * PlateCount - 0.001f), 0, PlateCount)
+		: 0;
+
+	for (int32 Index = 0; Index < PlateCount; ++Index)
+	{
+		USceneComponent* Plate = ModelComponents.IsValidIndex(ArmorPlateParts[Index]) ? ModelComponents[ArmorPlateParts[Index]].Get() : nullptr;
+		if (!Plate)
+		{
+			continue;
+		}
+		const bool bShow = Index < PlatesWanted;
+		if (!bShow && Plate->IsVisible() && bAnimateLoss)
+		{
+			// Blow the plate off as a tumbling piece.
+			const FVector Outward = (Plate->GetComponentLocation() - GetActorLocation()).GetSafeNormal2D();
+			AGridfallEffect::SpawnDebris(GetWorld(), Plate->GetComponentLocation(), Plate->GetComponentRotation(),
+				Plate->GetComponentScale() * CombatantShapeSize, GetModelColor(EGridfallPartMaterial::Armor), Outward);
+		}
+		Plate->SetVisibility(bShow);
+	}
+}
+
+void AGridfallCombatant::NotifyFired(const FVector& TargetLocation)
+{
+	FVector ToTarget = TargetLocation - GetActorLocation();
+	ToTarget.Z = 0.f;
+	if (!ToTarget.IsNearlyZero())
+	{
+		AimYaw = ToTarget.Rotation().Yaw;
+		if (bTurnsToMove)
+		{
+			DesiredYaw = AimYaw;
+		}
+	}
+	AimHoldTime = AimHoldSeconds;
+	RecoilAlpha = 1.f;
+	bPunchLeft = !bPunchLeft;
+}
+
+void AGridfallCombatant::TickModel(float DeltaSeconds)
+{
+	if (!bHasModel)
+	{
+		return;
+	}
+
+	ModelTime += DeltaSeconds;
+
+	// Face the enemy side at first.
+	if (!bFacingSet && Team != EGridfallTeam::None)
+	{
+		FacingYaw = DesiredYaw = AimYaw = (Team == EGridfallTeam::B) ? 180.f : 0.f;
+		bFacingSet = true;
+	}
+
+	// How far did we walk this frame?
+	const FVector Location = GetActorLocation();
+	float Moved = 0.f;
+	if (bHasLastLocation)
+	{
+		FVector Delta = Location - LastModelLocation;
+		Delta.Z = 0.f;
+		Moved = Delta.Size();
+		if (Moved > MaxStepPerFrame)
+		{
+			Moved = 0.f;
+		}
+		else if (bTurnsToMove && AimHoldTime <= 0.f && DeltaSeconds > 0.f && Moved / DeltaSeconds > 30.f)
+		{
+			DesiredYaw = Delta.Rotation().Yaw;
+		}
+	}
+	LastModelLocation = Location;
+	bHasLastLocation = true;
+
+	const float Speed = DeltaSeconds > 0.f ? Moved / DeltaSeconds : 0.f;
+	WalkAmount = FMath::FInterpTo(WalkAmount, FMath::Clamp(Speed / 150.f, 0.f, 1.f), DeltaSeconds, 8.f);
+	WalkPhase = FMath::Fmod(WalkPhase + Moved / FMath::Max(Model.StrideLength, 1.f) * UE_TWO_PI, UE_TWO_PI);
+	AimHoldTime -= DeltaSeconds;
+	RecoilAlpha = FMath::Max(0.f, RecoilAlpha - DeltaSeconds * RecoilRecoverRate);
+
+	if (bTurnsToMove)
+	{
+		FacingYaw = FMath::FixedTurn(FacingYaw, DesiredYaw, ModelTurnRate * DeltaSeconds);
+	}
+	TurretYaw = FMath::FixedTurn(TurretYaw, FRotator::NormalizeAxis(AimYaw - FacingYaw), 300.f * DeltaSeconds);
+
+	const float Bob = Model.bHover && IsAlive()
+		? FMath::Sin(ModelTime * 2.6f + (GetUniqueID() % 97) * 0.37f) * Model.BobHeight
+		: 0.f;
+	ModelRoot->SetRelativeLocationAndRotation(FVector(0.f, 0.f, BodyBaseHeight + Bob), FRotator(0.f, FacingYaw, 0.f));
+
+	if (!IsAlive())
+	{
+		return; // wrecks don't move
+	}
+
+	// Positive pitch swings a hanging limb forward.
+	const float Swing = FMath::Sin(WalkPhase) * WalkAmount;
+	for (const int32 Index : AnimatedParts)
+	{
+		USceneComponent* Component = ModelComponents.IsValidIndex(Index) ? ModelComponents[Index].Get() : nullptr;
+		if (!Component)
+		{
+			continue;
+		}
+
+		const FGridfallPart& Part = Model.Parts[Index];
+		FVector PartLocation = Part.Location;
+		FRotator PartRotation = Part.Rotation;
+		switch (Part.Anim)
+		{
+		case EGridfallPartAnim::LegLeft:   PartRotation.Pitch += Swing * Part.Rate; break;
+		case EGridfallPartAnim::LegRight:  PartRotation.Pitch -= Swing * Part.Rate; break;
+		case EGridfallPartAnim::ArmLeft:   PartRotation.Pitch -= Swing * Part.Rate; break;
+		case EGridfallPartAnim::ArmRight:  PartRotation.Pitch += Swing * Part.Rate; break;
+		case EGridfallPartAnim::FistLeft:  PartRotation.Pitch += -Swing * Part.Rate + (bPunchLeft ? RecoilAlpha * PunchAngle : 0.f); break;
+		case EGridfallPartAnim::FistRight: PartRotation.Pitch += Swing * Part.Rate + (!bPunchLeft ? RecoilAlpha * PunchAngle : 0.f); break;
+		case EGridfallPartAnim::Spin:      PartRotation.Yaw += FMath::Fmod(ModelTime * Part.Rate, 360.f); break;
+		case EGridfallPartAnim::Turret:    PartRotation.Yaw += TurretYaw; break;
+		case EGridfallPartAnim::Recoil:    PartLocation.X -= RecoilAlpha * Part.Rate; break;
+		default: break;
+		}
+		Component->SetRelativeLocationAndRotation(PartLocation, PartRotation);
+	}
 }
