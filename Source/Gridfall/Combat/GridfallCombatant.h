@@ -5,12 +5,14 @@
 #include "Core/GridfallTypes.h"
 #include "Combat/GridfallEffects.h"
 #include "Combat/GridfallModel.h"
+#include "Core/GridfallVisualSettings.h"
 #include "GridfallCombatant.generated.h"
 
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UMeshComponent;
 
 /**
  * Anything on the map that has a team and can be attacked: units, buildings
@@ -94,8 +96,12 @@ protected:
 	void UpdateBars();
 	void StartHitFlash(const FLinearColor& FlashColor);
 
-	/** Swaps the placeholder box for a code-built model. It is built once play has begun. */
-	void SetModel(const FGridfallModel& InModel);
+	/**
+	 * Swaps the placeholder box for a model, built once play has begun.
+	 * If Visual names a mesh (Project Settings > Gridfall Visuals), that is
+	 * used; otherwise the code-built model is.
+	 */
+	void SetModel(const FGridfallModel& InModel, const FGridfallVisual* InVisual = nullptr);
 
 	/** Stretches the model, e.g. taller for upgraded buildings. */
 	void SetModelScale(const FVector& Scale);
@@ -191,6 +197,9 @@ private:
 	void UpdateArmorPlates(bool bAnimateLoss);
 	void TickModel(float DeltaSeconds);
 	void NotifyFired(const FVector& TargetLocation);
+	bool BuildVisualMesh();
+	void TickVisualAnimation(float DeltaSeconds);
+	UAnimSequence* GetVisualAnimation(uint8 State) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Combatant")
 	TObjectPtr<USceneComponent> ModelRoot;
@@ -207,6 +216,23 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> ModelMaterials;
 
 	FGridfallModel Model;
+
+	/** A mesh from Project Settings, used instead of the code-built model. */
+	FGridfallVisual Visual;
+	bool bUseVisual = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMeshComponent> VisualMesh;
+
+	/** Team ring parts under imported models. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> TeamRingParts;
+
+	uint8 VisualAnimState = 0;
+	float AttackAnimTimeLeft = 0.f;
+	int32 ArmorChunksLeft = 0;
+	float CurrentSpeed = 0.f;
+
 	bool bModelDirty = false;
 	bool bHasModel = false;
 	bool bSurfaceMaterial = false;

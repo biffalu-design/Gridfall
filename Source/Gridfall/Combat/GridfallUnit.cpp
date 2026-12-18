@@ -61,7 +61,7 @@ void AGridfallUnit::ApplySpec()
 		bHasSpec = true;
 		bIsFlying = Spec.bFlying;
 		SetBodyShape(Spec.bCylinder, Spec.BodySize, Spec.bFlying ? FlyingHeight : 0.f);
-		SetModel(GridfallModels::GetUnitModel(UnitType));
+		SetModel(GridfallModels::GetUnitModel(UnitType), UGridfallVisualSettings::FindUnit(UnitType));
 	}
 }
 

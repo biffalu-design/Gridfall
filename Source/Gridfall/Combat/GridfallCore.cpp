@@ -6,7 +6,13 @@
 AGridfallCore::AGridfallCore()
 {
 	SetBodyShape(true, FVector(700.f, 700.f, 900.f), 20.f);
-	SetModel(GridfallModels::GetCoreModel());
+}
+
+void AGridfallCore::BeginPlay()
+{
+	// Set before the base BeginPlay, which builds the model.
+	SetModel(GridfallModels::GetCoreModel(), UGridfallVisualSettings::FindCore());
+	Super::BeginPlay();
 }
 
 void AGridfallCore::OnDeath()

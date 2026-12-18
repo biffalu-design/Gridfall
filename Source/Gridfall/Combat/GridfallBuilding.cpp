@@ -106,7 +106,7 @@ void AGridfallBuilding::ApplySpec()
 		if (ModelBuildingType != BuildingType)
 		{
 			ModelBuildingType = BuildingType;
-			SetModel(GridfallModels::GetBuildingModel(BuildingType, Spec->Size));
+			SetModel(GridfallModels::GetBuildingModel(BuildingType, Spec->Size), UGridfallVisualSettings::FindBuilding(BuildingType));
 		}
 		SetModelScale(FVector(1.f, 1.f, HeightScale));
 	}

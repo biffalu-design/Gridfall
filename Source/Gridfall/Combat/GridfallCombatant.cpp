@@ -1,7 +1,10 @@
 #include "Combat/GridfallCombatant.h"
 
 #include "Components/SceneComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Core/GridfallContent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -217,6 +220,16 @@ void AGridfallCombatant::OnDeath()
 
 void AGridfallCombatant::MulticastShowDeath_Implementation()
 {
+	// Imported models with a death animation leave a body that plays it.
+	if (USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(VisualMesh))
+	{
+		if (UAnimSequence* Death = GetVisualAnimation(4))
+		{
+			AGridfallEffect::SpawnCorpse(GetWorld(), Skeletal->GetComponentTransform(), Skeletal->GetSkeletalMeshAsset(), Death, 4.f);
+			AGridfallEffect::SpawnExplosion(GetWorld(), GetAimPoint(), FMath::Max(BodySize.X, BodySize.Y) * 0.5f, FLinearColor(1.f, 0.55f, 0.15f));
+			return;
+		}
+	}
 	AGridfallEffect::SpawnExplosion(GetWorld(), GetAimPoint(), FMath::Max(BodySize.X, BodySize.Y) * 0.9f, FLinearColor(1.f, 0.55f, 0.15f));
 	AGridfallEffect::SpawnWreckage(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, BodyBaseHeight), BodySize,
 		GridfallTeams::GetTeamColor(Team) * 0.4f, bIsFlying);
@@ -422,9 +435,14 @@ namespace
 	}
 }
 
-void AGridfallCombatant::SetModel(const FGridfallModel& InModel)
+void AGridfallCombatant::SetModel(const FGridfallModel& InModel, const FGridfallVisual* InVisual)
 {
-	if (!InModel.IsValid())
+	bUseVisual = InVisual && InVisual->HasMesh();
+	if (bUseVisual)
+	{
+		Visual = *InVisual;
+	}
+	if (!InModel.IsValid() && !bUseVisual)
 	{
 		return;
 	}
@@ -453,6 +471,20 @@ void AGridfallCombatant::DestroyModel()
 		}
 	}
 	ModelComponents.Reset();
+	if (VisualMesh)
+	{
+		VisualMesh->DestroyComponent();
+		VisualMesh = nullptr;
+	}
+	for (UStaticMeshComponent* Part : TeamRingParts)
+	{
+		if (Part)
+		{
+			Part->DestroyComponent();
+		}
+	}
+	TeamRingParts.Reset();
+	VisualAnimState = 0;
 	AnimatedParts.Reset();
 	ArmorPlateParts.Reset();
 	bHasModel = false;
@@ -477,6 +509,18 @@ void AGridfallCombatant::BuildModel()
 		{
 			ModelMaterials.Add(UMaterialInstanceDynamic::Create(Base, this));
 		}
+	}
+
+	// An imported model replaces the code-built one. If it fails to load, fall back.
+	if (bUseVisual && BuildVisualMesh())
+	{
+		bHasModel = true;
+		Body->SetVisibility(false);
+		ModelRoot->SetRelativeScale3D(ModelScale);
+		ApplyModelColors(0.f);
+		ArmorChunksLeft = MaxArmor > 0.f ? FMath::CeilToInt(Armor / MaxArmor * 4.f - 0.001f) : 0;
+		TickModel(0.f);
+		return;
 	}
 
 	ModelComponents.SetNum(Model.Parts.Num());
@@ -595,6 +639,23 @@ void AGridfallCombatant::ApplyModelColors(float FlashStrength)
 
 void AGridfallCombatant::UpdateArmorPlates(bool bAnimateLoss)
 {
+	// Imported models have no separate plates: throw off chunks of armor instead.
+	if (bHasModel && VisualMesh && IsAlive())
+	{
+		const int32 ChunksWanted = MaxArmor > 0.f ? FMath::Clamp(FMath::CeilToInt(Armor / MaxArmor * 4.f - 0.001f), 0, 4) : 0;
+		for (; ArmorChunksLeft > ChunksWanted; --ArmorChunksLeft)
+		{
+			if (bAnimateLoss)
+			{
+				const FVector Outward = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
+				const FVector Where = GetActorLocation() + Outward * CollisionRadius * 0.6f + FVector(0.f, 0.f, BodyCenterHeight);
+				AGridfallEffect::SpawnDebris(GetWorld(), Where, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f),
+					BodySize * FVector(0.35f, 0.35f, 0.12f), GetModelColor(EGridfallPartMaterial::Armor), Outward);
+			}
+		}
+		return;
+	}
+
 	if (!bHasModel || ArmorPlateParts.Num() == 0 || !IsAlive())
 	{
 		return;
@@ -640,6 +701,12 @@ void AGridfallCombatant::NotifyFired(const FVector& TargetLocation)
 	AimHoldTime = AimHoldSeconds;
 	RecoilAlpha = 1.f;
 	bPunchLeft = !bPunchLeft;
+
+	if (UAnimSequence* Attack = GetVisualAnimation(3))
+	{
+		AttackAnimTimeLeft = FMath::Min(Attack->GetPlayLength(), 1.5f);
+		VisualAnimState = 0; // restart it even if already attacking
+	}
 }
 
 void AGridfallCombatant::TickModel(float DeltaSeconds)
@@ -679,6 +746,7 @@ void AGridfallCombatant::TickModel(float DeltaSeconds)
 	bHasLastLocation = true;
 
 	const float Speed = DeltaSeconds > 0.f ? Moved / DeltaSeconds : 0.f;
+	CurrentSpeed = FMath::FInterpTo(CurrentSpeed, Speed, DeltaSeconds, 8.f);
 	WalkAmount = FMath::FInterpTo(WalkAmount, FMath::Clamp(Speed / 150.f, 0.f, 1.f), DeltaSeconds, 8.f);
 	WalkPhase = FMath::Fmod(WalkPhase + Moved / FMath::Max(Model.StrideLength, 1.f) * UE_TWO_PI, UE_TWO_PI);
 	AimHoldTime -= DeltaSeconds;
@@ -698,6 +766,12 @@ void AGridfallCombatant::TickModel(float DeltaSeconds)
 	if (!IsAlive())
 	{
 		return; // wrecks don't move
+	}
+
+	if (VisualMesh)
+	{
+		TickVisualAnimation(DeltaSeconds);
+		return;
 	}
 
 	// Positive pitch swings a hanging limb forward.
@@ -728,4 +802,129 @@ void AGridfallCombatant::TickModel(float DeltaSeconds)
 		}
 		Component->SetRelativeLocationAndRotation(PartLocation, PartRotation);
 	}
+}
+
+// ----------------------------------------------------------------------
+// Imported models (Project Settings > Gridfall Visuals)
+// ----------------------------------------------------------------------
+
+namespace
+{
+	// Animation states for imported models.
+	constexpr uint8 AnimNone = 0;
+	constexpr uint8 AnimIdle = 1;
+	constexpr uint8 AnimWalk = 2;
+	constexpr uint8 AnimAttack = 3;
+	constexpr uint8 AnimDeath = 4;
+}
+
+bool AGridfallCombatant::BuildVisualMesh()
+{
+	USkeletalMesh* SkeletalAsset = Visual.SkeletalMesh.LoadSynchronous();
+	UStaticMesh* StaticAsset = SkeletalAsset ? nullptr : Visual.StaticMesh.LoadSynchronous();
+	if (!SkeletalAsset && !StaticAsset)
+	{
+		return false;
+	}
+
+	UMeshComponent* Mesh = nullptr;
+	if (SkeletalAsset)
+	{
+		USkeletalMeshComponent* Skeletal = NewObject<USkeletalMeshComponent>(this);
+		Skeletal->SetSkeletalMeshAsset(SkeletalAsset);
+		Skeletal->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		Mesh = Skeletal;
+	}
+	else
+	{
+		UStaticMeshComponent* Static = NewObject<UStaticMeshComponent>(this);
+		Static->SetStaticMesh(StaticAsset);
+		Mesh = Static;
+	}
+
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetupAttachment(ModelRoot);
+	Mesh->SetRelativeLocationAndRotation(Visual.Offset, FRotator(0.f, Visual.YawOffset, 0.f));
+	Mesh->SetRelativeScale3D(FVector(Visual.Scale));
+	Mesh->RegisterComponent();
+	VisualMesh = Mesh;
+
+	// Team ring: a glowing disc with a dark middle, flat on the ground.
+	if (Visual.bShowTeamRing && ModelMaterials.Num() == static_cast<int32>(EGridfallPartMaterial::Count))
+	{
+		const float Diameter = FMath::Max(CollisionRadius * 2.4f, 80.f);
+		auto AddDisc = [this](float DiscDiameter, float Z, EGridfallPartMaterial Slot)
+		{
+			UStaticMeshComponent* Disc = NewObject<UStaticMeshComponent>(this);
+			Disc->SetStaticMesh(CylinderMesh);
+			MakeVisualOnly(Disc);
+			Disc->SetCastShadow(false);
+			Disc->SetMobility(EComponentMobility::Movable);
+			Disc->SetMaterial(0, ModelMaterials[static_cast<int32>(Slot)]);
+			Disc->SetupAttachment(Root);
+			Disc->SetRelativeLocation(FVector(0.f, 0.f, Z));
+			Disc->SetRelativeScale3D(FVector(DiscDiameter, DiscDiameter, 2.f) / CombatantShapeSize);
+			Disc->RegisterComponent();
+			TeamRingParts.Add(Disc);
+		};
+		AddDisc(Diameter, 3.f, EGridfallPartMaterial::Glow);
+		AddDisc(Diameter * 0.86f, 4.f, EGridfallPartMaterial::Dark);
+	}
+	return true;
+}
+
+UAnimSequence* AGridfallCombatant::GetVisualAnimation(uint8 State) const
+{
+	if (!bUseVisual)
+	{
+		return nullptr;
+	}
+	switch (State)
+	{
+	case AnimIdle:   return Visual.IdleAnimation.LoadSynchronous();
+	case AnimWalk:   return Visual.WalkAnimation.LoadSynchronous();
+	case AnimAttack: return Visual.AttackAnimation.LoadSynchronous();
+	case AnimDeath:  return Visual.DeathAnimation.LoadSynchronous();
+	default:         return nullptr;
+	}
+}
+
+void AGridfallCombatant::TickVisualAnimation(float DeltaSeconds)
+{
+	USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(VisualMesh);
+	if (!Skeletal)
+	{
+		return;
+	}
+
+	AttackAnimTimeLeft -= DeltaSeconds;
+	uint8 Wanted = AnimIdle;
+	if (AttackAnimTimeLeft > 0.f)
+	{
+		Wanted = AnimAttack;
+	}
+	else if (CurrentSpeed > 40.f && !Visual.WalkAnimation.IsNull())
+	{
+		Wanted = AnimWalk;
+	}
+
+	if (Wanted != VisualAnimState)
+	{
+		VisualAnimState = Wanted;
+		if (UAnimSequence* Animation = GetVisualAnimation(Wanted))
+		{
+			Skeletal->PlayAnimation(Animation, Wanted != AnimAttack);
+		}
+	}
+
+	// Match the walk animation to the actual speed so feet don't slide.
+	float Rate = 1.f;
+	if (VisualAnimState == AnimWalk && Visual.WalkAnimationSpeed > 0.f)
+	{
+		Rate = FMath::Clamp(CurrentSpeed / Visual.WalkAnimationSpeed, 0.3f, 3.f);
+	}
+	Skeletal->SetPlayRate(Rate);
 }

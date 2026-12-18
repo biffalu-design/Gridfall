@@ -11,6 +11,8 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class AGridfallCombatant;
+class USkeletalMesh;
+class UAnimSequence;
 
 /** How a shot looks in flight. */
 UENUM()
@@ -96,6 +98,9 @@ public:
 	static void SpawnWreckage(UWorld* World, const FVector& Location, const FVector& Size, const FLinearColor& Color, bool bFlying);
 
 	/** One tumbling piece, e.g. an armor plate blown off. Size is in units. */
+	/** Leaves a copy of a dying model behind to play its death animation. */
+	static void SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float Duration);
+
 	static void SpawnDebris(UWorld* World, const FVector& Location, const FRotator& Rotation, const FVector& Size, const FLinearColor& Color, const FVector& Outward);
 
 private:

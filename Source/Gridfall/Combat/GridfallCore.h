@@ -14,5 +14,6 @@ public:
 	AGridfallCore();
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void OnDeath() override;
 };

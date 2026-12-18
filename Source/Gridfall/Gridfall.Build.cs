@@ -23,7 +23,8 @@ public class Gridfall : ModuleRules
 			"NetCore",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"DeveloperSettings"
 		});
 	}
 }

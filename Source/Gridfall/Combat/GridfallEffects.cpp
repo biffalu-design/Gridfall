@@ -2,7 +2,10 @@
 
 #include "Combat/GridfallCombatant.h"
 #include "Components/SceneComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -316,6 +319,31 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 		Piece->SetPhysicsLinearVelocity(Fling);
 		Piece->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * 360.f);
 	}
+}
+
+void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float InDuration)
+{
+	if (!Mesh || !DeathAnimation)
+	{
+		return;
+	}
+	AGridfallEffect* Effect = SpawnEffect(World, MeshTransform.GetLocation());
+	if (!Effect)
+	{
+		return;
+	}
+	Effect->Kind = EKind::Wreckage;
+	Effect->Duration = InDuration;
+
+	USkeletalMeshComponent* Corpse = NewObject<USkeletalMeshComponent>(Effect);
+	Corpse->SetupAttachment(Effect->Root);
+	Corpse->SetSkeletalMeshAsset(Mesh);
+	Corpse->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Corpse->SetCanEverAffectNavigation(false);
+	Corpse->RegisterComponent();
+	Corpse->SetWorldTransform(MeshTransform);
+	Corpse->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	Corpse->PlayAnimation(DeathAnimation, false);
 }
 
 void AGridfallEffect::SpawnDebris(UWorld* World, const FVector& Location, const FRotator& Rotation, const FVector& Size, const FLinearColor& DebrisColor, const FVector& Outward)
