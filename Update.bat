@@ -59,7 +59,10 @@ if not defined UE_ROOT (
     for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$f = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'; if (Test-Path $f) { (Get-Content $f -Raw | ConvertFrom-Json).InstallationList | Where-Object { $_.AppName -eq 'UE_5.9' } | Select-Object -First 1 -ExpandProperty InstallLocation }"`) do set "UE_ROOT=%%P"
 )
 if defined UE_ROOT if not exist "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT="
-if not defined UE_ROOT if exist "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT=C:\Program Files\Epic Games\UE_5.9"
+rem Common install folders.
+for %%R in ("%USERPROFILE%\Epic Games\UE_5.9" "%ProgramFiles%\Epic Games\UE_5.9" "D:\Epic Games\UE_5.9" "D:\Program Files\Epic Games\UE_5.9") do (
+    if not defined UE_ROOT if exist "%%~R\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT=%%~R"
+)
 if not defined UE_ROOT (
     echo.
     echo Could not find Unreal Engine 5.9 automatically.
