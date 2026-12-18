@@ -318,7 +318,7 @@ void AGridfallCombatant::MulticastShowDeath_Implementation()
 
 void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallShot& Shot)
 {
-	NotifyFired(Shot.To);
+	NotifyFired(Shot.To, Shot.bAbility);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AGridfallProjectile* Projectile = GetWorld()->SpawnActor<AGridfallProjectile>(AGridfallProjectile::StaticClass(), FTransform(Shot.From), Params))
@@ -767,7 +767,7 @@ void AGridfallCombatant::UpdateArmorPlates(bool bAnimateLoss)
 	}
 }
 
-void AGridfallCombatant::NotifyFired(const FVector& TargetLocation)
+void AGridfallCombatant::NotifyFired(const FVector& TargetLocation, bool bAbility)
 {
 	FVector ToTarget = TargetLocation - GetActorLocation();
 	ToTarget.Z = 0.f;
@@ -783,10 +783,18 @@ void AGridfallCombatant::NotifyFired(const FVector& TargetLocation)
 	RecoilAlpha = 1.f;
 	bPunchLeft = !bPunchLeft;
 
-	if (UAnimSequence* Attack = GetVisualAnimation(3))
+	// Imported models: 3 = attack animation, 5 = ability animation (see AnimAttack/AnimAbility below).
+	const uint8 FiringState = (bAbility && bUseVisual && !Visual.AbilityAnimation.IsNull()) ? 5 : 3;
+	if (UAnimSequence* Firing = GetVisualAnimation(FiringState))
 	{
-		AttackAnimTimeLeft = FMath::Min(Attack->GetPlayLength(), 1.5f);
-		VisualAnimState = 0; // restart it even if already attacking
+		// Rapid fire doesn't restart the animation every shot; an ability shot always plays its own.
+		const bool bAlreadyPlaying = AttackAnimTimeLeft > 0.f && (FiringAnimState == 5 || FiringAnimState == FiringState);
+		if (!bAlreadyPlaying)
+		{
+			FiringAnimState = FiringState;
+			AttackAnimTimeLeft = FMath::Min(Firing->GetPlayLength(), 1.5f);
+			VisualAnimState = 0; // forces the restart
+		}
 	}
 }
 
@@ -897,6 +905,7 @@ namespace
 	constexpr uint8 AnimWalk = 2;
 	constexpr uint8 AnimAttack = 3;
 	constexpr uint8 AnimDeath = 4;
+	constexpr uint8 AnimAbility = 5;
 }
 
 bool AGridfallCombatant::BuildVisualMesh()
@@ -928,8 +937,22 @@ bool AGridfallCombatant::BuildVisualMesh()
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetupAttachment(ModelRoot);
-	Mesh->SetRelativeLocationAndRotation(Visual.Offset, FRotator(0.f, Visual.YawOffset, 0.f));
-	Mesh->SetRelativeScale3D(FVector(Visual.Scale));
+	// Fit Height: resize to the unit's height and stand the model's feet on the ground.
+	float FinalScale = Visual.Scale;
+	FVector FinalOffset = Visual.Offset;
+	if (Visual.FitHeight > 0.f)
+	{
+		const FBoxSphereBounds MeshBounds = SkeletalAsset ? SkeletalAsset->GetBounds() : StaticAsset->GetBounds();
+		const float MeshHeight = MeshBounds.BoxExtent.Z * 2.f;
+		if (MeshHeight > 1.f)
+		{
+			FinalScale = Visual.FitHeight / MeshHeight * Visual.Scale;
+			const float MeshBottom = MeshBounds.Origin.Z - MeshBounds.BoxExtent.Z;
+			FinalOffset.Z -= MeshBottom * FinalScale;
+		}
+	}
+	Mesh->SetRelativeLocationAndRotation(FinalOffset, FRotator(0.f, Visual.YawOffset, 0.f));
+	Mesh->SetRelativeScale3D(FVector(FinalScale));
 	Mesh->RegisterComponent();
 	VisualMesh = Mesh;
 
@@ -969,6 +992,7 @@ UAnimSequence* AGridfallCombatant::GetVisualAnimation(uint8 State) const
 	case AnimWalk:   return Visual.WalkAnimation.LoadSynchronous();
 	case AnimAttack: return Visual.AttackAnimation.LoadSynchronous();
 	case AnimDeath:  return Visual.DeathAnimation.LoadSynchronous();
+	case AnimAbility: return Visual.AbilityAnimation.LoadSynchronous();
 	default:         return nullptr;
 	}
 }
@@ -985,7 +1009,7 @@ void AGridfallCombatant::TickVisualAnimation(float DeltaSeconds)
 	uint8 Wanted = AnimIdle;
 	if (AttackAnimTimeLeft > 0.f)
 	{
-		Wanted = AnimAttack;
+		Wanted = FiringAnimState == AnimAbility ? AnimAbility : AnimAttack;
 	}
 	else if (CurrentSpeed > 40.f && !Visual.WalkAnimation.IsNull())
 	{
@@ -997,7 +1021,7 @@ void AGridfallCombatant::TickVisualAnimation(float DeltaSeconds)
 		VisualAnimState = Wanted;
 		if (UAnimSequence* Animation = GetVisualAnimation(Wanted))
 		{
-			Skeletal->PlayAnimation(Animation, Wanted != AnimAttack);
+			Skeletal->PlayAnimation(Animation, Wanted != AnimAttack && Wanted != AnimAbility);
 		}
 	}
 

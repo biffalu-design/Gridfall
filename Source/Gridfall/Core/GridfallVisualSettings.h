@@ -39,6 +39,10 @@ struct FGridfallVisual
 	UPROPERTY(EditAnywhere, Category = "Visual|Animation")
 	TSoftObjectPtr<UAnimSequence> AttackAnimation;
 
+	/** Played instead of Attack when the unit uses its signature ability (e.g. the Enforcer's Arm Cannon). Optional. */
+	UPROPERTY(EditAnywhere, Category = "Visual|Animation")
+	TSoftObjectPtr<UAnimSequence> AbilityAnimation;
+
 	UPROPERTY(EditAnywhere, Category = "Visual|Animation")
 	TSoftObjectPtr<UAnimSequence> DeathAnimation;
 
@@ -46,9 +50,13 @@ struct FGridfallVisual
 	UPROPERTY(EditAnywhere, Category = "Visual|Animation", meta = (ClampMin = "0"))
 	float WalkAnimationSpeed = 0.f;
 
-	/** Size multiplier. */
+	/** Size multiplier (applied after Fit Height). */
 	UPROPERTY(EditAnywhere, Category = "Visual|Placement", meta = (ClampMin = "0.01"))
 	float Scale = 1.f;
+
+	/** If above 0, the model is resized to this height and its feet are put on the ground. */
+	UPROPERTY(EditAnywhere, Category = "Visual|Placement", meta = (ClampMin = "0"))
+	float FitHeight = 0.f;
 
 	/** Turns the model so its front faces the way it walks. Most Unreal characters need -90. */
 	UPROPERTY(EditAnywhere, Category = "Visual|Placement")
@@ -65,7 +73,10 @@ struct FGridfallVisual
 	bool HasMesh() const { return !SkeletalMesh.IsNull() || !StaticMesh.IsNull(); }
 };
 
-/** Project Settings > Game > Gridfall Visuals. Saved to Config/DefaultGame.ini. */
+/**
+ * Project Settings > Game > Gridfall Visuals. A row here wins over Data/Models.csv;
+ * leave it empty to use Models.csv (the normal way). Saved to Config/DefaultGame.ini.
+ */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Gridfall Visuals"))
 class GRIDFALL_API UGridfallVisualSettings : public UDeveloperSettings
 {

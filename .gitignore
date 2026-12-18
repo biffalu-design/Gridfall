@@ -25,3 +25,11 @@ Thumbs.db
 
 # Assets generated locally by Tools/CreateAssets.py
 Content/Gridfall/Generated/
+
+# Models imported from the Models folder's FBX files by Tools/ImportModels.py
+Content/Gridfall/Models/
+
+# Per-person editor folders, and large sample packs not used by the game
+Content/Developers/
+Content/Collections/
+Content/ParagonMurdock/

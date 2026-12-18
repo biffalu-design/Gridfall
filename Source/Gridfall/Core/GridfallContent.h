@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+struct FGridfallVisual;
+
 /** Each unit type has one signature ability. */
 enum class EGridfallAbility : uint8
 {
@@ -203,6 +205,9 @@ namespace GridfallContent
 	/** Core levels, in order (index 0 = level 1). Empty if Core.csv is missing. */
 	GRIDFALL_API const TArray<FGridfallCoreLevelSpec>& GetCoreLevels();
 	GRIDFALL_API const FGridfallCoreLevelSpec* FindCoreLevel(int32 Level);
+
+	/** The 3D model row from Data/Models.csv for a unit, building or "Core" (by name), or null. */
+	GRIDFALL_API const FGridfallVisual* FindModel(const FString& Name);
 
 	GRIDFALL_API const FGridfallUnitSpec* FindUnit(int32 UnitType);
 	GRIDFALL_API const FGridfallBuildingSpec* FindBuilding(int32 BuildingType);

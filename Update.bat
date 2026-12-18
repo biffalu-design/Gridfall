@@ -100,6 +100,26 @@ if not "%WANT_ASSETS%"=="%HAVE_ASSETS%" (
     )
 )
 
+rem Import new or changed FBX files from the Models folder (only when something there changed).
+set "WANT_MODELS=none"
+set "HAVE_MODELS="
+if exist "Models" for /f "usebackq delims=" %%H in (`powershell -NoProfile -Command "$f = Get-ChildItem -Path 'Models' -Recurse -File -Filter '*.fbx' | Sort-Object FullName | ForEach-Object { $_.FullName + ':' + $_.Length + ':' + $_.LastWriteTimeUtc.Ticks }; if ($f) { [BitConverter]::ToString([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($f -join ';')))) } else { 'none' }"`) do set "WANT_MODELS=%%H"
+if exist "Saved\GridfallModels.version" set /p HAVE_MODELS=<"Saved\GridfallModels.version"
+if not "%WANT_MODELS%"=="none" if not "%WANT_MODELS%"=="%HAVE_MODELS%" (
+    echo.
+    echo [2c] Importing new or changed models. This runs only when they change...
+    "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\Gridfall.uproject" -run=pythonscript -script="%CD%\Tools\ImportModels.py" -unattended -nop4 -nosplash
+    if exist "Saved\GridfallModels.failed" (
+        echo.
+        echo Importing models failed. Units keep their placeholder models.
+        echo Send Claude a screenshot of the messages above.
+        pause
+    ) else (
+        if not exist "Saved" mkdir "Saved"
+        >"Saved\GridfallModels.version" echo %WANT_MODELS%
+    )
+)
+
 echo.
 echo [3/3] Opening the editor...
 start "" "%UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\Gridfall.uproject"

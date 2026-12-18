@@ -758,6 +758,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.SplashRadius = Spec.AbilityRadius;
 			Shot.Knockback = GridfallContent::GetAbilitySetting(Spec, TEXT("Knockback"), 0.f);
 			Shot.Team = Team;
+			Shot.bAbility = true;
 			Shot.Style = EGridfallShotStyle::Flak;
 			Shot.Instigator = this;
 			Shot.bSplashHitsAir = false;

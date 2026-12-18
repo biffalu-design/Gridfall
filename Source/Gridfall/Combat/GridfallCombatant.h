@@ -242,7 +242,7 @@ private:
 	FLinearColor GetModelColor(EGridfallPartMaterial Slot) const;
 	void UpdateArmorPlates(bool bAnimateLoss);
 	void TickModel(float DeltaSeconds);
-	void NotifyFired(const FVector& TargetLocation);
+	void NotifyFired(const FVector& TargetLocation, bool bAbility = false);
 	bool BuildVisualMesh();
 	void TickVisualAnimation(float DeltaSeconds);
 	UAnimSequence* GetVisualAnimation(uint8 State) const;
@@ -275,6 +275,7 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> TeamRingParts;
 
 	uint8 VisualAnimState = 0;
+	uint8 FiringAnimState = 0; // attack or ability animation, while AttackAnimTimeLeft > 0
 	float AttackAnimTimeLeft = 0.f;
 	int32 ArmorChunksLeft = 0;
 	float CurrentSpeed = 0.f;

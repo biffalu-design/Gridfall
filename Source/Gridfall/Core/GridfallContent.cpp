@@ -1,6 +1,11 @@
 #include "Core/GridfallContent.h"
 
+#include "Core/GridfallVisualSettings.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 
 namespace
@@ -14,6 +19,7 @@ namespace
 		TArray<FGridfallUnitUpgradeSpec> Upgrades;
 		TArray<FGridfallNeutralSpec> Neutrals;
 		TArray<FGridfallCoreLevelSpec> CoreLevels;
+		TMap<FString, FGridfallVisual> Models; // key: lower-case unit/building name, or "core"
 		TMap<FString, float> Rules;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
@@ -712,6 +718,116 @@ namespace
 		}
 	}
 
+	/**
+	 * Turns what someone typed in Models.csv into a full Unreal asset path.
+	 * Accepts "/Game/Gridfall/Units/Enforcer/SK_Enforcer", "Gridfall/Units/Enforcer/SK_Enforcer",
+	 * "Content/Gridfall/...", backslashes, and a trailing ".uasset".
+	 */
+	FString ToAssetPath(FString Text)
+	{
+		Text.TrimStartAndEndInline();
+		Text.ReplaceInline(TEXT("\\"), TEXT("/"));
+		Text.RemoveFromEnd(TEXT(".uasset"));
+		if (Text.IsEmpty())
+		{
+			return Text;
+		}
+		if (Text.StartsWith(TEXT("Content/")))
+		{
+			Text = TEXT("/Game/") + Text.Mid(8);
+		}
+		else if (!Text.StartsWith(TEXT("/")))
+		{
+			Text = TEXT("/Game/") + Text;
+		}
+		// "/Game/A/B" -> "/Game/A/B.B" (package path + object name).
+		const FString LastPart = FPaths::GetCleanFilename(Text);
+		if (!LastPart.Contains(TEXT(".")))
+		{
+			Text += TEXT(".") + LastPart;
+		}
+		return Text;
+	}
+
+	void LoadModels(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Models.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			const FString Name = Table.Text(Row, TEXT("Name"));
+			if (Name.IsEmpty())
+			{
+				continue;
+			}
+			const int32 UnitType = FindByName(Content.Units, Name);
+			const int32 BuildingType = FindByName(Content.Buildings, Name);
+			const bool bIsCore = Name.Equals(TEXT("Core"), ESearchCase::IgnoreCase);
+			if (UnitType == INDEX_NONE && BuildingType == INDEX_NONE && !bIsCore)
+			{
+				Table.Problem(Row, FString::Printf(TEXT("\"%s\" isn't a unit, building or Core"), *Name));
+				continue;
+			}
+
+			// Checks each asset exists, so a typo shows on screen instead of silently using the placeholder.
+			bool bMissing = false;
+			auto Asset = [&](const TCHAR* Column) -> FSoftObjectPath
+			{
+				const FString Path = ToAssetPath(Table.Text(Row, Column));
+				if (Path.IsEmpty())
+				{
+					return FSoftObjectPath();
+				}
+				const FString Package = FPackageName::ObjectPathToPackageName(Path);
+				// Skipped during engine start-up (settings load the data very early); checked on every Play.
+				if (!GIsInitialLoad && !FPackageName::DoesPackageExist(Package))
+				{
+					Table.Problem(Row, FString::Printf(TEXT("%s: can't find %s in Content. Did it get imported and pulled?"), Column, *Package));
+					bMissing = true;
+					return FSoftObjectPath();
+				}
+				return FSoftObjectPath(Path);
+			};
+
+			FGridfallVisual Visual;
+			Visual.Name = Name;
+			const FSoftObjectPath Mesh = Asset(TEXT("Mesh"));
+			if (Mesh.IsNull())
+			{
+				if (!bMissing)
+				{
+					Table.Problem(Row, TEXT("has no Mesh, so it keeps the placeholder model"));
+				}
+				continue;
+			}
+			// Either kind of mesh works; the game tries skeletal (animated) first.
+			Visual.SkeletalMesh = TSoftObjectPtr<USkeletalMesh>(Mesh);
+			Visual.StaticMesh = TSoftObjectPtr<UStaticMesh>(Mesh);
+			Visual.IdleAnimation = TSoftObjectPtr<UAnimSequence>(Asset(TEXT("Idle")));
+			Visual.WalkAnimation = TSoftObjectPtr<UAnimSequence>(Asset(TEXT("Walk")));
+			Visual.AttackAnimation = TSoftObjectPtr<UAnimSequence>(Asset(TEXT("Attack")));
+			Visual.AbilityAnimation = TSoftObjectPtr<UAnimSequence>(Asset(TEXT("Ability")));
+			Visual.DeathAnimation = TSoftObjectPtr<UAnimSequence>(Asset(TEXT("Death")));
+
+			// Height: blank = the unit's/building's Height from its own sheet, 0 = keep the model's own size.
+			float DefaultHeight = 0.f;
+			if (UnitType != INDEX_NONE)
+			{
+				DefaultHeight = Content.Units[UnitType].BodySize.Z;
+			}
+			else if (BuildingType != INDEX_NONE)
+			{
+				DefaultHeight = Content.Buildings[BuildingType].Size.Z;
+			}
+			Visual.FitHeight = FMath::Max(0.f, Table.Number(Row, TEXT("Height"), DefaultHeight));
+			Visual.Scale = FMath::Max(0.01f, Table.Number(Row, TEXT("Scale"), 1.f));
+			Visual.YawOffset = Table.Number(Row, TEXT("Yaw"), 0.f);
+			Visual.Offset = FVector(0.f, 0.f, Table.Number(Row, TEXT("OffsetZ"), 0.f));
+			Visual.WalkAnimationSpeed = FMath::Max(0.f, Table.Number(Row, TEXT("WalkAnimSpeed"), 0.f));
+			Visual.bShowTeamRing = Table.Flag(Row, TEXT("TeamRing"), true);
+			Content.Models.Add(Name.ToLower(), Visual);
+		}
+	}
+
 	const FContentStore& LoadedStore()
 	{
 		FContentStore& Content = Store();
@@ -752,6 +868,7 @@ TArray<FString> GridfallContent::Reload()
 	LoadNeutrals(Fresh, Errors);
 	LoadCoreLevels(Fresh, Errors);
 	LoadRules(Fresh, Errors);
+	LoadModels(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
 
@@ -786,6 +903,11 @@ const TArray<FGridfallCardSpec>& GridfallContent::GetCardSpecs()
 const TArray<FGridfallUnitUpgradeSpec>& GridfallContent::GetUnitUpgradeSpecs()
 {
 	return LoadedStore().Upgrades;
+}
+
+const FGridfallVisual* GridfallContent::FindModel(const FString& Name)
+{
+	return LoadedStore().Models.Find(Name.ToLower());
 }
 
 const TArray<FGridfallNeutralSpec>& GridfallContent::GetNeutralSpecs()

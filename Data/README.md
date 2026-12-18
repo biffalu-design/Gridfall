@@ -165,6 +165,29 @@ Core level; the Upgrade Core button (bottom left) buys the next one.
 | Units | One squad of each per wave, like `The Trio, Enforcer, Enforcer`. Names from Units.csv; repeat a name for more squads. |
 | Description | Short text shown on the Upgrade Core button. |
 
+## Models.csv (3D models)
+
+One row per unit, building or `Core` that should use a real model instead of the
+code-built placeholder. Rows with no Mesh, or units with no row, keep the placeholder.
+Asset paths are from the project's Content folder, with or without `/Game/` in front
+(e.g. `Gridfall/Models/Enforcer/Enforcer`). A path that doesn't exist shows on screen.
+
+| Column | Meaning |
+|---|---|
+| Name | A unit or building name, or `Core`. |
+| Mesh | The model. Rigged (animated) or plain. |
+| Idle / Walk / Attack / Death | Animations. Attack plays when it fires (rapid fire doesn't restart it every shot). |
+| Ability | Optional animation for the signature ability shot (the Enforcer's Arm Cannon). Blank = uses Attack. |
+| Height | The model is resized to this height and its feet put on the ground. Blank = the Height from Units.csv/Buildings.csv. 0 = keep the model's own size. |
+| Scale | Extra size multiplier after Height. Usually 1. |
+| Yaw | Turns the model so it faces the way it walks. Try -90, 90, 0 or 180. |
+| OffsetZ | Moves it up (positive) or down. |
+| WalkAnimSpeed | How fast the walk animation's feet move, in units per second, so feet don't slide. Blank = normal speed. |
+| TeamRing | yes/no: glowing team-colored ring on the ground. |
+
+New FBX models go in the repo's `Models` folder (see `Models/README.md`); Update.bat imports them.
+A filled-in row in Project Settings > Game > Gridfall Visuals still wins over this file.
+
 ## Fog of war and terrain
 
 - Every unit, building and Core sees out to its Sight. Anything outside your

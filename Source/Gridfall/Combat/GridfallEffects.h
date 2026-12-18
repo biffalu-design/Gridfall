@@ -42,6 +42,8 @@ struct FGridfallShot
 	UPROPERTY() EGridfallShotStyle Style = EGridfallShotStyle::Bullet;
 	UPROPERTY() bool bSplashHitsAir = false;
 	UPROPERTY() bool bSplashHitsGround = true;
+	/** Fired by the unit's signature ability, so imported models play their ability animation. */
+	UPROPERTY() bool bAbility = false;
 };
 
 namespace GridfallCombat
