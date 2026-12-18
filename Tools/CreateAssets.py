@@ -263,8 +263,8 @@ def create_terrain_material():
     mask_uv = op(unreal.MaterialExpressionDivide, mask, mask_tile, -2200, 4300)
     blend_mask = mel.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, -2000, 4300)
     blend_mask.set_editor_property("parameter_name", "BlendMask")
-    blend_mask.set_editor_property("texture", art("Masks/T_Fracture_Basin_BlendMasks_RGB") or default_color)
-    blend_mask.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if art("Masks/T_Fracture_Basin_BlendMasks_RGB") else unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    blend_mask.set_editor_property("texture", art("FractureBasin/Masks/T_Fracture_Basin_BlendMasks_RGB") or default_color)
+    blend_mask.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if art("FractureBasin/Masks/T_Fracture_Basin_BlendMasks_RGB") else unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
     blend_mask.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
     mel.connect_material_expressions(mask_uv, "", blend_mask, "UVs")
 
@@ -397,7 +397,7 @@ def create_pulse_material():
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     material.set_editor_property("two_sided", True)
-    mask = texture_param(material, "Mask", art("VFX/T_Pulse_Bolt_CoreHaloScatter_RGB"),
+    mask = texture_param(material, "Mask", art("FractureBasin/VFX/T_Pulse_Bolt_CoreHaloScatter_RGB"),
                          unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1400, 0)
     core_tint = vector_param(material, "CoreTint", unreal.LinearColor(1.0, 0.92, 0.8, 1.0), -1400, -300)
     team = vector_param(material, "TeamColor", unreal.LinearColor(0.0, 0.75, 1.0, 1.0), -1400, 300)
@@ -458,7 +458,7 @@ def create_flipbook_material():
     uv = mel.create_material_expression(material, unreal.MaterialExpressionDivide, -950, -100)
     mel.connect_material_expressions(shifted, "", uv, "A")
     mel.connect_material_expressions(eight, "", uv, "B")
-    sheet = texture_param(material, "Sheet", art("VFX/Explosion_RGBA_8x8"),
+    sheet = texture_param(material, "Sheet", art("FractureBasin/VFX/Explosion_RGBA_8x8"),
                           unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -750, -100, uv)
     tint = vector_param(material, "Tint", unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -750, 200)
     brightness = scalar_param(material, "Brightness", 2.0, -750, 350)
@@ -485,7 +485,7 @@ def create_decal_material():
     full_path, material = new_material("M_GridfallDecal")
     material.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    decal = texture_param(material, "Decal", art("Decals/Road_Crack_RGBA"),
+    decal = texture_param(material, "Decal", art("FractureBasin/Decals/Road_Crack_RGBA"),
                           unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -900, 0)
     tint = vector_param(material, "Tint", unreal.LinearColor(1.0, 1.0, 1.0, 1.0), -900, 300)
     opacity = scalar_param(material, "Opacity", 1.0, -900, 450)

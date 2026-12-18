@@ -469,7 +469,7 @@ void AGridfallProjectile::Launch(const FGridfallShot& InShot)
 			const float Thick = Shot.Style == EGridfallShotStyle::Flak ? 1.6f : 1.f;
 			Mesh->SetStaticMesh(PlaneShape());
 			Mesh->SetMaterial(0, Pulse);
-			Mesh->SetRelativeScale3D(FVector(240.f * PulseSpec->Scale, 30.f * PulseSpec->Scale * Thick, 1.f) / EffectShapeSize);
+			Mesh->SetRelativeScale3D(FVector(420.f * PulseSpec->Scale, 60.f * PulseSpec->Scale * Thick, 1.f) / EffectShapeSize);
 			Trail->SetVisibility(false);
 
 			SetActorLocation(Start);
@@ -814,7 +814,7 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 		FPartAnim& Burst = Effect->AddSprite(Fire, FlipbookSpec->Lifetime);
 		Burst.FlipbookFrames = 48;
 		Burst.FlipbookFps = 24.f;
-		const float SpriteSize = R * 3.f * FlipbookSpec->Scale / EffectShapeSize;
+		const float SpriteSize = FMath::Max(R * 4.5f, 380.f) * FlipbookSpec->Scale / EffectShapeSize;
 		Burst.StartScale = Burst.EndScale = FVector(SpriteSize, SpriteSize, 1.f);
 		// Stand the sprite up to face the camera, with its bottom edge near the ground.
 		FVector ToCamera(0.f, 1.f, 1.f);
@@ -829,9 +829,27 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 		if (UStaticMeshComponent* Part = Effect->AnimParts.Last())
 		{
 			Part->SetWorldRotation(Facing);
-			Part->SetRelativeLocation(FVector(0.f, 0.f, R * 1.2f * FlipbookSpec->Scale));
+			Part->SetRelativeLocation(FVector(0.f, 0.f, FMath::Max(R * 1.6f, 140.f) * FlipbookSpec->Scale));
 		}
-		bRealistic = true;
+
+		// Around the flipbook: a ground shockwave, flying grit and hot sparks, rolling dust, light.
+		FPartAnim& Shock = Effect->AddGlow(CylinderShape(), FMath::Lerp(BlastColor, FLinearColor::White, 0.3f), 3.f, 0.3f);
+		Shock.StartScale = FVector(Diameter * 0.3f, Diameter * 0.3f, 0.02f);
+		Shock.EndScale = FVector(Diameter * 2.2f, Diameter * 2.2f, 0.01f);
+		const int32 GritCount = FMath::Clamp(FMath::RoundToInt(R / 20.f), 6, 16);
+		Effect->AddSparks(GritCount, FLinearColor(0.09f, 0.075f, 0.06f), R * 4.f + 350.f, FMath::Clamp(R * 0.12f, 8.f, 24.f), 0.9f);
+		Effect->AddSparks(GritCount, FLinearColor(1.f, 0.55f, 0.2f), R * 5.f + 400.f, FMath::Clamp(R * 0.06f, 4.f, 12.f), 0.6f);
+		const int32 DustCount = FMath::Clamp(FMath::RoundToInt(R / 50.f), 3, 7);
+		for (int32 Index = 0; Index < DustCount; ++Index)
+		{
+			FPartAnim& Dust = Effect->AddSmoke(FLinearColor(0.42f, 0.33f, 0.22f), 0.5f, FMath::FRandRange(1.2f, 1.8f));
+			const FVector Drift = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f) * R * 1.2f;
+			Dust.StartScale = FVector(Diameter * 0.4f);
+			Dust.EndScale = FVector(Diameter * FMath::FRandRange(1.1f, 1.7f));
+			Dust.Velocity = Drift + FVector(0.f, 0.f, R * FMath::FRandRange(0.2f, 0.5f));
+		}
+		Effect->AddLight(FLinearColor(1.f, 0.55f, 0.25f), FMath::Clamp(R * 8.f, 600.f, 8000.f), R * 6.f, 0.4f);
+		return;
 	}
 
 	// Otherwise a realistic fire-and-smoke explosion from Data/Effects.csv (Niagara), picked by size.

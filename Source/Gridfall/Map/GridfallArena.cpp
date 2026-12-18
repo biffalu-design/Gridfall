@@ -524,9 +524,10 @@ void AGridfallArena::BuildTerrain()
 			const int32 B = A + 1;
 			const int32 C = A + CountX;
 			const int32 D = C + 1;
-			// Unreal draws triangles that are clockwise as seen by the camera. From above, +X is
-			// up the screen and +Y to the right, so A -> B (x+1) -> C (y+1) is clockwise: faces point up.
-			Triangles.Append({ A, B, C, B, D, C });
+			// Winding decides which way a triangle faces; the back is invisible. Unreal's face normal
+			// is (P1 - P2) x (P0 - P2), so A -> C (y+1) -> B (x+1) faces up (A -> B -> C faced down,
+			// which hid the whole terrain from the overhead camera).
+			Triangles.Append({ A, C, B, B, C, D });
 		}
 	}
 
