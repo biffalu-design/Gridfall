@@ -191,6 +191,7 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		Shot.Team = Team;
 		Shot.Style = EGridfallShotStyle::Flak;
 		Shot.Instigator = this;
+		GridfallCombat::ResolveAccuracy(Shot, this, Best, Spec->TurretAccuracy, Spec->TurretRange);
 		Shot.bSplashHitsAir = true;
 		Shot.bSplashHitsGround = !Spec->bTurretAirOnly;
 		MulticastFireProjectile(Shot);

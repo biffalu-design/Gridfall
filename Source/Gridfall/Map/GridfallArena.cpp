@@ -74,7 +74,7 @@ void AGridfallArena::BuildBlockout()
 	AddBox(FVector(0.f, 0.f, -100.f), FVector(MapSize.X, MapSize.Y, 100.f), FLinearColor(0.18f, 0.19f, 0.21f));
 
 	// Weather zones: northern ridge (fog) and southern flats (acid rain).
-	const float ZoneDepth = MapSize.Y * 0.23f;
+	const float ZoneDepth = MapSize.Y * WeatherZoneFraction;
 	AddBox(FVector(0.f, -HalfY + ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.26f, 0.27f, 0.30f));
 	AddBox(FVector(0.f,  HalfY - ZoneDepth * 0.5f, 0.f), FVector(MapSize.X, ZoneDepth, 2.f), FLinearColor(0.22f, 0.24f, 0.18f));
 
@@ -107,6 +107,21 @@ void AGridfallArena::BuildBase(EGridfallTeam Team)
 		const FVector2D AreaSize = Area.GetSize();
 		AddBox(FVector(AreaCenter.X, AreaCenter.Y, 20.f), FVector(AreaSize.X, AreaSize.Y, BuildHeight - 20.f), Color * 0.6f);
 	}
+}
+
+FName AGridfallArena::GetWeatherAt(const FVector& Location) const
+{
+	const float HalfY = MapSize.Y * 0.5f;
+	const float ZoneDepth = MapSize.Y * WeatherZoneFraction;
+	if (Location.Y < -HalfY + ZoneDepth)
+	{
+		return TEXT("Fog");
+	}
+	if (Location.Y > HalfY - ZoneDepth)
+	{
+		return TEXT("AcidRain");
+	}
+	return NAME_None;
 }
 
 FVector AGridfallArena::GetBaseCenter(EGridfallTeam Team) const

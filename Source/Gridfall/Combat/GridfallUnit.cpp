@@ -321,6 +321,7 @@ void AGridfallUnit::Attack(AGridfallCombatant* Victim)
 	Shot.Team = Team;
 	Shot.Style = EGridfallShotStyle::Bullet;
 	Shot.Instigator = this;
+	GridfallCombat::ResolveAccuracy(Shot, this, Victim, Spec.Accuracy, Spec.Range);
 	MulticastFireProjectile(Shot);
 }
 
@@ -381,6 +382,7 @@ bool AGridfallUnit::TickAbility(float DeltaSeconds, AGridfallCombatant* CurrentT
 			Shot.Team = Team;
 			Shot.Style = EGridfallShotStyle::Grenade;
 			Shot.Instigator = this;
+			GridfallCombat::ResolveAccuracy(Shot, this, CurrentTarget, Spec.Accuracy, Spec.AbilityRange);
 			MulticastFireProjectile(Shot);
 		}
 		return false;

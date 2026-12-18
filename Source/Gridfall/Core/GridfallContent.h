@@ -37,6 +37,7 @@ struct FGridfallUnitSpec
 	float MoveSpeed = 300.f;      // units per second
 	float ProjectileSpeed = 0.f;  // 0 = instant hit (melee, beams)
 	float SplashRadius = 0.f;
+	float Accuracy = 100.f;       // % chance a projectile hits, before modifiers
 	bool bFlying = false;
 	bool bCanHitAir = false;
 	bool bHealer = false;         // heals friendly units instead of attacking
@@ -99,6 +100,7 @@ struct FGridfallBuildingSpec
 	float TurretProjectileSpeed = 3000.f;
 	float TurretSplashRadius = 0.f;
 	bool bTurretAirOnly = false;
+	float TurretAccuracy = 100.f;  // % chance a turret shot hits, before modifiers
 };
 
 enum class EGridfallCardType : uint8
@@ -135,6 +137,9 @@ namespace GridfallContent
 {
 	/** Re-reads the Data folder. Problems found are returned, one per line. */
 	GRIDFALL_API TArray<FString> Reload();
+
+	/** A value from Data/Combat.csv, or Default if it isn't there. */
+	GRIDFALL_API float GetRule(const TCHAR* Name, float Default);
 
 	GRIDFALL_API const TArray<FGridfallUnitSpec>& GetUnitSpecs();
 	GRIDFALL_API const TArray<FGridfallBuildingSpec>& GetBuildingSpecs();

@@ -76,6 +76,9 @@ public:
 	float GetArmor() const { return Armor; }
 	float GetMaxArmor() const { return MaxArmor; }
 
+	/** How fast it's moving right now (units per second, along the ground). */
+	float GetMeasuredSpeed() const { return MeasuredSpeed; }
+
 	/** Point that shots travel to and from. */
 	FVector GetAimPoint() const;
 
@@ -168,6 +171,10 @@ protected:
 
 	/** Server: world time of the last hit, for shield recharge. */
 	float LastDamageTime = -100.f;
+
+	float MeasuredSpeed = 0.f;
+	FVector LastTickLocation = FVector::ZeroVector;
+	bool bHasLastTickLocation = false;
 
 	// Server: Railgunner's Mark.
 	float MarkEndTime = -1.f;

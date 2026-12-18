@@ -12,6 +12,7 @@ namespace
 		TArray<FGridfallBuildingSpec> Buildings;
 		TArray<FGridfallCardSpec> Cards;
 		TArray<FGridfallUnitUpgradeSpec> Upgrades;
+		TMap<FString, float> Rules;
 		TArray<int32> UnitDeck;
 		TArray<int32> ResourceDeck;
 		bool bLoaded = false;
@@ -366,6 +367,7 @@ namespace
 			Spec.MoveSpeed = Table.Number(Row, TEXT("MoveSpeed"), Spec.MoveSpeed);
 			Spec.ProjectileSpeed = FMath::Max(0.f, Table.Number(Row, TEXT("ProjectileSpeed"), Spec.ProjectileSpeed));
 			Spec.SplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("SplashRadius"), Spec.SplashRadius));
+			Spec.Accuracy = FMath::Clamp(Table.Number(Row, TEXT("Accuracy"), 100.f), 0.f, 100.f);
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
 			Spec.bCanHitAir = Table.Flag(Row, TEXT("CanHitAir"), false);
 			Spec.bHealer = Table.Flag(Row, TEXT("Healer"), false);
@@ -444,6 +446,7 @@ namespace
 			Spec.TurretProjectileSpeed = FMath::Max(100.f, Table.Number(Row, TEXT("TurretProjectileSpeed"), Spec.TurretProjectileSpeed));
 			Spec.TurretSplashRadius = FMath::Max(0.f, Table.Number(Row, TEXT("TurretSplashRadius"), 0.f));
 			Spec.bTurretAirOnly = Table.Flag(Row, TEXT("TurretAirOnly"), false);
+			Spec.TurretAccuracy = FMath::Clamp(Table.Number(Row, TEXT("TurretAccuracy"), 100.f), 0.f, 100.f);
 
 			if (Spec.UnitType == INDEX_NONE && Spec.TurretDamage <= 0.f)
 			{
@@ -558,6 +561,19 @@ namespace
 		}
 	}
 
+	void LoadRules(FContentStore& Content, TArray<FString>& Errors)
+	{
+		FCsvTable Table(TEXT("Combat.csv"), Errors);
+		for (int32 Row = 0; Row < Table.Num(); ++Row)
+		{
+			const FString Name = Table.Text(Row, TEXT("Rule"));
+			if (!Name.IsEmpty())
+			{
+				Content.Rules.Add(Name.ToLower(), Table.Number(Row, TEXT("Value"), 0.f));
+			}
+		}
+	}
+
 	void LoadDecks(FContentStore& Content, TArray<FString>& Errors)
 	{
 		FCsvTable Table(TEXT("Decks.csv"), Errors);
@@ -631,6 +647,7 @@ TArray<FString> GridfallContent::Reload()
 		Unit.LevelUpCardId = Fresh.Cards.Add(Card);
 	}
 	LoadDecks(Fresh, Errors);
+	LoadRules(Fresh, Errors);
 	Fresh.bLoaded = true;
 	Store() = MoveTemp(Fresh);
 
@@ -639,6 +656,12 @@ TArray<FString> GridfallContent::Reload()
 		UE_LOG(LogTemp, Warning, TEXT("Gridfall data: %s"), *Error);
 	}
 	return Errors;
+}
+
+float GridfallContent::GetRule(const TCHAR* Name, float Default)
+{
+	const float* Value = LoadedStore().Rules.Find(FString(Name).ToLower());
+	return Value ? *Value : Default;
 }
 
 const TArray<FGridfallUnitSpec>& GridfallContent::GetUnitSpecs()

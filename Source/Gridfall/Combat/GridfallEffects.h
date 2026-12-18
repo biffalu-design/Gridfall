@@ -49,6 +49,16 @@ namespace GridfallCombat
 	/** Server only. Damages every enemy of AttackerTeam within Radius. */
 	GRIDFALL_API void ApplySplashDamage(UWorld* World, const FVector& Center, float Radius, float Damage,
 		EGridfallTeam AttackerTeam, bool bHitAir, bool bHitGround, float Knockback, AActor* DamageInstigator = nullptr);
+
+	/**
+	 * Chance (0 to 1) that a projectile from Shooter hits Target. Starts from
+	 * BaseAccuracy (%), then applies the rules in Data/Combat.csv: distance,
+	 * moving and flying targets, obstructions, weather and high ground.
+	 */
+	GRIDFALL_API float ComputeHitChance(const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange);
+
+	/** Server only. Rolls to hit. On a miss the shot flies to a spot near the target and hurts no one there (unless it splashes). */
+	GRIDFALL_API void ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange);
 }
 
 /**

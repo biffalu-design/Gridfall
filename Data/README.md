@@ -1,6 +1,6 @@
 # Gridfall game data
 
-Everything about units, buildings and cards lives in these five CSV files.
+Everything about units, buildings and cards lives in these CSV files.
 Open them in Excel, Google Sheets or any text editor. The game reads them
 every time you press **Play**, so you don't need to compile or restart
 Unreal after changing a number. Save the file and press Play again.
@@ -32,6 +32,7 @@ and the map is 20,000 wide.
 | MoveSpeed | Units per second. |
 | ProjectileSpeed | How fast its shots fly. 0 means the hit lands instantly (melee punches and beams). |
 | SplashRadius | Damage radius around the impact. 0 means single target. |
+| Accuracy | % chance its projectiles hit (grenades too), before the modifiers in Combat.csv. Melee and instant beams always hit. |
 | Flying | yes or no. Flying units can only be hit by units with CanHitAir. |
 | CanHitAir | yes or no. |
 | Healer | yes or no. Healers heal allies instead of attacking. |
@@ -90,6 +91,7 @@ One row per upgrade, so a unit can have as many as you like.
 | Width / Height | The building's size. |
 | TurretDamage, TurretInterval, TurretRange, TurretProjectileSpeed, TurretSplashRadius | Turrets only. |
 | TurretAirOnly | yes means it only shoots flyers. |
+| TurretAccuracy | % chance a turret shot hits, before the modifiers in Combat.csv. |
 | Notes | For Claude; the game ignores it. |
 
 Upgrades add +25% health, damage and spawn speed per level.
@@ -109,6 +111,15 @@ Upgrades add +25% health, damage and spawn speed per level.
 | AttackSpeedMultiplier | Upgrades and Tactics: 1.3 means 30% faster attacks. |
 | DamageTakenMultiplier | Upgrades and Tactics: 0.7 means 30% less damage taken. |
 | Description | The text shown on the card. |
+
+## Combat.csv
+
+Game-wide combat rules, one per row: Rule, Value, Description. Right now
+these are the accuracy rules. A projectile's chance to hit starts at the
+unit's Accuracy and is multiplied by each rule that applies (distance,
+moving target, flying target, each obstruction, weather, high ground). A
+missed shot lands beside the target; splash damage still goes off where it
+lands.
 
 ## Decks.csv
 

@@ -110,6 +110,16 @@ void AGridfallCombatant::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// Speed over the ground, smoothed (used by accuracy).
+	if (DeltaSeconds > 0.f)
+	{
+		const FVector Here = GetActorLocation();
+		const float Instant = bHasLastTickLocation ? FVector::Dist2D(Here, LastTickLocation) / DeltaSeconds : 0.f;
+		MeasuredSpeed = FMath::FInterpTo(MeasuredSpeed, Instant, DeltaSeconds, 10.f);
+		LastTickLocation = Here;
+		bHasLastTickLocation = true;
+	}
+
 	// Shield recharge (server).
 	if (HasAuthority() && IsAlive() && Shield < MaxShield &&
 		GetWorld()->GetTimeSeconds() - LastDamageTime > GridfallContent::ShieldRegenDelay)

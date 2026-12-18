@@ -38,6 +38,12 @@ public:
 	/** A random spot inside one of the team's build areas. */
 	FVector GetRandomBuildLocation(EGridfallTeam Team) const;
 
+	/**
+	 * Which weather zone a spot is in: "Fog" (north ridge), "AcidRain"
+	 * (south flats) or NAME_None. Used by combat accuracy.
+	 */
+	FName GetWeatherAt(const FVector& Location) const;
+
 	/** Height of the build pads' top surface. */
 	float GetBuildHeight() const { return BuildHeight; }
 
@@ -59,6 +65,9 @@ private:
 	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
 
 	static constexpr float BuildHeight = 30.f;
+
+	/** How much of the map's height each weather band (north and south) covers. */
+	static constexpr float WeatherZoneFraction = 0.23f;
 
 	/** Adds a coloured box whose bottom sits at Location.Z. Size is in units. */
 	UStaticMeshComponent* AddBox(const FVector& Location, const FVector& Size, const FLinearColor& Color);

@@ -1,6 +1,11 @@
 #include "Combat/GridfallEffects.h"
 
+#include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCombatant.h"
+#include "Combat/GridfallCore.h"
+#include "Core/GridfallContent.h"
+#include "Core/GridfallGameMode.h"
+#include "Map/GridfallArena.h"
 #include "Components/SceneComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -47,6 +52,115 @@ namespace
 		case EGridfallShotStyle::Flak:    return FLinearColor(1.f, 0.8f, 0.3f);
 		default:                          return FLinearColor::LerpUsingHSV(Team, FLinearColor::White, 0.5f);
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Accuracy
+
+float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
+{
+	if (!Shooter || !Target)
+	{
+		return 1.f;
+	}
+
+	float Chance = FMath::Clamp(BaseAccuracy / 100.f, 0.f, 1.f);
+	const FVector From = Shooter->GetActorLocation();
+	const FVector To = Target->GetActorLocation();
+
+	// Distance: full accuracy out to part of the range, then falling off.
+	if (MaxRange > 0.f)
+	{
+		const float Edge = FMath::Max(0.f, FVector::Dist2D(From, To) - Shooter->GetCollisionRadius() - Target->GetCollisionRadius());
+		const float FullFraction = FMath::Clamp(GridfallContent::GetRule(TEXT("AccuracyFullRangeFraction"), 0.5f), 0.f, 0.99f);
+		const float Falloff = FMath::Clamp((Edge / MaxRange - FullFraction) / (1.f - FullFraction), 0.f, 1.f);
+		Chance *= FMath::Lerp(1.f, GridfallContent::GetRule(TEXT("AccuracyAtMaxRange"), 0.75f), Falloff);
+	}
+
+	// Moving and flying targets are harder to hit.
+	if (Target->GetMeasuredSpeed() > 50.f)
+	{
+		Chance *= GridfallContent::GetRule(TEXT("MovingTargetAccuracy"), 0.85f);
+	}
+	if (Target->IsFlying())
+	{
+		Chance *= GridfallContent::GetRule(TEXT("FlyingTargetAccuracy"), 0.9f);
+	}
+
+	UWorld* World = Shooter->GetWorld();
+
+	// Obstructions: buildings and Cores standing in the line of fire. Flyers shoot over them.
+	if (World && !Shooter->IsFlying() && !Target->IsFlying())
+	{
+		int32 Obstructions = 0;
+		for (TActorIterator<AGridfallCombatant> It(World); It; ++It)
+		{
+			const AGridfallCombatant* Other = *It;
+			if (Other == Shooter || Other == Target || !Other->IsAlive() || !(Other->IsA<AGridfallBuilding>() || Other->IsA<AGridfallCore>()))
+			{
+				continue;
+			}
+			const FVector Center(Other->GetActorLocation().X, Other->GetActorLocation().Y, 0.f);
+			const FVector Closest = FMath::ClosestPointOnSegment(Center, FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f));
+			if (FVector::Dist2D(Closest, Center) < Other->GetCollisionRadius())
+			{
+				++Obstructions;
+			}
+		}
+		if (Obstructions > 0)
+		{
+			Chance *= FMath::Pow(GridfallContent::GetRule(TEXT("ObstructionAccuracy"), 0.5f), static_cast<float>(Obstructions));
+		}
+	}
+
+	// Weather where the shooter or the target stands (each zone counts once).
+	const AGridfallGameMode* GameMode = World ? World->GetAuthGameMode<AGridfallGameMode>() : nullptr;
+	if (const AGridfallArena* Arena = GameMode ? GameMode->GetArena() : nullptr)
+	{
+		const FName ShooterWeather = Arena->GetWeatherAt(From);
+		const FName TargetWeather = Arena->GetWeatherAt(To);
+		if (!ShooterWeather.IsNone())
+		{
+			Chance *= GridfallContent::GetRule(*FString::Printf(TEXT("Weather%sAccuracy"), *ShooterWeather.ToString()), 1.f);
+		}
+		if (!TargetWeather.IsNone() && TargetWeather != ShooterWeather)
+		{
+			Chance *= GridfallContent::GetRule(*FString::Printf(TEXT("Weather%sAccuracy"), *TargetWeather.ToString()), 1.f);
+		}
+	}
+
+	// Terrain: shooting down from high ground helps, shooting up hurts.
+	if (!Shooter->IsFlying() && !Target->IsFlying())
+	{
+		const float HeightGain = From.Z - To.Z;
+		Chance *= FMath::Max(0.1f, 1.f + GridfallContent::GetRule(TEXT("HighGroundPer100"), 0.05f) * HeightGain / 100.f);
+	}
+
+	return FMath::Clamp(Chance, GridfallContent::GetRule(TEXT("MinHitChance"), 0.05f), 1.f);
+}
+
+void GridfallCombat::ResolveAccuracy(FGridfallShot& Shot, const AGridfallCombatant* Shooter, const AGridfallCombatant* Target, float BaseAccuracy, float MaxRange)
+{
+	if (!Shooter || !Target || FMath::FRand() < ComputeHitChance(Shooter, Target, BaseAccuracy, MaxRange))
+	{
+		return;
+	}
+
+	// Miss: aim at a spot beside the target instead.
+	const float Distance = Target->GetCollisionRadius() + FMath::FRandRange(
+		GridfallContent::GetRule(TEXT("MissDistanceMin"), 60.f), GridfallContent::GetRule(TEXT("MissDistanceMax"), 220.f));
+	const FVector Offset = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * Distance;
+	Shot.Target = nullptr;
+	if (Target->IsFlying())
+	{
+		// Sails past the flyer.
+		const FVector Past = Target->GetAimPoint() + Offset;
+		Shot.To = Shot.From + (Past - FVector(Shot.From)) * 1.4f;
+	}
+	else
+	{
+		Shot.To = FVector(Shot.To.X + Offset.X, Shot.To.Y + Offset.Y, Target->GetActorLocation().Z);
 	}
 }
 
