@@ -42,14 +42,26 @@ if defined GIT (
     echo Git was not found, so skipping this step. Pull in GitHub Desktop first.
 )
 
-if not defined UE_ROOT set "UE_ROOT=C:\Program Files\Epic Games\UE_5.9"
-if not exist "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" (
+rem Find Unreal Engine 5.9: UE_ROOT if set, then the registry, then the Epic launcher's install list.
+if defined UE_ROOT if not exist "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT="
+if not defined UE_ROOT (
+    for /f "skip=2 tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.9" /v InstalledDirectory 2^>nul') do set "UE_ROOT=%%B"
+)
+if defined UE_ROOT if not exist "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT="
+if not defined UE_ROOT (
+    for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$f = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'; if (Test-Path $f) { (Get-Content $f -Raw | ConvertFrom-Json).InstallationList | Where-Object { $_.AppName -eq 'UE_5.9' } | Select-Object -First 1 -ExpandProperty InstallLocation }"`) do set "UE_ROOT=%%P"
+)
+if defined UE_ROOT if not exist "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT="
+if not defined UE_ROOT if exist "C:\Program Files\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" set "UE_ROOT=C:\Program Files\Epic Games\UE_5.9"
+if not defined UE_ROOT (
     echo.
-    echo Could not find Unreal Engine 5.9 at "%UE_ROOT%".
-    echo Tell Claude where Unreal is installed.
+    echo Could not find Unreal Engine 5.9 automatically.
+    echo In the Epic Games Launcher, go to Unreal Engine, Library, click the arrow on the 5.9 tile,
+    echo choose Options, and tell Claude the install folder shown there.
     pause
     exit /b 1
 )
+echo Using Unreal Engine at "%UE_ROOT%"
 
 echo.
 echo [2/3] Compiling. This can take a few minutes...
