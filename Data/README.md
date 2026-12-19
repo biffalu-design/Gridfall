@@ -166,6 +166,9 @@ It also holds the deck sizes, the health bar mode and these:
   rows set how often a bot thinks, its income, how often it hesitates, how picky it is with
   spells, how often it sends expeditions and upgrades, and whether it weighs its cards (Hard)
   or picks at random.
+- **Accuracy extras**: `TerrainCoverAccuracy` (a hill between shooter and target),
+  `Weather...Accuracy` (the fog and acid rain zones, now shown on the minimap).
+- **Performance**: `MaxEffects` and `MaxWrecks` cap visual effects and wrecks in huge fights.
 - **Balance test** (sandbox): `BalanceBudget` (energy per side; squads = budget / card cost),
   `BalanceSpeed`, `BalanceTimeout`, `BalanceBothSides`.
 

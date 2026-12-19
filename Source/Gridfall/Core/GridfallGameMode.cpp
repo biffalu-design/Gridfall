@@ -150,7 +150,7 @@ void AGridfallGameMode::TryStartMatch()
 	MatchState->bPregame = false;
 	MatchStartTime = GetWorld()->GetTimeSeconds();
 	BroadcastMessage(MatchState->bSpectating
-		? FString::Printf(TEXT("Watching %s bots: blue team vs red team. The whole map is visible."), AGridfallBotController::GetDifficultyName(BotDifficulty))
+		? FString::Printf(TEXT("Watching %s bots: cyan team vs red team. The whole map is visible."), AGridfallBotController::GetDifficultyName(BotDifficulty))
 		: FString(TEXT("All decks locked in. The match begins!")));
 }
 
@@ -238,7 +238,7 @@ void AGridfallGameMode::FinishMatchStats()
 
 	FString Csv = TEXT("Section,Team,Name,Made,Lost,Kills,Damage,EnergyEarned,EnergySpent,CardsPlayed\r\n");
 	Csv += FString::Printf(TEXT("Match,,Length (seconds),,,,,,,%d\r\n"), Whole);
-	auto TeamName = [](EGridfallTeam Team) { return Team == EGridfallTeam::A ? TEXT("Blue") : TEXT("Red"); };
+	auto TeamName = [](EGridfallTeam Team) { return Team == EGridfallTeam::A ? TEXT("Cyan") : TEXT("Red"); };
 
 	for (APlayerState* Other : MatchState->PlayerArray)
 	{
@@ -432,7 +432,7 @@ void AGridfallGameMode::StartNextBalanceFight()
 
 	const FGridfallUnitSpec* First = GridfallContent::FindUnit(Fight.UnitA);
 	const FGridfallUnitSpec* Second = GridfallContent::FindUnit(Fight.UnitB);
-	SetBalanceStatus(FString::Printf(TEXT("Balance test %d/%d: %d x %s (blue) vs %d x %s (red)"), BalanceFightIndex + 1, BalanceQueue.Num(),
+	SetBalanceStatus(FString::Printf(TEXT("Balance test %d/%d: %d x %s (cyan) vs %d x %s (red)"), BalanceFightIndex + 1, BalanceQueue.Num(),
 		Fight.SquadsA, First ? *First->Name : TEXT("?"), Fight.SquadsB, Second ? *Second->Name : TEXT("?")));
 }
 
@@ -519,7 +519,7 @@ void AGridfallGameMode::WriteBalanceResults()
 
 	struct FTally { int32 Fights = 0; int32 Wins = 0; int32 Losses = 0; int32 Draws = 0; float HealthLeftOnWin = 0.f; };
 	TMap<int32, FTally> Tallies;
-	FString Fights = TEXT("Blue,BlueSquads,Red,RedSquads,Winner,BlueHealthLeft%,RedHealthLeft%,Seconds\r\n");
+	FString Fights = TEXT("Cyan,CyanSquads,Red,RedSquads,Winner,CyanHealthLeft%,RedHealthLeft%,Seconds\r\n");
 	int32 Done = 0;
 	for (const FBalanceFight& Fight : BalanceQueue)
 	{
@@ -624,6 +624,13 @@ void AGridfallGameMode::SpawnNeutralAt(int32 SpotIndex)
 	}
 	FNeutralSpot& Spot = NeutralSpots[SpotIndex];
 	Spot.RespawnAt = -1.f;
+	if (AGridfallGameState* MatchState = GetGameState<AGridfallGameState>())
+	{
+		MatchState->Camps.SetNum(NeutralSpots.Num());
+		MatchState->Camps[SpotIndex].Location = Spot.Location;
+		MatchState->Camps[SpotIndex].NeutralType = Spot.NeutralType;
+		MatchState->Camps[SpotIndex].RespawnAt = -1.f;
+	}
 
 	const FTransform SpawnTransform(FRotator::ZeroRotator, Spot.Location);
 	AGridfallNeutral* Camp = GetWorld()->SpawnActorDeferred<AGridfallNeutral>(
@@ -656,6 +663,11 @@ void AGridfallGameMode::OnNeutralDestroyed(int32 NeutralType, int32 SpotIndex, E
 	if (NeutralSpots.IsValidIndex(SpotIndex) && Spec->RespawnTime > 0.f)
 	{
 		NeutralSpots[SpotIndex].RespawnAt = GetWorld()->GetTimeSeconds() + Spec->RespawnTime;
+		AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+		if (MatchState && MatchState->Camps.IsValidIndex(SpotIndex))
+		{
+			MatchState->Camps[SpotIndex].RespawnAt = MatchState->GetServerWorldTimeSeconds() + Spec->RespawnTime;
+		}
 	}
 }
 

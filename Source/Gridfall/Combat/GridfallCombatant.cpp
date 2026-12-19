@@ -974,6 +974,12 @@ void AGridfallCombatant::TickModel(float DeltaSeconds)
 		return;
 	}
 
+	// Off screen: skip the limb animation (it's many component moves per unit in a big fight).
+	if (GetNetMode() != NM_DedicatedServer && !WasRecentlyRendered(0.25f))
+	{
+		return;
+	}
+
 	// Positive pitch swings a hanging limb forward.
 	const float Swing = FMath::Sin(WalkPhase) * WalkAmount;
 	for (const int32 Index : AnimatedParts)
@@ -1034,6 +1040,9 @@ bool AGridfallCombatant::BuildVisualMesh()
 		USkeletalMeshComponent* Skeletal = NewObject<USkeletalMeshComponent>(this);
 		Skeletal->SetSkeletalMeshAsset(SkeletalAsset);
 		Skeletal->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		// Big fights: only animate what's on screen, and animate far-away models less often.
+		Skeletal->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		Skeletal->bEnableUpdateRateOptimizations = true;
 		Mesh = Skeletal;
 	}
 	else

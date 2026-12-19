@@ -76,6 +76,8 @@ public:
 private:
 	/** Portrait and stats of the unit you clicked on (bottom middle). */
 	void DrawSelectedUnit();
+	/** Neutral camp labels in the world: name and reward, or when it comes back. */
+	void DrawCampLabels();
 	/** Points the portrait camera at a unit and returns its picture, or null. */
 	class UTextureRenderTarget2D* UpdatePortrait(class AGridfallUnit* Unit);
 

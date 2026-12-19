@@ -1193,6 +1193,18 @@ FName AGridfallArena::GetWeatherAt(const FVector& Location) const
 	return NAME_None;
 }
 
+bool AGridfallArena::GetWeatherZone(int32 Index, FBox2D& OutArea, FName& OutWeather) const
+{
+	if (Index < 0 || Index > 1)
+	{
+		return false;
+	}
+	const float CenterX = LaneCenters[Index == 0 ? 0 : 2];
+	OutArea = FBox2D(FVector2D(CenterX - LaneWidth * 0.5f, -WeatherHalfLength), FVector2D(CenterX + LaneWidth * 0.5f, WeatherHalfLength));
+	OutWeather = Index == 0 ? FName(TEXT("Fog")) : FName(TEXT("AcidRain"));
+	return true;
+}
+
 FVector AGridfallArena::GetBaseCenter(EGridfallTeam Team) const
 {
 	// Team A is at the south end (bottom of the screen), Team B at the north end.

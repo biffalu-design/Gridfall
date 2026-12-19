@@ -32,6 +32,8 @@ units fight across a large map completely on their own.
 - Units are fully automatic. Bots play with the same rules. Destroy the enemy Core to win.
 - Bot difficulty (Easy / Normal / Hard) is picked in the deck builder. **Watch bots** there lets a bot
   take your seat so you can watch 2 bots vs 2 bots with the whole map visible.
+- Neutral camps in the side lanes show their name and reward above them, and a countdown while destroyed.
+  The minimap shows the fog (left lane) and acid rain (right lane) zones, which lower accuracy.
 - When a match ends you get a stats screen (energy, cards, units made/lost, kills, damage), also
   saved to `Saved/Gridfall/MatchStats`. Esc quits.
 - Sandbox **balance test**: "Your unit vs all" or "All vs all" runs equal-energy fights at 4x speed

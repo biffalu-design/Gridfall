@@ -62,3 +62,7 @@ BalanceBothSides,0,"Balance test: 1 = fight every pair twice, swapping which sid
 CameraMinZoom,2500,Closest the camera can zoom in (distance from the ground focus point).
 CameraMaxZoom,20000,Farthest the camera can zoom out.
 EdgeScrollPixels,8,How close to the screen edge (pixels) the mouse must be to pan the camera. Players can turn edge scrolling off in Settings.
+TerrainCoverAccuracy,0.6,Multiplier when a hill or mesa rises above the line of fire between the shooter and the target (ground units only).
+TerrainCoverEyeHeight,120,"Height of the line of fire above the shooter and target, for the hill cover check."
+MaxEffects,400,"Performance: most visual effects (flashes, explosions, wrecks) alive at once. New ones are skipped past this in huge fights."
+MaxWrecks,30,"Performance: most tumbling wrecks and death-animation bodies at once. Past this, wrecks are a few still pieces and bodies just vanish in their explosion."

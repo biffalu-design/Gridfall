@@ -382,6 +382,7 @@ void AGridfallHUD::DrawHUD()
 	}
 
 	DrawFog();
+	DrawCampLabels();
 	DrawHealthBars();
 	DrawTopPanel();
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
@@ -636,7 +637,7 @@ void AGridfallHUD::DrawTopPanel()
 	if (Me->GetTeam() == EGridfallTeam::None)
 	{
 		// Watching bots: show every bot's energy instead of your own.
-		DrawText(TEXT("Watching bots: blue team vs red team. Move the camera as usual, or click the minimap."),
+		DrawText(TEXT("Watching bots: cyan team vs red team. Move the camera as usual, or click the minimap."),
 			FLinearColor(0.85f, 0.85f, 0.9f), 40.f, Y, Font, 1.2f);
 		Y += 34.f;
 		if (const AGameStateBase* Spectated = GetWorld()->GetGameState())
@@ -864,7 +865,7 @@ void AGridfallHUD::DrawResult()
 	if (bWatching)
 	{
 		const bool bBlueWon = MatchState->WinningTeam == EGridfallTeam::A;
-		Result = bBlueWon ? TEXT("BLUE TEAM WINS") : TEXT("RED TEAM WINS");
+		Result = bBlueWon ? TEXT("CYAN TEAM WINS") : TEXT("RED TEAM WINS");
 		ResultColor = bBlueWon ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
 	}
 	UFont* BigFont = GEngine->GetLargeFont();
@@ -899,7 +900,7 @@ void AGridfallHUD::DrawResult()
 	{
 		const FString& Line = Lines[Index];
 		FLinearColor Color(0.85f, 0.87f, 0.9f);
-		if (Line.StartsWith(TEXT("Blue")))
+		if (Line.StartsWith(TEXT("Cyan")))
 		{
 			Color = FLinearColor(0.3f, 0.9f, 1.f);
 		}
@@ -1068,6 +1069,47 @@ void AGridfallHUD::DrawSelectedUnit()
 	}
 }
 
+void AGridfallHUD::DrawCampLabels()
+{
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	if (!MatchState || !PlayerOwner || MatchState->IsSandbox() || MatchState->Camps.Num() == 0)
+	{
+		return;
+	}
+	UFont* Font = GEngine->GetSmallFont();
+	const float Now = MatchState->GetServerWorldTimeSeconds();
+	for (const FGridfallCampState& Camp : MatchState->Camps)
+	{
+		const FGridfallNeutralSpec* Spec = GridfallContent::FindNeutral(Camp.NeutralType);
+		FVector2D Screen;
+		if (!Spec || !PlayerOwner->ProjectWorldLocationToScreen(FVector(Camp.Location) + FVector(0.f, 0.f, Spec->Size.Z + 250.f), Screen, true))
+		{
+			continue;
+		}
+		if (Screen.X < 0.f || Screen.Y < 0.f || Screen.X > Canvas->ClipX || Screen.Y > Canvas->ClipY)
+		{
+			continue;
+		}
+		const bool bDown = Camp.RespawnAt >= 0.f;
+		const FGridfallCardSpec* Reward = GridfallContent::FindCard(Spec->RewardCardId);
+		const FString Second = bDown
+			? FString::Printf(TEXT("back in %ds"), FMath::Max(0, FMath::CeilToInt(Camp.RespawnAt - Now)))
+			: FString::Printf(TEXT("Reward: %s"), Reward ? *Reward->Name : TEXT("-"));
+		float NameWidth = 0.f;
+		float LineHeight = 0.f;
+		GetTextSize(Spec->Name, NameWidth, LineHeight, Font, 1.1f);
+		float SecondWidth = 0.f;
+		float Ignored = 0.f;
+		GetTextSize(Second, SecondWidth, Ignored, Font, 1.f);
+		const float BoxWidth = FMath::Max(NameWidth, SecondWidth) + 16.f;
+		const float BoxLeft = Screen.X - BoxWidth * 0.5f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), BoxLeft, Screen.Y, BoxWidth, LineHeight * 2.f + 8.f);
+		const FLinearColor NameColor = bDown ? FLinearColor(0.55f, 0.55f, 0.55f) : FLinearColor(1.f, 0.85f, 0.35f);
+		DrawText(Spec->Name, NameColor, Screen.X - NameWidth * 0.5f, Screen.Y + 3.f, Font, 1.1f);
+		DrawText(Second, bDown ? FLinearColor(0.7f, 0.7f, 0.7f) : FLinearColor(0.85f, 0.9f, 0.95f), Screen.X - SecondWidth * 0.5f, Screen.Y + 4.f + LineHeight, Font, 1.f);
+	}
+}
+
 void AGridfallHUD::DrawFrame(const FLinearColor& Color, const FBox2D& Rect, float Thickness)
 {
 	const FVector2D Size = Rect.GetSize();
@@ -1230,6 +1272,22 @@ void AGridfallHUD::DrawMinimap()
 			const FVector2D AreaMin = ToMap(Area.Min.X, Area.Min.Y);
 			const FVector2D AreaMax = ToMap(Area.Max.X, Area.Max.Y);
 			DrawRect(AreaColor, AreaMin.X, AreaMin.Y, AreaMax.X - AreaMin.X, AreaMax.Y - AreaMin.Y);
+		}
+	}
+
+	// Weather zones (they lower accuracy; Combat.csv Weather...Accuracy).
+	{
+		FBox2D Zone;
+		FName Weather;
+		for (int32 ZoneIndex = 0; Arena->GetWeatherZone(ZoneIndex, Zone, Weather); ++ZoneIndex)
+		{
+			const bool bFog = Weather == FName(TEXT("Fog"));
+			const FVector2D ZoneMin = ToMap(Zone.Min.X, Zone.Min.Y);
+			const FVector2D ZoneMax = ToMap(Zone.Max.X, Zone.Max.Y);
+			DrawRect(bFog ? FLinearColor(0.7f, 0.75f, 0.8f, 0.18f) : FLinearColor(0.5f, 0.9f, 0.2f, 0.16f),
+				ZoneMin.X, ZoneMin.Y, ZoneMax.X - ZoneMin.X, ZoneMax.Y - ZoneMin.Y);
+			DrawText(bFog ? TEXT("fog") : TEXT("acid"), bFog ? FLinearColor(0.85f, 0.88f, 0.9f, 0.8f) : FLinearColor(0.6f, 1.f, 0.3f, 0.8f),
+				ZoneMin.X + 2.f, ZoneMin.Y + 2.f, GEngine->GetTinyFont(), 1.f);
 		}
 	}
 

@@ -163,12 +163,24 @@ void UGridfallVisionSubsystem::ComputeTeam(EGridfallTeam Team)
 
 	FMemory::Memzero(Vision->Visible.GetData(), Vision->Visible.Num());
 
+	// Big fights: many viewers stand in the same cell (a squad, a blob of units). One of each
+	// kind (same cell, same sight, ground or air) is enough, so the rest are skipped.
+	TSet<uint64> DoneViewers;
 	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
 	{
 		const AGridfallCombatant* Viewer = *It;
 		if (Viewer->GetTeam() == Team && Viewer->IsAlive())
 		{
-			RevealAround(*Vision, Viewer);
+			const int32 ViewerCell = CellIndexAt(Viewer->GetActorLocation());
+			const uint64 Key = (static_cast<uint64>(static_cast<uint32>(ViewerCell)) << 32)
+				| (static_cast<uint64>(static_cast<uint32>(FMath::RoundToInt(Viewer->GetSightRange() / 50.f))) << 1)
+				| (Viewer->IsFlying() ? 1ull : 0ull);
+			bool bAlreadyDone = false;
+			DoneViewers.Add(Key, &bAlreadyDone);
+			if (!bAlreadyDone)
+			{
+				RevealAround(*Vision, Viewer);
+			}
 		}
 	}
 

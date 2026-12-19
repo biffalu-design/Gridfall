@@ -11,4 +11,5 @@ void AGridfallGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AGridfallGameState, ResultLines);
 	DOREPLIFETIME(AGridfallGameState, BalanceStatus);
 	DOREPLIFETIME(AGridfallGameState, bSpectating);
+	DOREPLIFETIME(AGridfallGameState, Camps);
 }

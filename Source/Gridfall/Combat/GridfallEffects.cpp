@@ -279,12 +279,11 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 	if (World && !Shooter->IsFlying() && !Target->IsFlying())
 	{
 		int32 Obstructions = 0;
-		for (TActorIterator<AGridfallCombatant> It(World); It; ++It)
+		auto CountIfBlocking = [&Obstructions, Shooter, Target, &From, &To](const AGridfallCombatant* Other)
 		{
-			const AGridfallCombatant* Other = *It;
-			if (Other == Shooter || Other == Target || !Other->IsAlive() || !(Other->IsA<AGridfallBuilding>() || Other->IsA<AGridfallCore>()))
+			if (Other == Shooter || Other == Target || !Other->IsAlive())
 			{
-				continue;
+				return;
 			}
 			const FVector Center(Other->GetActorLocation().X, Other->GetActorLocation().Y, 0.f);
 			const FVector Closest = FMath::ClosestPointOnSegment(Center, FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f));
@@ -292,6 +291,15 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 			{
 				++Obstructions;
 			}
+		};
+		// Only buildings and Cores block shots, so only those are checked (not every unit on the field).
+		for (TActorIterator<AGridfallBuilding> It(World); It; ++It)
+		{
+			CountIfBlocking(*It);
+		}
+		for (TActorIterator<AGridfallCore> It(World); It; ++It)
+		{
+			CountIfBlocking(*It);
 		}
 		if (Obstructions > 0)
 		{
@@ -326,6 +334,28 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 			? GridfallContent::GetRule(TEXT("DownhillAccuracyPer100"), Fallback)   // shooting down: bonus
 			: GridfallContent::GetRule(TEXT("UphillAccuracyPer100"), Fallback);    // shooting up: penalty
 		Chance *= FMath::Max(0.1f, 1.f + Per100 * HeightGain / 100.f);
+	}
+
+	// Cover: a hill or mesa between the two (ground rising above the line of fire) blocks part of the shot.
+	if (!Shooter->IsFlying() && !Target->IsFlying())
+	{
+		if (const AGridfallArena* CoverArena = AGridfallArena::Find(World))
+		{
+			const float Eye = GridfallContent::GetRule(TEXT("TerrainCoverEyeHeight"), 120.f);
+			constexpr int32 Samples = 8;
+			bool bCovered = false;
+			for (int32 Sample = 1; Sample < Samples && !bCovered; ++Sample)
+			{
+				const double Alpha = static_cast<double>(Sample) / Samples;
+				const FVector Point = From + (To - From) * Alpha;
+				const double LineZ = From.Z + Eye + (To.Z - From.Z) * Alpha;
+				bCovered = CoverArena->GetGroundHeight(Point) > LineZ;
+			}
+			if (bCovered)
+			{
+				Chance *= GridfallContent::GetRule(TEXT("TerrainCoverAccuracy"), 0.6f);
+			}
+		}
 	}
 
 	// Evasive targets (Units.csv Evasion) dodge some shots that would have hit.
@@ -625,11 +655,50 @@ AGridfallEffect::AGridfallEffect()
 	RootComponent = Root;
 }
 
+int32 AGridfallEffect::LiveEffects = 0;
+int32 AGridfallEffect::LiveHeavy = 0;
+
+void AGridfallEffect::BeginPlay()
+{
+	Super::BeginPlay();
+	++LiveEffects;
+}
+
+void AGridfallEffect::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	LiveEffects = FMath::Max(0, LiveEffects - 1);
+	if (bHeavy)
+	{
+		LiveHeavy = FMath::Max(0, LiveHeavy - 1);
+		bHeavy = false;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+bool AGridfallEffect::CanAddHeavy()
+{
+	return LiveHeavy < FMath::Max(0, FMath::RoundToInt(GridfallContent::GetRule(TEXT("MaxWrecks"), 30.f)));
+}
+
+void AGridfallEffect::MarkHeavy()
+{
+	if (!bHeavy)
+	{
+		bHeavy = true;
+		++LiveHeavy;
+	}
+}
+
 AGridfallEffect* AGridfallEffect::SpawnEffect(UWorld* World, const FVector& Location)
 {
 	if (!World || World->GetNetMode() == NM_DedicatedServer)
 	{
 		return nullptr; // nobody to see it
+	}
+	// Big fights: past the cap, new effects are skipped so the frame rate holds.
+	if (LiveEffects >= FMath::Max(10, FMath::RoundToInt(GridfallContent::GetRule(TEXT("MaxEffects"), 400.f))))
+	{
+		return nullptr;
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1008,8 +1077,18 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 	}
 	Effect->Kind = EKind::Wreckage;
 	Effect->Duration = 5.f;
+	// Past Combat.csv MaxWrecks, wrecks are a few still pieces that clear quickly (physics is the expensive part).
+	const bool bPhysics = CanAddHeavy();
+	if (bPhysics)
+	{
+		Effect->MarkHeavy();
+	}
+	else
+	{
+		Effect->Duration = 2.f;
+	}
 
-	const int32 PieceCount = 6;
+	const int32 PieceCount = bPhysics ? 6 : 3;
 	const FVector PieceSize = Size * 0.4f;
 	for (int32 Index = 0; Index < PieceCount; ++Index)
 	{
@@ -1020,6 +1099,10 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 		Piece->SetRelativeRotation(FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f));
 		Piece->SetRelativeScale3D(PieceSize * FMath::FRandRange(0.5f, 1.f) / EffectShapeSize);
 
+		if (!bPhysics)
+		{
+			continue;
+		}
 		// Let the pieces tumble.
 		Piece->SetCollisionProfileName(TEXT("PhysicsActor"));
 		Piece->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -1033,9 +1116,9 @@ void AGridfallEffect::SpawnWreckage(UWorld* World, const FVector& Location, cons
 
 void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform, USkeletalMesh* Mesh, UAnimSequence* DeathAnimation, float InDuration, const TArray<UMaterialInterface*>& Materials)
 {
-	if (!Mesh || !DeathAnimation)
+	if (!Mesh || !DeathAnimation || !CanAddHeavy())
 	{
-		return;
+		return; // too many bodies on the field already: this one just vanishes in its explosion
 	}
 	AGridfallEffect* Effect = SpawnEffect(World, MeshTransform.GetLocation());
 	if (!Effect)
@@ -1044,6 +1127,7 @@ void AGridfallEffect::SpawnCorpse(UWorld* World, const FTransform& MeshTransform
 	}
 	Effect->Kind = EKind::Wreckage;
 	Effect->Duration = InDuration;
+	Effect->MarkHeavy();
 
 	USkeletalMeshComponent* Corpse = NewObject<USkeletalMeshComponent>(Effect);
 	Corpse->SetupAttachment(Effect->Root);

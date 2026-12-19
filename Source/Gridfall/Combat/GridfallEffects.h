@@ -115,6 +115,8 @@ public:
 	AGridfallEffect();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	static void SpawnBeam(UWorld* World, const FVector& From, const FVector& To, const FLinearColor& Color, float Width, float Duration = 0.15f);
 	static void SpawnExplosion(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color);
@@ -189,6 +191,16 @@ private:
 	float LightLife = 0.f;
 
 	EKind Kind = EKind::Explosion;
+	/** Counted in LiveHeavy (wreckage with physics, corpses): big fights cap these (Combat.csv MaxWrecks). */
+	bool bHeavy = false;
+
+	/** Effects alive right now on this machine (Combat.csv MaxEffects caps them in big fights). */
+	static int32 LiveEffects;
+	static int32 LiveHeavy;
+	/** True when another heavy effect (physics wreckage, a corpse) still fits under Combat.csv MaxWrecks. */
+	static bool CanAddHeavy();
+	void MarkHeavy();
+
 	float Age = 0.f;
 	float Duration = 0.2f;
 	float Radius = 100.f;

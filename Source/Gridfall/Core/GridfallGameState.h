@@ -3,7 +3,25 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "Core/GridfallTypes.h"
+#include "Engine/NetSerialization.h"
 #include "GridfallGameState.generated.h"
+
+/** A neutral camp spot, for the HUD labels (name, reward, respawn countdown). */
+USTRUCT()
+struct FGridfallCampState
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FVector_NetQuantize Location = FVector::ZeroVector;
+
+	UPROPERTY()
+	int32 NeutralType = INDEX_NONE;
+
+	/** Server world time the camp comes back, or -1 while it stands. */
+	UPROPERTY()
+	float RespawnAt = -1.f;
+};
 
 /** Match state shared with every player. */
 UCLASS()
@@ -38,6 +56,10 @@ public:
 	/** Balance simulator progress shown in the sandbox panel (empty = not running). */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	FString BalanceStatus;
+
+	/** Every neutral camp spot and whether it's standing. */
+	UPROPERTY(Replicated)
+	TArray<FGridfallCampState> Camps;
 
 	/** True when the human is watching bots play (both teams are bots). */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")

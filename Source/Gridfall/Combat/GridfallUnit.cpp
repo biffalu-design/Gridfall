@@ -41,6 +41,8 @@ AGridfallUnit::AGridfallUnit()
 {
 	SetReplicateMovement(true);
 	bTurnsToMove = true;
+	// Online: units send their position 20 times a second at most (plenty with smoothing; saves bandwidth in big fights).
+	SetNetUpdateFrequency(20.f);
 }
 
 void AGridfallUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

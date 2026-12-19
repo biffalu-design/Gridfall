@@ -99,6 +99,9 @@ public:
 	 */
 	FName GetWeatherAt(const FVector& Location) const;
 
+	/** The weather zones (for the minimap): 0 = fog, 1 = acid rain. False past the last one. */
+	bool GetWeatherZone(int32 Index, FBox2D& OutArea, FName& OutWeather) const;
+
 	/** Lanes: 0 = Left (economy camps), 1 = Middle (player vs player), 2 = Right (military camps). */
 	float GetLaneX(int32 Lane) const;
 	int32 GetNearestLane(const FVector& Location) const;
