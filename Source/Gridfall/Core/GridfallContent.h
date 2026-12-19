@@ -170,6 +170,17 @@ struct FGridfallCardSpec
 	FString Description;
 };
 
+/** What a card does, for color coding: each category has its own color on cards in the hand and the deck builder. */
+enum class EGridfallCardCategory : uint8
+{
+	Unit,     // building that spawns units (blue)
+	Defense,  // turret building (orange)
+	Spell,    // tactic: a timed effect (purple)
+	Upgrade,  // permanent boost (green)
+	Economy,  // gives energy or income (gold)
+	LevelUp,  // unit level-up pick (pink)
+};
+
 /** One level of the Core, from Data/Core.csv: what it spawns and what the upgrade to it costs. */
 struct FGridfallCoreLevelSpec
 {
@@ -272,6 +283,12 @@ namespace GridfallContent
 	GRIDFALL_API TArray<int32> MakeStarterResourceDeck();
 
 	GRIDFALL_API FString GetCardTypeName(EGridfallCardType Type);
+
+	/** Card color coding: Unit, Defense, Spell, Upgrade, Economy or Level Up. */
+	GRIDFALL_API EGridfallCardCategory GetCardCategory(const FGridfallCardSpec& Card);
+	GRIDFALL_API FString GetCardCategoryName(EGridfallCardCategory Category);
+	/** The category's bright accent color (darken it for card backgrounds). */
+	GRIDFALL_API FLinearColor GetCardCategoryColor(EGridfallCardCategory Category);
 	/** Display name of an ability, e.g. "Arm Cannon". */
 	GRIDFALL_API FString GetAbilityName(EGridfallAbility Ability);
 

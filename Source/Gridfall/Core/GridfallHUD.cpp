@@ -30,17 +30,12 @@ namespace
 	constexpr float CardBottomMargin = 20.f;
 	constexpr float CardPadding = 10.f;
 
-	FLinearColor CardColor(EGridfallCardType Type)
+	/** Dark body color for a card, tinted by its category (Unit, Defense, Spell...). */
+	FLinearColor CardColor(const FGridfallCardSpec& Card)
 	{
-		switch (Type)
-		{
-		case EGridfallCardType::Building: return FLinearColor(0.10f, 0.16f, 0.28f, 0.92f);
-		case EGridfallCardType::Upgrade:  return FLinearColor(0.22f, 0.12f, 0.30f, 0.92f);
-		case EGridfallCardType::Tactic:   return FLinearColor(0.30f, 0.18f, 0.08f, 0.92f);
-		case EGridfallCardType::Resource: return FLinearColor(0.08f, 0.26f, 0.20f, 0.92f);
-		case EGridfallCardType::LevelUp:  return FLinearColor(0.36f, 0.28f, 0.04f, 0.95f);
-		default:                          return FLinearColor(0.15f, 0.15f, 0.15f, 0.92f);
-		}
+		FLinearColor Body = GridfallContent::GetCardCategoryColor(GridfallContent::GetCardCategory(Card)) * 0.26f;
+		Body.A = 0.93f;
+		return Body;
 	}
 }
 
@@ -707,15 +702,19 @@ void AGridfallHUD::DrawCards()
 		const FVector2D Size = Rect.GetSize();
 
 		// Border, then body.
-		const FLinearColor Border = bSelected ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.35f, 0.35f, 0.4f);
+		const EGridfallCardCategory Category = GridfallContent::GetCardCategory(*Card);
+		const FLinearColor Accent = GridfallContent::GetCardCategoryColor(Category);
+		const FLinearColor Border = bSelected ? FLinearColor::White : Accent * (bAffordable ? 0.85f : 0.45f);
 		DrawRect(Border, Pos.X - 3.f, Pos.Y - 3.f, Size.X + 6.f, Size.Y + 6.f);
-		FLinearColor Body = CardColor(Card->Type);
+		FLinearColor Body = CardColor(*Card);
 		if (!bAffordable)
 		{
 			Body = Body * 0.5f;
 			Body.A = 0.92f;
 		}
 		DrawRect(Body, Pos.X, Pos.Y, Size.X, Size.Y);
+		// Colored band along the top: the card's category at a glance.
+		DrawRect(Accent * (bAffordable ? 1.f : 0.5f), Pos.X, Pos.Y, Size.X, 5.f);
 
 		const FLinearColor TextColor = bAffordable ? FLinearColor::White : FLinearColor(0.55f, 0.55f, 0.55f);
 		const float X = Pos.X + CardPadding;
@@ -730,9 +729,9 @@ void AGridfallHUD::DrawCards()
 		Y += 30.f;
 		Y += DrawWrappedText(Card->Name, TextColor, X, Y, Size.X - 2.f * CardPadding, TitleFont, 1.f);
 		const FString TypeLine = Card->Type == EGridfallCardType::Building
-			? FString::Printf(TEXT("%s  -  Tier %d"), *GridfallContent::GetCardTypeName(Card->Type), Card->Tier)
-			: GridfallContent::GetCardTypeName(Card->Type);
-		DrawText(TypeLine, FLinearColor(0.7f, 0.7f, 0.75f), X, Y + 2.f, Font);
+			? FString::Printf(TEXT("%s  -  Tier %d"), *GridfallContent::GetCardCategoryName(Category), Card->Tier)
+			: GridfallContent::GetCardCategoryName(Category);
+		DrawText(TypeLine, Accent * (bAffordable ? 1.f : 0.6f), X, Y + 2.f, Font);
 		Y += 30.f;
 		DrawWrappedText(Card->Description, TextColor, X, Y, Size.X - 2.f * CardPadding, Font, 1.f);
 	}

@@ -321,6 +321,9 @@ Every match opens on the deck builder; nothing moves until every human presses P
   (Combat.csv), and at least one Tier 1 building. **Play in Sandbox** starts and goes straight
   into the sandbox.
 - Tier 2-4 cards stay in your deck undrawn until you unlock their tier in the match.
+- Cards are color coded by what they do, in the deck builder and in your hand: **Unit** blue
+  (building that spawns units), **Defense** orange (turret building), **Spell** purple (tactic,
+  timed effect), **Upgrade** green, **Economy** gold (energy or income), **Level Up** pink.
 - Your last deck is remembered in `Saved/Gridfall/Deck.csv` (not in Data, so it isn't pushed).
   If cards changed and it no longer follows the rules, you get the starter deck instead.
 - Combat.csv `SkipDeckBuilder` 1 skips the screen and plays the starter deck.

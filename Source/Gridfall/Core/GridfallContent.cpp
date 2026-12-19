@@ -1117,6 +1117,53 @@ FString GridfallContent::GetCardTypeName(EGridfallCardType Type)
 	}
 }
 
+EGridfallCardCategory GridfallContent::GetCardCategory(const FGridfallCardSpec& Card)
+{
+	switch (Card.Type)
+	{
+	case EGridfallCardType::Building:
+	{
+		const FGridfallBuildingSpec* Building = FindBuilding(Card.BuildingType);
+		return Building && Building->UnitType == INDEX_NONE ? EGridfallCardCategory::Defense : EGridfallCardCategory::Unit;
+	}
+	case EGridfallCardType::Resource: return EGridfallCardCategory::Economy;
+	case EGridfallCardType::LevelUp:  return EGridfallCardCategory::LevelUp;
+	default:
+		// Any other card that hands out energy counts as economy.
+		if (Card.InstantEnergy > 0.f || Card.IncomeBonus > 0.f)
+		{
+			return EGridfallCardCategory::Economy;
+		}
+		return Card.Type == EGridfallCardType::Upgrade ? EGridfallCardCategory::Upgrade : EGridfallCardCategory::Spell;
+	}
+}
+
+FString GridfallContent::GetCardCategoryName(EGridfallCardCategory Category)
+{
+	switch (Category)
+	{
+	case EGridfallCardCategory::Unit:    return TEXT("Unit");
+	case EGridfallCardCategory::Defense: return TEXT("Defense");
+	case EGridfallCardCategory::Spell:   return TEXT("Spell");
+	case EGridfallCardCategory::Upgrade: return TEXT("Upgrade");
+	case EGridfallCardCategory::Economy: return TEXT("Economy");
+	default:                             return TEXT("Level Up");
+	}
+}
+
+FLinearColor GridfallContent::GetCardCategoryColor(EGridfallCardCategory Category)
+{
+	switch (Category)
+	{
+	case EGridfallCardCategory::Unit:    return FLinearColor(0.25f, 0.55f, 1.f);
+	case EGridfallCardCategory::Defense: return FLinearColor(1.f, 0.55f, 0.15f);
+	case EGridfallCardCategory::Spell:   return FLinearColor(0.72f, 0.38f, 1.f);
+	case EGridfallCardCategory::Upgrade: return FLinearColor(0.3f, 0.9f, 0.4f);
+	case EGridfallCardCategory::Economy: return FLinearColor(1.f, 0.84f, 0.2f);
+	default:                             return FLinearColor(1.f, 0.45f, 0.75f);
+	}
+}
+
 FString GridfallContent::GetAbilityName(EGridfallAbility Ability)
 {
 	switch (Ability)
