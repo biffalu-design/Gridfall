@@ -1244,8 +1244,31 @@ namespace
 		{ TEXT("Magazine"),        TEXT("Magazine"),       false, 1.f,   false, 0.f,   200.f },
 		{ TEXT("Reload"),          TEXT("Reload"),         false, 0.25f, false, 0.f,   60.f },
 		{ TEXT("Regen %/s"),       TEXT("Regen"),          false, 0.5f,  false, 0.f,   50.f },
+		{ TEXT("Card Cost"),       TEXT("CardCost"),       false, 5.f,   false, 0.f,   5000.f },  // the building card that spawns it (Cards.csv)
 	};
 	constexpr int32 CoreStatCount = UE_ARRAY_COUNT(TunableStats);
+	constexpr int32 CardCostStat = 18;
+
+	/** The building card whose building spawns this unit, or null (summoned-only units). */
+	FGridfallCardSpec* FindSpawningCard(const FGridfallUnitSpec& Spec)
+	{
+		GridfallContent::GetUnitSpecs(); // makes sure the Data folder is loaded
+		FContentStore& Content = Store();
+		const int32 UnitIndex = FindByName(Content.Units, Spec.Name);
+		if (UnitIndex == INDEX_NONE)
+		{
+			return nullptr;
+		}
+		for (FGridfallCardSpec& Card : Content.Cards)
+		{
+			if (Card.Type == EGridfallCardType::Building && Content.Buildings.IsValidIndex(Card.BuildingType)
+				&& Content.Buildings[Card.BuildingType].UnitType == UnitIndex)
+			{
+				return &Card;
+			}
+		}
+		return nullptr;
+	}
 
 	// Defaults the game code uses when a setting is missing, so the sandbox shows the real number.
 	constexpr float DefaultUnitAccuracy = -1.f;   // the unit's Accuracy
@@ -1508,6 +1531,7 @@ float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
 	case 15: return static_cast<float>(Spec.Magazine);
 	case 16: return Spec.Reload;
 	case 17: return Spec.Regen;
+	case 18: { const FGridfallCardSpec* Card = FindSpawningCard(Spec); return Card ? static_cast<float>(Card->Cost) : 0.f; }
 	default: break;
 	}
 	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
@@ -1545,6 +1569,7 @@ void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float 
 		case 15: Spec.Magazine = FMath::RoundToInt(Value); break;
 		case 16: Spec.Reload = Value; break;
 		case 17: Spec.Regen = Value; break;
+		case 18: if (FGridfallCardSpec* Card = FindSpawningCard(Spec)) { Card->Cost = FMath::RoundToInt(Value); } break;
 		default: break;
 		}
 		return;
@@ -1601,7 +1626,10 @@ void GridfallContent::CopyTunableStats(const FGridfallUnitSpec& From, FGridfallU
 {
 	for (int32 Stat = 0; Stat < CoreStatCount; ++Stat)
 	{
-		SetTunableStat(To, Stat, GetTunableStat(From, Stat));
+		if (Stat != CardCostStat) // the card cost isn't per unit
+		{
+			SetTunableStat(To, Stat, GetTunableStat(From, Stat));
+		}
 	}
 	if (From.Ability == To.Ability)
 	{
@@ -1672,6 +1700,10 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 	};
 	for (int32 Stat = 0; Stat < CoreStatCount; ++Stat)
 	{
+		if (Stat == CardCostStat)
+		{
+			continue; // saved to Cards.csv below
+		}
 		const int32 Column = ColumnIndex(TunableStats[Stat].Column);
 		CellAt(Column) = FormatStatNumber(GetTunableStat(Spec, Stat));
 	}
@@ -1702,6 +1734,54 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 		return false;
 	}
 	OutMessage = FString::Printf(TEXT("Saved %s's stats to Data/Units.csv."), *Spec.Name);
+
+	// The building card's cost lives in Cards.csv.
+	if (const FGridfallCardSpec* Card = FindSpawningCard(Spec))
+	{
+		const FString CardsPath = FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), TEXT("Cards.csv"));
+		FString CardsText;
+		bool bSaved = false;
+		if (FFileHelper::LoadFileToString(CardsText, *CardsPath))
+		{
+			TArray<TArray<FString>> CardRows = ParseCsv(CardsText);
+			if (CardRows.Num() > 0)
+			{
+				const int32 NameCol = CardRows[0].IndexOfByPredicate([](const FString& Cell) { return Cell.Equals(TEXT("Name"), ESearchCase::IgnoreCase); });
+				const int32 CostCol = CardRows[0].IndexOfByPredicate([](const FString& Cell) { return Cell.Equals(TEXT("Cost"), ESearchCase::IgnoreCase); });
+				for (int32 Index = 1; Index < CardRows.Num() && NameCol != INDEX_NONE && CostCol != INDEX_NONE; ++Index)
+				{
+					TArray<FString>& CardRow = CardRows[Index];
+					if (CardRow.IsValidIndex(NameCol) && CardRow[NameCol].Equals(Card->Name, ESearchCase::IgnoreCase))
+					{
+						while (CardRow.Num() <= CostCol)
+						{
+							CardRow.Add(FString());
+						}
+						CardRow[CostCol] = FString::FromInt(Card->Cost);
+						bSaved = true;
+						break;
+					}
+				}
+			}
+			if (bSaved)
+			{
+				FString CardsOut;
+				for (const TArray<FString>& CardRow : CardRows)
+				{
+					TArray<FString> Cells;
+					for (const FString& Cell : CardRow)
+					{
+						Cells.Add(CsvEscape(Cell));
+					}
+					CardsOut += FString::Join(Cells, TEXT(",")) + TEXT("\r\n");
+				}
+				bSaved = FFileHelper::SaveStringToFile(CardsOut, *CardsPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			}
+		}
+		OutMessage += bSaved
+			? FString::Printf(TEXT(" %s card cost %d saved to Cards.csv."), *Card->Name, Card->Cost)
+			: FString::Printf(TEXT(" Couldn't save the %s card cost to Cards.csv (close it in Excel?)."), *Card->Name);
+	}
 	return true;
 }
 

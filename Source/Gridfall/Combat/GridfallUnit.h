@@ -196,6 +196,8 @@ protected:
 	// Burst: shots fired so far in the current burst.
 	int32 BurstShotsFired = 0;
 	int32 MagazineShotsFired = 0;
+	/** Upgrade ids applied to this unit (so the sandbox can rebuild its stats). */
+	TArray<int32> AppliedUpgrades;
 	float RegenPending = 0.f;
 	float RegenTimer = 0.f;
 	float FireRateBoost = 0.f;      // Jetpack: +this fraction attack speed...

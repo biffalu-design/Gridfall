@@ -170,7 +170,25 @@ void AGridfallUnit::SandboxRefreshStats()
 	{
 		return;
 	}
-	GridfallContent::CopyTunableStats(*Base, Spec);
+	// Rebuild from the (just changed) base stats, then put this unit's upgrades back on top,
+	// so tuning in the sandbox never strips upgrades or their abilities.
+	const EGridfallAbility OldAbility = Spec.Ability;
+	const TArray<int32> Upgraded = AppliedUpgrades;
+	Spec = *Base;
+	AppliedUpgrades.Reset();
+	const TArray<FGridfallUnitUpgradeSpec>& AllUpgrades = GridfallContent::GetUnitUpgradeSpecs();
+	for (const int32 UpgradeId : Upgraded)
+	{
+		if (AllUpgrades.IsValidIndex(UpgradeId))
+		{
+			ApplyUpgradeToSpec(AllUpgrades[UpgradeId]);
+		}
+	}
+	if (Spec.Ability != OldAbility)
+	{
+		ResetAbilityState();
+	}
+	SyncExtraAbilityState(false);
 	// New maximums; current values keep the same fraction.
 	auto Rescale = [](float& Value, float& ValueMax, float NewMax)
 	{
@@ -381,6 +399,12 @@ bool AGridfallUnit::ApplyUpgradeToSpec(const FGridfallUnitUpgradeSpec& Upgrade)
 	if (Upgrade.UnitType != UnitType || (Upgrade.SquadMember != 0 && Upgrade.SquadMember != SquadMember))
 	{
 		return false;
+	}
+	const TArray<FGridfallUnitUpgradeSpec>& AllUpgrades = GridfallContent::GetUnitUpgradeSpecs();
+	const int32 UpgradeId = static_cast<int32>(&Upgrade - AllUpgrades.GetData());
+	if (AllUpgrades.IsValidIndex(UpgradeId))
+	{
+		AppliedUpgrades.AddUnique(UpgradeId);
 	}
 	for (const FGridfallStatChange& Change : Upgrade.StatChanges)
 	{

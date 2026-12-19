@@ -321,7 +321,8 @@ lane. On the right:
   fight exactly as in a match. Spawn more at any time. **Clear all units** wipes the field.
 - **Stats** panel (left of it): change the selected unit's Health, Armor, Shield, Damage,
   Attack Interval, Range, Aggro Range, Move Speed, Accuracy, Splash, Evasion, Sight, Stop Range
-  (HoldRange), Squad Spacing and Aim Time with - and +, followed (indented) by every number its
+  (HoldRange), Squad Spacing, Aim Time, Magazine, Reload, Regen and Card Cost (the building card that
+  spawns it; saved to Cards.csv) with - and +, followed (indented) by every number its
   ability uses: cooldown, damage, blast radius, range, accuracy and so on. Numbers the
   spreadsheet leaves blank show the value the game uses by default. Units already fighting change instantly.
   Click the title to switch between your unit and the enemy unit.
