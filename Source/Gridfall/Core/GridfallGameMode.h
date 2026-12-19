@@ -67,6 +67,8 @@ public:
 
 	/** Sandbox: one +/- click on a unit type's stat. Living units of that type change right away. */
 	void SandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);
+	/** Sets a tunable stat to an exact value (typed in the sandbox). */
+	void SandboxSetStat(int32 UnitType, int32 Stat, float Value);
 
 	/** Sandbox: writes a unit type's current stats into Data/Units.csv. */
 	bool SandboxSaveStats(int32 UnitType, FString& OutMessage);

@@ -39,6 +39,9 @@ and the map is 32,000 long (top to bottom) and 21,000 wide, with three lanes.
 | SquadSpacing | Optional. Gap between members of a squad (centre to centre) when they spawn. Blank = the unit's width + 30. |
 | Magazine / Reload | Optional. Magazine = shots before it has to reload (AttackInterval apart); Reload = seconds to reload once it's empty. Blank or 1 = no magazine. |
 | Regen | Optional. % of max health it heals every second. |
+| Class | Infantry, Vehicle or Drone (others are fine too). Used by BonusAccuracyVs. |
+| BonusAccuracyVs | Optional. Extra hit chance against a class, like `Vehicle=50` (Rocket Launcher: 50% more likely to hit vehicles). |
+| MissSpread | Optional. How far its misses land from the target, times the normal distance (Artillery Truck: 3). Blank = 1. |
 | AimTime | Optional. Seconds it takes to aim at a new target before it can fire (attacks and aimed abilities). Blank = fires straight away. Ranged units start at 1. |
 | Evasion | Optional. % chance a projectile that would have hit it misses anyway (the Suicide Drone uses 75). |
 | TargetPriority | Optional. `Armored` = goes after enemy units with at least Combat.csv ArmoredThreshold armor first. Blank = nearest enemy. |
@@ -78,7 +81,7 @@ Abilities and their settings:
 | DomeShield | Radius, Capacity (damage soaked before it breaks), Recharge (seconds until it comes back). Enemy projectiles fired from outside into the dome stop at its edge; shots from inside go out. | yes |
 | Deploy | SetupTime, DeployRange (how close an enemy must be before it sets up), Barrels (cannons firing together), GrenadeCooldown, GrenadeDamage, GrenadeRadius, GrenadeRange, GrenadeAccuracy (blank = the unit's). Can't move or shoot while setting up; never moves once deployed. | yes |
 | Barrier | Cooldown, Armor, Duration. In a fight, gains Armor extra armor for Duration seconds. | yes |
-| Jetpack | Cooldown, Duration, FireRate (% faster attacks). In a fight, fires faster for Duration seconds. | yes |
+| Jetpack | Cooldown, Duration, FireRate (% faster attacks), Fly (1 = airborne for the duration, 0 = stays on the ground). In a fight, jets up and fires faster for Duration seconds. | yes |
 | Transport | Unit (which squad it carries), Squads, UnloadRange (unloads once when an enemy is this close), ShellRadius, ShellReduction (% less damage taken by allies near it). | yes |
 
 ## UnitUpgrades.csv
@@ -323,8 +326,11 @@ lane. On the right:
   Attack Interval, Range, Aggro Range, Move Speed, Accuracy, Splash, Evasion, Sight, Stop Range
   (HoldRange), Squad Spacing, Aim Time, Magazine, Reload, Regen and Card Cost (the building card that
   spawns it; saved to Cards.csv) with - and +, followed (indented) by every number its
-  ability uses: cooldown, damage, blast radius, range, accuracy and so on. Numbers the
-  spreadsheet leaves blank show the value the game uses by default. Units already fighting change instantly.
+  ability uses: cooldown, damage, blast radius, range, accuracy and so on, then the numbers of
+  every ability its upgrades give (e.g. "Jetpack: Fire Rate %"). Numbers the spreadsheet leaves
+  blank show the value the game uses by default. **Click a number to type an exact value**
+  (Enter to set it, Escape to cancel). Save also writes upgrade abilities to UnitUpgrades.csv.
+- **Click any unit** (in the sandbox or a match) to see its portrait and stats at the bottom. Units already fighting change instantly.
   Click the title to switch between your unit and the enemy unit.
 - Changes last until you stop playing. **Save these stats to Units.csv** writes them into the
   spreadsheet (close it in Excel first). Then push it with GitHub Desktop as usual.

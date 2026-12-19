@@ -64,11 +64,17 @@ public:
 	void ApplyUnitUpgrade(const FGridfallUnitUpgradeSpec& Upgrade);
 
 	int32 GetUnitType() const { return UnitType; }
+	/** Its current stats, upgrades included (on the server; clients see the base stats). */
+	const FGridfallUnitSpec& GetSpec() const { return Spec; }
+	int32 GetUpgradeCount() const { return AppliedUpgrades.Num(); }
 	bool IsHealer() const { return bHasSpec && Spec.bHealer; }
 	AGridfallPlayerState* GetOwnerState() const { return OwnerState.Get(); }
 
 	virtual bool IsCloaked() const override { return bCloaked; }
-	virtual float GetEvasion() const override { return bHasSpec ? Spec.Evasion / 100.f : 0.f; }
+	virtual float GetEvasion() const override;
+	virtual FString GetUnitClass() const override { return bHasSpec ? Spec.UnitClass : FString(); }
+	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const override;
+	virtual float GetMissSpread() const override { return bHasSpec ? Spec.MissSpread : 1.f; }
 
 	/**
 	 * Server only. If an enemy Shield Drone's dome covers where Shot lands but not
@@ -202,6 +208,7 @@ protected:
 	float RegenTimer = 0.f;
 	float FireRateBoost = 0.f;      // Jetpack: +this fraction attack speed...
 	float FireRateBoostLeft = 0.f;  // ...for this many more seconds
+	bool bJetpackAirborne = false;  // flying while the Jetpack boost lasts
 	int32 SalvoShotsLeft = 0;       // ArmCannon with Shots > 1: shots still to fire in this salvo
 	float SalvoTimer = 0.f;
 

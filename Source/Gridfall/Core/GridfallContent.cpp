@@ -404,6 +404,24 @@ namespace
 			Spec.Magazine = FMath::Max(0, Table.Integer(Row, TEXT("Magazine"), 0));
 			Spec.Reload = FMath::Max(0.f, Table.Number(Row, TEXT("Reload"), 0.f));
 			Spec.Regen = FMath::Max(0.f, Table.Number(Row, TEXT("Regen"), 0.f));
+			Spec.UnitClass = Table.Text(Row, TEXT("Class")).Replace(TEXT(" "), TEXT("")).ToLower();
+			Spec.MissSpread = FMath::Max(0.f, Table.Number(Row, TEXT("MissSpread"), 1.f));
+			{
+				TMap<FString, FString> Bonus;
+				FString BadBonus;
+				if (!ParseSettings(Table.Text(Row, TEXT("BonusAccuracyVs")), Bonus, BadBonus))
+				{
+					Table.Problem(Row, FString::Printf(TEXT("BonusAccuracyVs piece \"%s\" should look like Vehicle=50"), *BadBonus));
+				}
+				for (const TPair<FString, FString>& Entry : Bonus)
+				{
+					float Value = 0.f;
+					if (LexTryParseString(Value, *Entry.Value))
+					{
+						Spec.BonusAccuracyVs.Add(Entry.Key, Value);
+					}
+				}
+			}
 			Spec.Evasion = FMath::Clamp(Table.Number(Row, TEXT("Evasion"), 0.f), 0.f, 95.f);
 			Spec.TargetPriority = Table.Text(Row, TEXT("TargetPriority")).Replace(TEXT(" "), TEXT("")).ToLower();
 			Spec.bFlying = Table.Flag(Row, TEXT("Flying"), false);
@@ -1099,6 +1117,31 @@ FString GridfallContent::GetCardTypeName(EGridfallCardType Type)
 	}
 }
 
+FString GridfallContent::GetAbilityName(EGridfallAbility Ability)
+{
+	switch (Ability)
+	{
+	case EGridfallAbility::FragGrenade:   return TEXT("Frag Grenade");
+	case EGridfallAbility::Charge:        return TEXT("Charge");
+	case EGridfallAbility::DiveBomb:      return TEXT("Dive Bomb");
+	case EGridfallAbility::PiercingShot:  return TEXT("Piercing Shot");
+	case EGridfallAbility::ShieldPulse:   return TEXT("Shield Pulse");
+	case EGridfallAbility::Mark:          return TEXT("Mark");
+	case EGridfallAbility::CloakedStrike: return TEXT("Cloaked Strike");
+	case EGridfallAbility::Summon:        return TEXT("Summon");
+	case EGridfallAbility::ArmCannon:     return TEXT("Arm Cannon");
+	case EGridfallAbility::Flare:         return TEXT("Flare");
+	case EGridfallAbility::LayMines:      return TEXT("Mines");
+	case EGridfallAbility::Burst:         return TEXT("Burst");
+	case EGridfallAbility::DomeShield:    return TEXT("Dome Shield");
+	case EGridfallAbility::Deploy:        return TEXT("Deploy");
+	case EGridfallAbility::Transport:     return TEXT("Transport");
+	case EGridfallAbility::Barrier:       return TEXT("Barrier");
+	case EGridfallAbility::Jetpack:       return TEXT("Jetpack");
+	default:                              return TEXT("None");
+	}
+}
+
 TArray<int32> GridfallContent::GetUpgradeChoices(int32 UnitType, int32 UnitLevel, const TArray<int32>& OwnedUpgrades)
 {
 	TArray<int32> Choices;
@@ -1331,16 +1374,23 @@ namespace
 		return !Text.IsEmpty() && LexTryParseString(Unused, *Text);
 	}
 
-	/** The ability numbers the sandbox shows for a unit: the ability's known keys, then any other numbers in its settings. */
-	TArray<FString> GetAbilityTunableKeys(const FGridfallUnitSpec& Spec)
+	/** An ability number the sandbox can tune: the unit's own ability (UpgradeId INDEX_NONE) or one of its upgrades'. */
+	struct FTunableKey
+	{
+		int32 UpgradeId = INDEX_NONE;
+		FString Key;
+	};
+
+	/** An ability's known keys, then any other numbers in its settings. */
+	TArray<FString> GetSettingKeys(EGridfallAbility Ability, const TMap<FString, FString>& Settings)
 	{
 		TArray<FString> Keys;
-		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Spec.Ability))
+		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Ability))
 		{
 			Keys.Add(Entry.Key);
 		}
 		TArray<FString> Extra;
-		for (const TPair<FString, FString>& Setting : Spec.AbilitySettings)
+		for (const TPair<FString, FString>& Setting : Settings)
 		{
 			if (!IsNumberText(Setting.Value))
 			{
@@ -1357,9 +1407,36 @@ namespace
 		return Keys;
 	}
 
-	float GetAbilityKeyDefault(const FGridfallUnitSpec& Spec, const FString& Key)
+	/** Every ability number the sandbox shows for a unit: its own ability's, then each upgrade ability's. */
+	TArray<FTunableKey> GetAbilityTunableKeys(const FGridfallUnitSpec& Spec)
 	{
-		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Spec.Ability))
+		TArray<FTunableKey> Keys;
+		if (Spec.Ability != EGridfallAbility::None)
+		{
+			for (const FString& Key : GetSettingKeys(Spec.Ability, Spec.AbilitySettings))
+			{
+				Keys.Add(FTunableKey{ INDEX_NONE, Key });
+			}
+		}
+		FContentStore& Content = Store();
+		const int32 UnitIndex = FindByName(Content.Units, Spec.Name);
+		for (int32 UpgradeId = 0; UpgradeId < Content.Upgrades.Num(); ++UpgradeId)
+		{
+			const FGridfallUnitUpgradeSpec& Upgrade = Content.Upgrades[UpgradeId];
+			if (Upgrade.UnitType == UnitIndex && UnitIndex != INDEX_NONE && Upgrade.Ability != EGridfallAbility::None)
+			{
+				for (const FString& Key : GetSettingKeys(Upgrade.Ability, Upgrade.AbilitySettings))
+				{
+					Keys.Add(FTunableKey{ UpgradeId, Key });
+				}
+			}
+		}
+		return Keys;
+	}
+
+	float GetAbilityKeyDefault(const FGridfallUnitSpec& Spec, EGridfallAbility Ability, const FString& Key)
+	{
+		for (const FAbilityKeyDefault& Entry : GetAbilityKeyDefaults(Ability))
 		{
 			if (Key.Equals(Entry.Key, ESearchCase::IgnoreCase))
 			{
@@ -1370,6 +1447,27 @@ namespace
 			}
 		}
 		return 0.f;
+	}
+
+	/** The settings a tunable key lives in (the unit's own, or its upgrade's in the live store). */
+	TMap<FString, FString>* FindKeySettings(FGridfallUnitSpec& Spec, const FTunableKey& Key)
+	{
+		if (Key.UpgradeId == INDEX_NONE)
+		{
+			return &Spec.AbilitySettings;
+		}
+		FContentStore& Content = Store();
+		return Content.Upgrades.IsValidIndex(Key.UpgradeId) ? &Content.Upgrades[Key.UpgradeId].AbilitySettings : nullptr;
+	}
+
+	EGridfallAbility KeyAbility(const FGridfallUnitSpec& Spec, const FTunableKey& Key)
+	{
+		if (Key.UpgradeId == INDEX_NONE)
+		{
+			return Spec.Ability;
+		}
+		const FContentStore& Content = Store();
+		return Content.Upgrades.IsValidIndex(Key.UpgradeId) ? Content.Upgrades[Key.UpgradeId].Ability : EGridfallAbility::None;
 	}
 
 	/** "GrenadeRadius" -> "Grenade Radius". */
@@ -1504,9 +1602,18 @@ FString GridfallContent::GetTunableStatName(const FGridfallUnitSpec& Spec, int32
 	{
 		return TunableStats[Stat].Name;
 	}
-	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const TArray<FTunableKey> Keys = GetAbilityTunableKeys(Spec);
 	const int32 KeyIndex = Stat - CoreStatCount;
-	return Keys.IsValidIndex(KeyIndex) ? TEXT("  ") + PrettyKey(Keys[KeyIndex]) : FString();
+	if (!Keys.IsValidIndex(KeyIndex))
+	{
+		return FString();
+	}
+	const FTunableKey& Key = Keys[KeyIndex];
+	if (Key.UpgradeId != INDEX_NONE && Store().Upgrades.IsValidIndex(Key.UpgradeId))
+	{
+		return TEXT("  ") + Store().Upgrades[Key.UpgradeId].Name + TEXT(": ") + PrettyKey(Key.Key);
+	}
+	return TEXT("  ") + PrettyKey(Key.Key);
 }
 
 float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
@@ -1534,13 +1641,20 @@ float GridfallContent::GetTunableStat(const FGridfallUnitSpec& Spec, int32 Stat)
 	case 18: { const FGridfallCardSpec* Card = FindSpawningCard(Spec); return Card ? static_cast<float>(Card->Cost) : 0.f; }
 	default: break;
 	}
-	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const TArray<FTunableKey> Keys = GetAbilityTunableKeys(Spec);
 	const int32 KeyIndex = Stat - CoreStatCount;
 	if (!Keys.IsValidIndex(KeyIndex))
 	{
 		return 0.f;
 	}
-	return SettingNumber(Spec.AbilitySettings, *Keys[KeyIndex], GetAbilityKeyDefault(Spec, Keys[KeyIndex]));
+	const FTunableKey& Key = Keys[KeyIndex];
+	const float Default = GetAbilityKeyDefault(Spec, KeyAbility(Spec, Key), Key.Key);
+	if (Key.UpgradeId == INDEX_NONE)
+	{
+		return SettingNumber(Spec.AbilitySettings, *Key.Key, Default);
+	}
+	const FContentStore& Content = Store();
+	return Content.Upgrades.IsValidIndex(Key.UpgradeId) ? SettingNumber(Content.Upgrades[Key.UpgradeId].AbilitySettings, *Key.Key, Default) : 0.f;
 }
 
 void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float Value)
@@ -1575,23 +1689,32 @@ void GridfallContent::SetTunableStat(FGridfallUnitSpec& Spec, int32 Stat, float 
 		return;
 	}
 
-	const TArray<FString> Keys = GetAbilityTunableKeys(Spec);
+	const TArray<FTunableKey> Keys = GetAbilityTunableKeys(Spec);
 	const int32 KeyIndex = Stat - CoreStatCount;
 	if (!Keys.IsValidIndex(KeyIndex))
 	{
 		return;
 	}
+	const FTunableKey& Key = Keys[KeyIndex];
 	float StepSize = 0.f;
 	bool bPercent = false;
 	float MinValue = 0.f;
 	float MaxValue = 0.f;
-	GetAbilityKeyStep(Keys[KeyIndex], StepSize, bPercent, MinValue, MaxValue);
+	GetAbilityKeyStep(Key.Key, StepSize, bPercent, MinValue, MaxValue);
 	Value = FMath::Clamp(Value, MinValue, MaxValue);
 
-	// Write it into the settings, then re-read the common numbers (Cooldown, Damage, Radius, Range).
-	TMap<FString, FString> Settings = Spec.AbilitySettings;
-	Settings.Add(Keys[KeyIndex].ToLower(), FormatStatNumber(Value));
-	SetAbility(Spec, Spec.Ability, Settings);
+	if (Key.UpgradeId == INDEX_NONE)
+	{
+		// Write it into the settings, then re-read the common numbers (Cooldown, Damage, Radius, Range).
+		TMap<FString, FString> Settings = Spec.AbilitySettings;
+		Settings.Add(Key.Key.ToLower(), FormatStatNumber(Value));
+		SetAbility(Spec, Spec.Ability, Settings);
+	}
+	else if (TMap<FString, FString>* UpgradeSettings = FindKeySettings(Spec, Key))
+	{
+		// An upgrade's ability: change the upgrade itself; units pick it up when they're refreshed.
+		UpgradeSettings->Add(Key.Key.ToLower(), FormatStatNumber(Value));
+	}
 }
 
 float GridfallContent::StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int32 Direction)
@@ -1611,7 +1734,7 @@ float GridfallContent::StepTunableStat(FGridfallUnitSpec& Spec, int32 Stat, int3
 	{
 		float MinValue = 0.f;
 		float MaxValue = 0.f;
-		GetAbilityKeyStep(GetAbilityTunableKeys(Spec)[Stat - CoreStatCount], StepSize, bPercent, MinValue, MaxValue);
+		GetAbilityKeyStep(GetAbilityTunableKeys(Spec)[Stat - CoreStatCount].Key, StepSize, bPercent, MinValue, MaxValue);
 	}
 	const float Current = GetTunableStat(Spec, Stat);
 	if (bPercent)
@@ -1709,12 +1832,18 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 	}
 	// Ability numbers: only the ones the unit's settings actually have (so defaults stay defaults).
 	const int32 SettingsColumn = ColumnIndex(TEXT("AbilitySettings"));
-	for (const FString& Key : GetAbilityTunableKeys(Spec))
+	bool bUpgradesChanged = false;
+	for (const FTunableKey& Key : GetAbilityTunableKeys(Spec))
 	{
-		const FString* Value = Spec.AbilitySettings.Find(Key.ToLower());
+		if (Key.UpgradeId != INDEX_NONE)
+		{
+			bUpgradesChanged = true; // saved to UnitUpgrades.csv below
+			continue;
+		}
+		const FString* Value = Spec.AbilitySettings.Find(Key.Key.ToLower());
 		if (Value && IsNumberText(*Value))
 		{
-			CellAt(SettingsColumn) = SetSettingInCell(CellAt(SettingsColumn), Key, *Value);
+			CellAt(SettingsColumn) = SetSettingInCell(CellAt(SettingsColumn), Key.Key, *Value);
 		}
 	}
 
@@ -1781,6 +1910,82 @@ bool GridfallContent::SaveUnitStats(const FGridfallUnitSpec& Spec, FString& OutM
 		OutMessage += bSaved
 			? FString::Printf(TEXT(" %s card cost %d saved to Cards.csv."), *Card->Name, Card->Cost)
 			: FString::Printf(TEXT(" Couldn't save the %s card cost to Cards.csv (close it in Excel?)."), *Card->Name);
+	}
+
+	// Upgrade abilities' numbers live in UnitUpgrades.csv.
+	if (bUpgradesChanged)
+	{
+		const FString UpgradesPath = FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), TEXT("UnitUpgrades.csv"));
+		FString UpgradesText;
+		bool bSaved = false;
+		if (FFileHelper::LoadFileToString(UpgradesText, *UpgradesPath))
+		{
+			TArray<TArray<FString>> UpgradeRows = ParseCsv(UpgradesText);
+			if (UpgradeRows.Num() > 0)
+			{
+				auto Find = [&UpgradeRows](const TCHAR* Name)
+				{
+					return UpgradeRows[0].IndexOfByPredicate([Name](const FString& Cell) { return Cell.Equals(Name, ESearchCase::IgnoreCase); });
+				};
+				const int32 UnitCol = Find(TEXT("Unit"));
+				const int32 NameCol = Find(TEXT("Upgrade"));
+				const int32 SettingsCol = Find(TEXT("AbilitySettings"));
+				const FContentStore& Content = Store();
+				for (int32 Index = 1; Index < UpgradeRows.Num() && UnitCol != INDEX_NONE && NameCol != INDEX_NONE && SettingsCol != INDEX_NONE; ++Index)
+				{
+					TArray<FString>& UpgradeRow = UpgradeRows[Index];
+					if (!UpgradeRow.IsValidIndex(UnitCol) || !UpgradeRow.IsValidIndex(NameCol) || !UpgradeRow[UnitCol].Equals(Spec.Name, ESearchCase::IgnoreCase))
+					{
+						continue;
+					}
+					const FGridfallUnitUpgradeSpec* Upgrade = Content.Upgrades.FindByPredicate([&UpgradeRow, NameCol, &Spec](const FGridfallUnitUpgradeSpec& Candidate)
+					{
+						return Candidate.Name.Equals(UpgradeRow[NameCol], ESearchCase::IgnoreCase) && Candidate.UnitType != INDEX_NONE
+							&& GridfallContent::FindUnit(Candidate.UnitType) && GridfallContent::FindUnit(Candidate.UnitType)->Name.Equals(Spec.Name, ESearchCase::IgnoreCase);
+					});
+					if (!Upgrade || Upgrade->Ability == EGridfallAbility::None)
+					{
+						continue;
+					}
+					while (UpgradeRow.Num() <= SettingsCol)
+					{
+						UpgradeRow.Add(FString());
+					}
+					for (const TPair<FString, FString>& Setting : Upgrade->AbilitySettings)
+					{
+						if (IsNumberText(Setting.Value))
+						{
+							// Keep the spelling already in the cell; new keys use the code's spelling.
+							FString KeyName = Setting.Key;
+							for (const FString& Known : GetSettingKeys(Upgrade->Ability, Upgrade->AbilitySettings))
+							{
+								if (Known.Equals(Setting.Key, ESearchCase::IgnoreCase))
+								{
+									KeyName = Known;
+								}
+							}
+							UpgradeRow[SettingsCol] = SetSettingInCell(UpgradeRow[SettingsCol], KeyName, Setting.Value);
+						}
+					}
+					bSaved = true;
+				}
+			}
+			if (bSaved)
+			{
+				FString UpgradesOut;
+				for (const TArray<FString>& UpgradeRow : UpgradeRows)
+				{
+					TArray<FString> Cells;
+					for (const FString& Cell : UpgradeRow)
+					{
+						Cells.Add(CsvEscape(Cell));
+					}
+					UpgradesOut += FString::Join(Cells, TEXT(",")) + TEXT("\r\n");
+				}
+				bSaved = FFileHelper::SaveStringToFile(UpgradesOut, *UpgradesPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			}
+		}
+		OutMessage += bSaved ? TEXT(" Upgrade abilities saved to UnitUpgrades.csv.") : TEXT(" Couldn't save UnitUpgrades.csv (close it in Excel?).");
 	}
 	return true;
 }

@@ -380,6 +380,24 @@ void AGridfallGameMode::SandboxAdjustStat(int32 UnitType, int32 Stat, int32 Dire
 	}
 }
 
+void AGridfallGameMode::SandboxSetStat(int32 UnitType, int32 Stat, float Value)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnitMutable(UnitType);
+	if (!MatchState || !MatchState->IsSandbox() || !UnitSpec)
+	{
+		return;
+	}
+	GridfallContent::SetTunableStat(*UnitSpec, Stat, Value);
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetUnitType() == UnitType)
+		{
+			It->SandboxRefreshStats();
+		}
+	}
+}
+
 bool AGridfallGameMode::SandboxSaveStats(int32 UnitType, FString& OutMessage)
 {
 	const FGridfallUnitSpec* UnitSpec = GridfallContent::FindUnit(UnitType);

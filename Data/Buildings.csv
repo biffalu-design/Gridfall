@@ -5,12 +5,12 @@ Drone Factory,Spawns a Suicide Drone every 30 seconds.,DroneNest,Suicide Drone,3
 Motor Pool,Spawns Wheels.,,Wheels,30,700,15,0,400,300,,,,,,,,1200,
 Rocket Works,Spawns Rocket Launchers.,RailForge,Rocket Launcher,45,800,15,0,400,300,,,,,,,,1200,
 Flak Pylon,Turret that shoots down flyers.,FlakPylon,,0,900,15,0,250,450,25,0.6,1800,3500,180,yes,70,2000,
-Assassin Den,Spawns Assassins.,,Assassin,50,800,15,0,400,300,,,,,,,,1200,Was Elite Barracks.
+Assassin Den,Spawns Assassins.,,Assassin,55,800,15,0,400,300,,,,,,,,1200,Was Elite Barracks.
 Assault Garage,Spawns Assault Trucks.,ServoWorks,Assault Truck,60,1000,15,0,400,300,,,,,,,,1200,
 Bunker Works,"Spawns Bunkers, which deploy out on the field.",AssemblyBay,Bunker,60,1100,15,0,400,300,,,,,,,,1200,
-Rocket Copter Pad,Spawns Rocket Copters.,DroneNest,Rocket Copter,42,800,15,0,400,300,,,,,,,,1200,
-Gunner Copter Pad,Spawns Gunner Copters.,DroneNest,Gunner Copter,42,800,15,0,400,300,,,,,,,,1200,
-Artillery Depot,Spawns Artillery Trucks.,RailForge,Artillery Truck,50,1000,15,0,400,300,,,,,,,,1200,
+Rocket Copter Pad,Spawns Rocket Copters.,DroneNest,Rocket Copter,50,800,15,0,400,300,,,,,,,,1200,
+Gunner Copter Pad,Spawns Gunner Copters.,DroneNest,Gunner Copter,50,800,15,0,400,300,,,,,,,,1200,
+Artillery Depot,Spawns Artillery Trucks.,RailForge,Artillery Truck,60,1000,15,0,400,300,,,,,,,,1200,
 Shield Lab,Spawns Shield Drones.,RepairSpire,Shield Drone,60,900,15,0,400,300,,,,,,,,1200,
-Tank Factory,Spawns Tanks.,ServoWorks,Tank,60,1400,15,0,400,300,,,,,,,,1200,
-Transport Hangar,"Spawns Transporters, which carry two Trio squads to the front.",AssemblyBay,Transporter,70,1500,15,0,400,300,,,,,,,,1200,
+Tank Factory,Spawns Tanks.,ServoWorks,Tank,70,1400,15,0,400,300,,,,,,,,1200,
+Transport Hangar,"Spawns Transporters, which carry two Trio squads to the front.",AssemblyBay,Transporter,80,1500,15,0,400,300,,,,,,,,1200,

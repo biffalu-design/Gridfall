@@ -1,12 +1,14 @@
 #include "Core/GridfallPlayerController.h"
 
 #include "Combat/GridfallBuilding.h"
+#include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
 #include "UI/GridfallIdeasPanel.h"
+#include "UI/GridfallValuePrompt.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
@@ -45,6 +47,11 @@ void AGridfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 		IdeasPanel->Close();
 		IdeasPanel.Reset();
 	}
+	if (ValuePrompt.IsValid())
+	{
+		ValuePrompt->Close();
+		ValuePrompt.Reset();
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -80,6 +87,10 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	{
 		SelectedBuilding = nullptr;
 	}
+	if (SelectedUnit.IsValid() && !SelectedUnit->IsAlive())
+	{
+		SelectedUnit = nullptr;
+	}
 
 	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
 	{
@@ -91,6 +102,7 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 		SelectedHandIndex = INDEX_NONE;
 		LevelUpHandIndex = INDEX_NONE;
 		SelectedBuilding = nullptr;
+		SelectedUnit = nullptr;
 	}
 
 	// Keys 1-9 pick the card in that slot of the hand (left to right), like clicking it.
@@ -136,11 +148,13 @@ void AGridfallPlayerController::HandleLeftClick()
 	{
 		return;
 	}
-	// No cards, buildings or action buttons in the sandbox.
+	// No cards, buildings or action buttons in the sandbox: a click there just selects a unit.
 	if (const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>())
 	{
 		if (MatchState->IsSandbox())
 		{
+			FVector SandboxClick;
+			SelectedUnit = GetMouseGroundLocation(SandboxClick) ? GetUnitAt(SandboxClick) : nullptr;
 			return;
 		}
 	}
@@ -199,8 +213,9 @@ void AGridfallPlayerController::HandleLeftClick()
 		return;
 	}
 
-	// 3. Otherwise select (or deselect) one of our buildings.
+	// 3. Otherwise select (or deselect) one of our buildings, or any unit you can see.
 	SelectedBuilding = GetOwnBuildingAt(GroundLocation);
+	SelectedUnit = SelectedBuilding.IsValid() ? nullptr : GetUnitAt(GroundLocation);
 }
 
 void AGridfallPlayerController::PickHandCard(int32 HandIndex)
@@ -307,6 +322,26 @@ AGridfallBuilding* AGridfallPlayerController::GetOwnBuildingAt(const FVector& Gr
 		}
 	}
 	return nullptr;
+}
+
+AGridfallUnit* AGridfallPlayerController::GetUnitAt(const FVector& GroundLocation) const
+{
+	AGridfallUnit* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsAlive() || It->IsHidden())
+		{
+			continue; // dead, or hidden by the fog of war / a cloak
+		}
+		const float Distance = static_cast<float>(FVector::Dist2D(It->GetActorLocation(), GroundLocation));
+		if (Distance <= It->GetCollisionRadius() + 90.f && Distance < BestDistance)
+		{
+			Best = *It;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
 }
 
 bool AGridfallPlayerController::GetMouseGroundLocation(FVector& OutLocation) const
@@ -539,6 +574,27 @@ bool AGridfallPlayerController::HandleSandboxClick()
 			ServerSandboxAdjustStat(EditUnit, Stat, 1);
 			return true;
 		}
+		if (EditSpec && AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatValueBase + Stat, Viewport, StatCount).IsInside(Mouse))
+		{
+			// Type an exact number.
+			if (!ValuePrompt.IsValid())
+			{
+				ValuePrompt = MakeShared<FGridfallValuePrompt>();
+			}
+			const float Current = GridfallContent::GetTunableStat(*EditSpec, Stat);
+			const FString CurrentText = FMath::IsNearlyEqual(Current, FMath::RoundToFloat(Current), 0.001f)
+				? FString::FromInt(FMath::RoundToInt(Current)) : FString::SanitizeFloat(Current);
+			const TWeakObjectPtr<AGridfallPlayerController> WeakThis(this);
+			ValuePrompt->Open(this, FString::Printf(TEXT("%s: %s"), *EditSpec->Name, *GridfallContent::GetTunableStatName(*EditSpec, Stat).TrimStart()), CurrentText,
+				[WeakThis, EditUnit, Stat](float Value)
+				{
+					if (AGridfallPlayerController* Controller = WeakThis.Get())
+					{
+						Controller->ServerSandboxSetStat(EditUnit, Stat, Value);
+					}
+				});
+			return true;
+		}
 	}
 	if (AGridfallHUD::GetStatEditorRect(AGridfallHUD::StatPanel, Viewport, StatCount).IsInside(Mouse))
 	{
@@ -618,6 +674,14 @@ void AGridfallPlayerController::ServerSandboxAdjustStat_Implementation(int32 Uni
 	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
 	{
 		GameMode->SandboxAdjustStat(UnitType, Stat, Direction);
+	}
+}
+
+void AGridfallPlayerController::ServerSandboxSetStat_Implementation(int32 UnitType, int32 Stat, float Value)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->SandboxSetStat(UnitType, Stat, Value);
 	}
 }
 

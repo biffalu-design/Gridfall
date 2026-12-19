@@ -585,6 +585,12 @@ bool AGridfallUnit::UseUtilityAbility(EGridfallAbility Ability, const TMap<FStri
 		}
 		FireRateBoost = FMath::Max(0.f, GridfallContent::GetSetting(Settings, TEXT("FireRate"), 75.f) / 100.f);
 		FireRateBoostLeft = GridfallContent::GetSetting(Settings, TEXT("Duration"), 6.f);
+		// Airborne for the duration: counts as flying (ground-only attacks can't reach it; flyers' evasion).
+		if (GridfallContent::GetSetting(Settings, TEXT("Fly"), 1.f) > 0.f)
+		{
+			bJetpackAirborne = true;
+			bIsFlying = true;
+		}
 		AttackCooldown = FMath::Min(AttackCooldown, 0.2f);
 		MulticastShowExplosion(GetActorLocation() + FVector(0.f, 0.f, 10.f), 90.f, FLinearColor(1.f, 0.6f, 0.2f));
 		break;
@@ -725,6 +731,11 @@ void AGridfallUnit::Tick(float DeltaSeconds)
 	TickTemporaryDefenses();
 	TickRegen(DeltaSeconds);
 	FireRateBoostLeft -= DeltaSeconds;
+	if (bJetpackAirborne && FireRateBoostLeft <= 0.f)
+	{
+		bJetpackAirborne = false;
+		bIsFlying = Spec.bFlying; // lands again
+	}
 	TickBehavior(DeltaSeconds);
 	if (!bDiving && IsAlive())
 	{
@@ -803,7 +814,8 @@ void AGridfallUnit::SnapToGround()
 	if (const AGridfallArena* Arena = AGridfallArena::Find(GetWorld()))
 	{
 		FVector Location = GetActorLocation();
-		const float Ground = Arena->GetGroundHeight(Location);
+		// A Jetpack lifts the unit off the ground while it lasts.
+		const float Ground = Arena->GetGroundHeight(Location) + (bJetpackAirborne ? GridfallContent::GetRule(TEXT("JetpackHeight"), 300.f) : 0.f);
 		if (!FMath::IsNearlyEqual(Location.Z, Ground, 0.5f))
 		{
 			Location.Z = Ground;
@@ -1412,6 +1424,27 @@ float AGridfallUnit::GetAttackSpeedMultiplier() const
 {
 	const AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
 	return GameMode ? GameMode->GetAttackSpeedMultiplier(Team, UnitType) : 1.f;
+}
+
+float AGridfallUnit::GetEvasion() const
+{
+	if (!bHasSpec)
+	{
+		return 0.f;
+	}
+	// Flyers are harder to hit: Combat.csv FlyingEvasion (% points) on top of their own Evasion.
+	const float Flying = IsFlying() ? GridfallContent::GetRule(TEXT("FlyingEvasion"), 50.f) : 0.f;
+	return FMath::Clamp((Spec.Evasion + Flying) / 100.f, 0.f, 0.95f);
+}
+
+float AGridfallUnit::GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const
+{
+	if (!bHasSpec || !Target || Spec.BonusAccuracyVs.Num() == 0)
+	{
+		return 0.f;
+	}
+	const float* Bonus = Spec.BonusAccuracyVs.Find(Target->GetUnitClass());
+	return Bonus ? *Bonus / 100.f : 0.f;
 }
 
 float AGridfallUnit::ModifyIncomingDamage(float Amount) const

@@ -67,6 +67,9 @@ struct FGridfallUnitSpec
 	int32 Magazine = 0;           // shots before it must reload (0 or 1 = no magazine: every shot waits AttackInterval)
 	float Reload = 0.f;           // seconds to reload once the magazine is empty
 	float Regen = 0.f;            // % of max health healed per second
+	FString UnitClass;            // lower case: infantry, vehicle, drone... (for bonuses like BonusAccuracyVs)
+	TMap<FString, float> BonusAccuracyVs; // lower-case class -> % more hit chance against it (Vehicle=50 -> x1.5)
+	float MissSpread = 1.f;       // how far its misses land from the target (x the Combat.csv miss distance)
 	float Evasion = 0.f;          // % chance an incoming projectile misses it anyway
 	FString TargetPriority;       // lower case: "armored" = goes after armored enemies first; blank = nearest
 	bool bFlying = false;
@@ -269,6 +272,8 @@ namespace GridfallContent
 	GRIDFALL_API TArray<int32> MakeStarterResourceDeck();
 
 	GRIDFALL_API FString GetCardTypeName(EGridfallCardType Type);
+	/** Display name of an ability, e.g. "Arm Cannon". */
+	GRIDFALL_API FString GetAbilityName(EGridfallAbility Ability);
 
 	/** Upgrade ids (indexes into GetUnitUpgradeSpecs) a player could pick now for a unit type. */
 	GRIDFALL_API TArray<int32> GetUpgradeChoices(int32 UnitType, int32 UnitLevel, const TArray<int32>& OwnedUpgrades);

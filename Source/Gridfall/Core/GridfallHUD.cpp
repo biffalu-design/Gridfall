@@ -9,6 +9,10 @@
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
 #include "CanvasItem.h"
+#include "Combat/GridfallUnit.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/SceneCapture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "CanvasTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -138,6 +142,12 @@ FBox2D AGridfallHUD::GetStatEditorRect(int32 Element, const FVector2D& ViewportS
 	{
 		return Box(Left - 12.f, Top - 12.f, Width + 24.f, (RowsTop - Top) + StatCount * RowHeight + 70.f);
 	}
+	if (Element >= StatValueBase)
+	{
+		// The number itself, between the name and the -/+ buttons.
+		const float ValueY = RowsTop + (Element - StatValueBase) * RowHeight;
+		return Box(Left + 160.f, ValueY, Width - 66.f - 160.f - 4.f, RowHeight - 4.f);
+	}
 	const int32 Stat = (Element - StatMinusBase) / 2;
 	const bool bPlus = ((Element - StatMinusBase) % 2) == 1;
 	const float Y = RowsTop + Stat * RowHeight;
@@ -176,7 +186,9 @@ void AGridfallHUD::DrawStatEditor()
 		const FString ValueText = FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.001f)
 			? FString::FromInt(FMath::RoundToInt(Value)) : FString::Printf(TEXT("%.2f"), Value);
 		DrawText(GridfallContent::GetTunableStatName(*Unit, Stat), FLinearColor(0.75f, 0.8f, 0.85f), SideRect.Min.X, Minus.Min.Y + 3.f, Font, 1.f);
-		DrawText(ValueText, FLinearColor::White, SideRect.Min.X + 165.f, Minus.Min.Y + 3.f, Font, 1.05f);
+		const FBox2D ValueBox = GetStatEditorRect(StatValueBase + Stat, Viewport, StatCount);
+		DrawRect(FLinearColor(0.10f, 0.12f, 0.15f, 0.95f), ValueBox.Min.X, ValueBox.Min.Y, ValueBox.GetSize().X, ValueBox.GetSize().Y); // click to type
+		DrawText(ValueText, FLinearColor::White, ValueBox.Min.X + 5.f, Minus.Min.Y + 3.f, Font, 1.05f);
 		DrawRect(ButtonColor, Minus.Min.X, Minus.Min.Y, Minus.GetSize().X, Minus.GetSize().Y);
 		DrawRect(ButtonColor, Plus.Min.X, Plus.Min.Y, Plus.GetSize().X, Plus.GetSize().Y);
 		DrawText(TEXT("-"), FLinearColor::White, Minus.Min.X + 11.f, Minus.Min.Y + 1.f, Font, 1.2f);
@@ -334,6 +346,7 @@ void AGridfallHUD::DrawHUD()
 		DrawUpgradeChoices();
 		DrawSelectedBuilding();
 	}
+	DrawSelectedUnit();
 	DrawResult();
 }
 
@@ -809,4 +822,112 @@ float AGridfallHUD::DrawWrappedText(const FString& Text, const FLinearColor& Col
 		UsedHeight += LineHeight;
 	}
 	return UsedHeight;
+}
+
+UTextureRenderTarget2D* AGridfallHUD::UpdatePortrait(AGridfallUnit* Unit)
+{
+	if (!Unit)
+	{
+		if (PortraitCapture)
+		{
+			PortraitCapture->GetCaptureComponent2D()->bCaptureEveryFrame = false;
+		}
+		return nullptr;
+	}
+	if (!PortraitTarget)
+	{
+		PortraitTarget = NewObject<UTextureRenderTarget2D>(this);
+		PortraitTarget->InitAutoFormat(256, 256);
+		PortraitTarget->ClearColor = FLinearColor(0.02f, 0.03f, 0.05f, 1.f);
+	}
+	if (!PortraitCapture)
+	{
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		PortraitCapture = GetWorld()->SpawnActor<ASceneCapture2D>(ASceneCapture2D::StaticClass(), FTransform::Identity, Params);
+		if (!PortraitCapture)
+		{
+			return nullptr;
+		}
+		USceneCaptureComponent2D* Capture = PortraitCapture->GetCaptureComponent2D();
+		Capture->TextureTarget = PortraitTarget;
+		Capture->FOVAngle = 30.f;
+		Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+		Capture->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+	}
+	USceneCaptureComponent2D* Capture = PortraitCapture->GetCaptureComponent2D();
+	Capture->ShowOnlyActors.Reset();
+	Capture->ShowOnlyActors.Add(Unit);
+	Capture->bCaptureEveryFrame = true;
+
+	// Three-quarter view from the front-left, framed on the unit's body.
+	const float Size = FMath::Max(Unit->GetCollisionRadius() * 2.f, Unit->GetEyeHeight());
+	const FVector Center = Unit->GetActorLocation() + FVector(0.f, 0.f, Unit->GetEyeHeight() * 0.55f);
+	const FVector ViewDirection = FVector(-0.55f, 0.65f, -0.5f).GetSafeNormal();
+	const float Distance = Size * 2.6f + 120.f;
+	PortraitCapture->SetActorLocationAndRotation(Center - ViewDirection * Distance, ViewDirection.Rotation());
+	return PortraitTarget;
+}
+
+void AGridfallHUD::DrawSelectedUnit()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	AGridfallUnit* Unit = PC ? PC->GetSelectedUnit() : nullptr;
+	UTextureRenderTarget2D* Portrait = UpdatePortrait(Unit);
+	if (!Unit)
+	{
+		return;
+	}
+	const FGridfallUnitSpec& Spec = Unit->GetSpec();
+	UFont* Font = GEngine->GetSmallFont();
+	const float PanelWidth = 520.f;
+	const float PanelHeight = 182.f;
+	const float Left = (Canvas->ClipX - PanelWidth) * 0.5f;
+	const float Top = Canvas->ClipY - PanelHeight - 16.f;
+	const FLinearColor TeamColor = Unit->GetTeam() == EGridfallTeam::A ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
+	DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.9f), Left, Top, PanelWidth, PanelHeight);
+	DrawRect(TeamColor * 0.8f, Left, Top, PanelWidth, 3.f);
+
+	// Portrait.
+	const float PortraitSize = 160.f;
+	if (Portrait)
+	{
+		DrawTexture(Portrait, Left + 11.f, Top + 11.f, PortraitSize, PortraitSize, 0.f, 0.f, 1.f, 1.f);
+	}
+
+	// Stats.
+	const float X = Left + PortraitSize + 26.f;
+	float Y = Top + 10.f;
+	DrawText(FString::Printf(TEXT("%s   (Tier %d%s)"), *Spec.Name, Spec.Tier, Spec.UnitClass.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(", %s"), *Spec.UnitClass)),
+		TeamColor, X, Y, Font, 1.25f);
+	Y += 26.f;
+	auto Line = [this, Font, X, &Y](const FString& Text)
+	{
+		DrawText(Text, FLinearColor(0.85f, 0.88f, 0.92f), X, Y, Font, 1.f);
+		Y += 17.f;
+	};
+	Line(FString::Printf(TEXT("Health %d / %d    Armor %d / %d    Shield %d / %d"),
+		FMath::RoundToInt(Unit->GetHealth()), FMath::RoundToInt(Unit->GetMaxHealth()),
+		FMath::RoundToInt(Unit->GetArmor()), FMath::RoundToInt(Unit->GetMaxArmor()),
+		FMath::RoundToInt(Unit->GetShield()), FMath::RoundToInt(Unit->GetMaxShield())));
+	Line(FString::Printf(TEXT("Damage %s every %.2f s    Range %d    Accuracy %d%%"),
+		*FString::SanitizeFloat(Spec.Damage), Spec.AttackInterval, FMath::RoundToInt(Spec.Range), FMath::RoundToInt(Spec.Accuracy)));
+	Line(FString::Printf(TEXT("Speed %d    Sight %d    Evasion %d%%%s"), FMath::RoundToInt(Spec.MoveSpeed), FMath::RoundToInt(Spec.Sight),
+		FMath::RoundToInt(Unit->GetEvasion() * 100.f), Unit->IsFlying() ? TEXT("    Flying") : TEXT("")));
+	if (Spec.Magazine > 1)
+	{
+		Line(FString::Printf(TEXT("Magazine %d, reload %.1f s"), Spec.Magazine, Spec.Reload));
+	}
+	if (Spec.Ability != EGridfallAbility::None)
+	{
+		Line(FString::Printf(TEXT("Ability: %s"), *GridfallContent::GetAbilityName(Spec.Ability)));
+	}
+	if (Unit->GetUpgradeCount() > 0)
+	{
+		Line(FString::Printf(TEXT("Upgrades: %d"), Unit->GetUpgradeCount()));
+	}
+	if (!Spec.Description.IsEmpty())
+	{
+		DrawText(Spec.Description.Left(90) + (Spec.Description.Len() > 90 ? TEXT("...") : TEXT("")), FLinearColor(0.6f, 0.62f, 0.66f), X, Top + PanelHeight - 22.f, Font, 0.95f);
+	}
 }

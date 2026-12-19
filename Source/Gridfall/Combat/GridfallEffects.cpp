@@ -259,6 +259,9 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 		Chance = FMath::Lerp(Chance, FMath::Max(Chance, PointBlank), Closeness);
 	}
 
+	// Bonuses against a kind of unit (Units.csv BonusAccuracyVs, e.g. Rocket Launcher vs vehicles).
+	Chance *= 1.f + Shooter->GetAccuracyBonusAgainst(Target);
+
 	// Moving and flying targets are harder to hit.
 	if (Target->GetMeasuredSpeed() > 50.f)
 	{
@@ -354,7 +357,8 @@ static void ResolveAccuracyRoll(FGridfallShot& Shot, const AGridfallCombatant* S
 	}
 
 	// Miss: aim at a spot beside the target instead.
-	const float Distance = Target->GetCollisionRadius() + FMath::FRandRange(
+	const float Spread = Shooter->GetMissSpread(); // e.g. artillery shells land much wider
+	const float Distance = Target->GetCollisionRadius() + Spread * FMath::FRandRange(
 		GridfallContent::GetRule(TEXT("MissDistanceMin"), 60.f), GridfallContent::GetRule(TEXT("MissDistanceMax"), 220.f));
 	const FVector Offset = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * Distance;
 	Shot.Target = nullptr;

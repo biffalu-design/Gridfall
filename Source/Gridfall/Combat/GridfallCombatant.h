@@ -70,6 +70,12 @@ public:
 
 	/** Chance (0 to 1) that a projectile aimed at it misses anyway (Units.csv Evasion). */
 	virtual float GetEvasion() const { return 0.f; }
+	/** Unit class (lower case: infantry, vehicle, drone...); empty for buildings and Cores. */
+	virtual FString GetUnitClass() const { return FString(); }
+	/** Extra hit chance (as a fraction, 0.5 = x1.5) this shooter gets against Target. */
+	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const { return 0.f; }
+	/** How far this shooter's misses land from the target (1 = normal). */
+	virtual float GetMissSpread() const { return 1.f; }
 
 	/** Server only. Called on the attacker or healer with the amount it did. */
 	virtual void AwardExperience(float Amount) {}
@@ -81,6 +87,9 @@ public:
 	bool IsAlive() const { return Health > 0.f; }
 	bool IsWounded() const { return IsAlive() && Health < MaxHealth; }
 	float GetMaxHealth() const { return MaxHealth; }
+	float GetHealth() const { return Health; }
+	float GetShield() const { return Shield; }
+	float GetMaxShield() const { return MaxShield; }
 	float GetHealthFraction() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
 	bool IsFlying() const { return bIsFlying; }
 	float GetCollisionRadius() const { return CollisionRadius; }

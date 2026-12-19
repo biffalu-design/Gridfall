@@ -6,8 +6,10 @@
 #include "GridfallPlayerController.generated.h"
 
 class AGridfallBuilding;
+class AGridfallUnit;
 class AGridfallPlayerState;
 class FGridfallIdeasPanel;
+class FGridfallValuePrompt;
 
 /**
  * One per human player. Turns clicks into requests (play a card, upgrade or
@@ -35,6 +37,8 @@ public:
 	/** Upgrade ids to offer for the showing Level Up card. */
 	TArray<int32> GetLevelUpChoices() const;
 	AGridfallBuilding* GetSelectedBuilding() const { return SelectedBuilding.Get(); }
+	/** The unit you clicked on (any team), shown with a portrait and its stats. */
+	AGridfallUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
 	AGridfallPlayerState* GetGridfallPlayerState() const;
 
 	/** Latest feedback message for the HUD, or empty if it has expired. */
@@ -90,6 +94,9 @@ protected:
 	void ServerSandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);
 
 	UFUNCTION(Server, Reliable)
+	void ServerSandboxSetStat(int32 UnitType, int32 Stat, float Value);
+
+	UFUNCTION(Server, Reliable)
 	void ServerSandboxSaveStats(int32 UnitType);
 
 private:
@@ -115,7 +122,12 @@ private:
 	TArray<int32> SandboxUpgrades[2];
 	/** The sandbox's Unit ideas window (local only). */
 	TSharedPtr<FGridfallIdeasPanel> IdeasPanel;
+	/** Small box for typing an exact stat value (local only). */
+	TSharedPtr<FGridfallValuePrompt> ValuePrompt;
 	TWeakObjectPtr<AGridfallBuilding> SelectedBuilding;
+	TWeakObjectPtr<AGridfallUnit> SelectedUnit;
+	/** The visible unit under a ground point, or null. */
+	AGridfallUnit* GetUnitAt(const FVector& GroundLocation) const;
 
 	FString StatusMessage;
 	float StatusMessageExpireTime = 0.f;

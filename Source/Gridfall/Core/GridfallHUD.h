@@ -46,6 +46,7 @@ public:
 	static constexpr int32 StatSave = 1;
 	static constexpr int32 StatPanel = 2;
 	static constexpr int32 StatMinusBase = 10; // stat N: minus = 10 + 2N, plus = 11 + 2N
+	static constexpr int32 StatValueBase = 5000; // stat N's value (click to type a number) = 5000 + N
 	static FBox2D GetStatEditorRect(int32 Element, const FVector2D& ViewportSize, int32 StatCount);
 
 	/** Upgrades the sandbox offers for a unit type (ids into GetUnitUpgradeSpecs), in file order. */
@@ -63,6 +64,16 @@ public:
 	static FBox2D GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
 private:
+	/** Portrait and stats of the unit you clicked on (bottom middle). */
+	void DrawSelectedUnit();
+	/** Points the portrait camera at a unit and returns its picture, or null. */
+	class UTextureRenderTarget2D* UpdatePortrait(class AGridfallUnit* Unit);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class ASceneCapture2D> PortraitCapture;
+	UPROPERTY(Transient)
+	TObjectPtr<class UTextureRenderTarget2D> PortraitTarget;
+
 	/** Darkens the parts of the map your team can't see (fog of war). */
 	void DrawFog();
 
