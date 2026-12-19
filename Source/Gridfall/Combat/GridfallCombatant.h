@@ -45,6 +45,9 @@ public:
 	/** Server only. Sets max health, keeping the same health fraction. */
 	void SetMaxHealthKeepFraction(float NewMaxHealth);
 
+	/** Server only. Knocks out up to Amount of the energy shield (EMP). Returns the shield removed. */
+	float DrainShield(float Amount);
+
 	/** Server only. Recharges the shield by a fraction of its max. Returns the shield actually restored. */
 	float RestoreShield(float Fraction);
 

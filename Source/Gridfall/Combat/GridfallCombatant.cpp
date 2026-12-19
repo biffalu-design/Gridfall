@@ -245,6 +245,20 @@ float AGridfallCombatant::ReceiveHealing(float Amount, AActor* HealInstigator)
 	return Healed;
 }
 
+float AGridfallCombatant::DrainShield(float Amount)
+{
+	if (!HasAuthority() || !IsAlive() || Amount <= 0.f || Shield <= 0.f)
+	{
+		return 0.f;
+	}
+	const float Removed = FMath::Min(Shield, Amount);
+	Shield -= Removed;
+	// Counts as being hit, so the shield waits before it starts recharging.
+	LastDamageTime = GetWorld()->GetTimeSeconds();
+	UpdateBars();
+	return Removed;
+}
+
 void AGridfallCombatant::SetMaxHealthKeepFraction(float NewMaxHealth)
 {
 	const float Fraction = GetHealthFraction();
@@ -469,7 +483,8 @@ void AGridfallCombatant::UpdateBars()
 	const bool bShowArmor = MaxArmor > 0.f;
 	const int32 Rows = 1 + (bShowShield ? 1 : 0) + (bShowArmor ? 1 : 0);
 	const float BaseZ = BodyTopHeight + BarGap;
-	const bool bVisible = IsAlive();
+	// Combat.csv HealthBars 3 = these 3D plates; anything else uses the HUD's screen bars instead.
+	const bool bVisible = IsAlive() && FMath::RoundToInt(GridfallContent::GetRule(TEXT("HealthBars"), 1.f)) == 3;
 
 	// Bars are flat plates: width along world X (left-right on screen), rows
 	// stacked along -Y, which is up the screen from the overhead camera.
@@ -493,6 +508,11 @@ void AGridfallCombatant::UpdateBars()
 	}
 	else
 	{
+		ArmorBar->SetVisibility(false);
+	}
+	if (!bVisible)
+	{
+		HealthBar->SetVisibility(false);
 		ArmorBar->SetVisibility(false);
 	}
 	if (bShowShield)

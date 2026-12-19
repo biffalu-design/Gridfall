@@ -134,9 +134,16 @@ void AGridfallBuilding::Tick(float DeltaSeconds)
 		return;
 	}
 
+	if (Spec->HealPerSecond > 0.f)
+	{
+		TickRepair(DeltaSeconds);
+	}
 	if (Spec->UnitType == INDEX_NONE)
 	{
-		TickTurret(DeltaSeconds);
+		if (Spec->TurretDamage > 0.f)
+		{
+			TickTurret(DeltaSeconds);
+		}
 		return;
 	}
 
@@ -197,12 +204,45 @@ void AGridfallBuilding::TickTurret(float DeltaSeconds)
 		Shot.Damage = Spec->TurretDamage * GetPowerScale();
 		Shot.SplashRadius = Spec->TurretSplashRadius;
 		Shot.Team = Team;
-		Shot.Style = EGridfallShotStyle::Flak;
+		// Splash turrets fire flak; the rest fire plain bolts.
+		Shot.Style = Spec->TurretSplashRadius > 0.f ? EGridfallShotStyle::Flak : EGridfallShotStyle::Bullet;
 		Shot.Instigator = this;
 		GridfallCombat::ResolveAccuracy(Shot, this, Best, Spec->TurretAccuracy, Spec->TurretRange);
 		Shot.bSplashHitsAir = true;
 		Shot.bSplashHitsGround = !Spec->bTurretAirOnly;
 		MulticastFireProjectile(Shot);
+	}
+}
+
+void AGridfallBuilding::TickRepair(float DeltaSeconds)
+{
+	const FGridfallBuildingSpec* Spec = GridfallContent::FindBuilding(BuildingType);
+	RepairTimer -= DeltaSeconds;
+	RepairPulseTimer -= DeltaSeconds;
+	if (!Spec || RepairTimer > 0.f)
+	{
+		return;
+	}
+	constexpr float RepairInterval = 0.5f;
+	RepairTimer = RepairInterval;
+
+	// Repairs your team's hurt units and buildings in range (not itself); upgrades make it stronger.
+	const float Amount = Spec->HealPerSecond * RepairInterval * GetPowerScale();
+	bool bRepairedAny = false;
+	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
+	{
+		AGridfallCombatant* Friend = *It;
+		if (Friend == this || !Friend->IsWounded() || Friend->GetTeam() != Team
+			|| FVector::Dist2D(Friend->GetActorLocation(), GetActorLocation()) > Spec->HealRadius)
+		{
+			continue;
+		}
+		bRepairedAny |= Friend->ReceiveHealing(Amount, this) > 0.f;
+	}
+	if (bRepairedAny && RepairPulseTimer <= 0.f)
+	{
+		RepairPulseTimer = 2.5f;
+		MulticastShowPulse(GetActorLocation(), Spec->HealRadius, FLinearColor(0.3f, 1.f, 0.45f));
 	}
 }
 

@@ -42,6 +42,9 @@ public:
 	AGridfallUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
 	AGridfallPlayerState* GetGridfallPlayerState() const;
 
+	/** The ground point under the mouse (for the HUD's spell aiming ring). */
+	bool GetAimLocation(FVector& OutLocation) const { return GetMouseGroundLocation(OutLocation); }
+
 	/** Latest feedback message for the HUD, or empty if it has expired. */
 	FString GetStatusMessage() const;
 

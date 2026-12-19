@@ -6,6 +6,7 @@
 #include "Combat/GridfallCore.h"
 #include "Combat/GridfallDeployables.h"
 #include "Combat/GridfallNeutral.h"
+#include "Combat/GridfallSpellZone.h"
 #include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameState.h"
@@ -13,6 +14,7 @@
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
 #include "Map/GridfallArena.h"
+#include "Map/GridfallVision.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -674,6 +676,16 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 
 	case EGridfallCardType::Tactic:
 	{
+		if (Card->IsTargetedSpell())
+		{
+			if (!Arena.IsValid() || FMath::Abs(Location.X) > Arena->GetMapSize().X * 0.5f || FMath::Abs(Location.Y) > Arena->GetMapSize().Y * 0.5f)
+			{
+				OutReason = TEXT("Drop spells on the battlefield.");
+				return false;
+			}
+			CastSpell(Player, CardId, Location);
+			break;
+		}
 		// Playing a tactic again restarts its timer.
 		const float EndTime = GetWorld()->GetTimeSeconds() + Card->EffectDuration;
 		FActiveBoost* Existing = Boosts[TeamSlot].FindByPredicate([CardId](const FActiveBoost& Boost) { return Boost.CardId == CardId; });
@@ -711,6 +723,63 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 	Player->SpendEnergy(Card->Cost);
 	Player->ConsumeHandCard(HandIndex);
 	return true;
+}
+
+void AGridfallGameMode::CastSpell(AGridfallPlayerState* Player, int32 CardId, const FVector& Location)
+{
+	FVector Ground = Location;
+	Ground.Z = Arena.IsValid() ? Arena->GetGroundHeight(Location) : Location.Z;
+	const FTransform SpawnTransform(FRotator::ZeroRotator, Ground);
+	AGridfallSpellZone* Zone = GetWorld()->SpawnActorDeferred<AGridfallSpellZone>(
+		AGridfallSpellZone::StaticClass(), SpawnTransform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Zone)
+	{
+		Zone->InitZone(Player->GetTeam(), CardId, Player);
+		Zone->FinishSpawning(SpawnTransform);
+	}
+}
+
+bool AGridfallGameMode::FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation) const
+{
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+	if (!Card || !Card->IsTargetedSpell())
+	{
+		return false;
+	}
+	// Heals go on your own hurt units; everything else on the biggest enemy group you can see.
+	const bool bHeal = Card->SpellEffect == EGridfallSpellEffect::Heal;
+	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
+	TArray<FVector> Points;
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		const AGridfallUnit* Unit = *It;
+		if (!Unit->IsAlive())
+		{
+			continue;
+		}
+		const bool bOwnSide = Unit->GetTeam() == Team;
+		if (bHeal ? (bOwnSide && Unit->IsWounded()) : (!bOwnSide && Unit->GetTeam() != EGridfallTeam::None && (!Vision || Vision->CanTeamSee(Team, Unit))))
+		{
+			Points.Add(Unit->GetActorLocation());
+		}
+	}
+	int32 BestCount = 0;
+	for (const FVector& Candidate : Points)
+	{
+		int32 Count = 0;
+		for (const FVector& Other : Points)
+		{
+			Count += FVector::Dist2D(Candidate, Other) <= Card->Radius ? 1 : 0;
+		}
+		if (Count > BestCount)
+		{
+			BestCount = Count;
+			OutLocation = Candidate;
+		}
+	}
+	// Worth a card only if it catches a few units.
+	return BestCount >= FMath::Max(1, FMath::RoundToInt(GridfallContent::GetRule(TEXT("BotSpellMinTargets"), 3.f)));
 }
 
 bool AGridfallGameMode::CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const

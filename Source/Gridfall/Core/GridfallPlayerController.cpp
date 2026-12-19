@@ -287,9 +287,9 @@ void AGridfallPlayerController::PickHandCard(int32 HandIndex)
 		return;
 	}
 	LevelUpHandIndex = INDEX_NONE;
-	if (Card && Card->Type == EGridfallCardType::Building)
+	if (Card && (Card->Type == EGridfallCardType::Building || Card->IsTargetedSpell()))
 	{
-		// Building cards need a spot: pick the card, place on the next click.
+		// Building cards and targeted spells need a spot: pick the card, place on the next click.
 		SelectedHandIndex = (SelectedHandIndex == HandIndex) ? INDEX_NONE : HandIndex;
 	}
 	else

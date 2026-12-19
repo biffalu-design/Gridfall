@@ -141,6 +141,16 @@ void AGridfallBotController::Think()
 
 	const int32 HandIndex = Playable[FMath::RandRange(0, Playable.Num() - 1)];
 	const FGridfallCardSpec* Card = GridfallContent::FindCard(Hand[HandIndex]);
+	if (Card && Card->IsTargetedSpell())
+	{
+		// Spells wait for a good target.
+		FVector SpellSpot;
+		if (GameMode->FindSpellTarget(Me->GetTeam(), Hand[HandIndex], SpellSpot))
+		{
+			GameMode->TryPlayCard(Me, HandIndex, Hand[HandIndex], SpellSpot, Reason);
+		}
+		return;
+	}
 	const int32 Attempts = (Card && Card->Type == EGridfallCardType::Building) ? 8 : 1;
 	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
 	{

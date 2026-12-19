@@ -363,6 +363,7 @@ void AGridfallHUD::DrawHUD()
 	if (!bSandbox)
 	{
 		// The sandbox has no use for cards, buildings or the action buttons.
+		DrawSpellAim();
 		DrawCards();
 		DrawDeckPiles();
 		DrawActionButtons();
@@ -1000,10 +1001,10 @@ void AGridfallHUD::DrawDeckPiles()
 		const bool bNext = Me->IsNextDrawUnit() == bUnitDeck;
 
 		// A small stack: two offset card backs under the top one.
-		for (int32 Layer = 2; Layer >= 0; --Layer)
+		for (int32 StackIndex = 2; StackIndex >= 0; --StackIndex)
 		{
-			const float Offset = Layer * 4.f;
-			FLinearColor Back = Accent * (0.12f + 0.05f * (2 - Layer));
+			const float Offset = StackIndex * 4.f;
+			FLinearColor Back = Accent * (0.12f + 0.05f * (2 - StackIndex));
 			Back.A = 0.95f;
 			DrawRect(Back, Rect.Min.X - Offset, Rect.Min.Y - Offset, Rect.GetSize().X, Rect.GetSize().Y);
 		}
@@ -1028,8 +1029,9 @@ void AGridfallHUD::DrawDeckPiles()
 
 void AGridfallHUD::DrawHealthBars()
 {
+	// Combat.csv HealthBars: 0 = off, 1 = damaged or selected, 2 = always, 3 = the old 3D plates (drawn by the units).
 	const int32 Mode = FMath::RoundToInt(GridfallContent::GetRule(TEXT("HealthBars"), 1.f));
-	if (Mode <= 0 || !PlayerOwner)
+	if (Mode <= 0 || Mode >= 3 || !PlayerOwner)
 	{
 		return;
 	}
@@ -1205,4 +1207,45 @@ void AGridfallHUD::DrawMinimap()
 		DrawFrame(FLinearColor(1.f, 1.f, 1.f, 0.85f), FBox2D(Point - Half, Point + Half), 1.f);
 	}
 	DrawFrame(FLinearColor(0.35f, 0.4f, 0.45f, 1.f), Rect, 2.f);
+}
+
+void AGridfallHUD::DrawSpellAim()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Me || !Me->GetHand().IsValidIndex(PC->GetSelectedHandIndex()))
+	{
+		return;
+	}
+	const FGridfallCardSpec* Card = GridfallContent::FindCard(Me->GetHand()[PC->GetSelectedHandIndex()]);
+	FVector Aim;
+	if (!Card || !Card->IsTargetedSpell() || !PC->GetAimLocation(Aim))
+	{
+		return;
+	}
+	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+	const FLinearColor Color = GridfallContent::GetSpellColor(Card->SpellEffect);
+	constexpr int32 Segments = 40;
+	FVector2D Previous;
+	bool bHavePrevious = false;
+	for (int32 Step = 0; Step <= Segments; ++Step)
+	{
+		const float Angle = 2.f * PI * Step / Segments;
+		FVector Point = Aim + FVector(FMath::Cos(Angle) * Card->Radius, FMath::Sin(Angle) * Card->Radius, 0.f);
+		Point.Z = (Arena ? Arena->GetGroundHeight(Point) : Aim.Z) + 20.f;
+		FVector2D Screen;
+		const bool bOnScreen = PlayerOwner->ProjectWorldLocationToScreen(Point, Screen, false);
+		if (bOnScreen && bHavePrevious)
+		{
+			DrawLine(Previous.X, Previous.Y, Screen.X, Screen.Y, Color, 2.5f);
+		}
+		Previous = Screen;
+		bHavePrevious = bOnScreen;
+	}
+	FVector2D Middle;
+	if (PlayerOwner->ProjectWorldLocationToScreen(Aim, Middle, false))
+	{
+		const FString Label = FString::Printf(TEXT("%s  (click to cast, right click cancels)"), *Card->Name);
+		DrawText(Label, Color, Middle.X + 12.f, Middle.Y - 8.f, GEngine->GetSmallFont(), 1.f);
+	}
 }

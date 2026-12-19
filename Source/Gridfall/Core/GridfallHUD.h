@@ -87,6 +87,8 @@ private:
 
 	void DrawCards();
 	void DrawDeckPiles();
+	/** While a targeted spell card is picked: its area under the mouse. */
+	void DrawSpellAim();
 	/** Health (green to red), shield (blue) and armor (yellow) bars over units, buildings and Cores. */
 	void DrawHealthBars();
 	void DrawMinimap();

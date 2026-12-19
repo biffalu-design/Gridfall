@@ -62,6 +62,12 @@ public:
 	 */
 	bool SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutReason);
 
+	/**
+	 * Where a targeted spell would do the most good for Team right now (bots use this):
+	 * the biggest visible enemy group, or your hurt units for heals. False if nothing's worth it.
+	 */
+	bool FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation) const;
+
 	/** Sandbox: turns it on or off. Either way the field is cleared of units. */
 	void SetSandbox(bool bOn);
 
@@ -105,6 +111,8 @@ public:
 	int32 MaxBuildingsPerPlayer = 10;
 
 private:
+	/** Drops a targeted spell card's area on the map. */
+	void CastSpell(AGridfallPlayerState* Player, int32 CardId, const FVector& Location);
 	bool CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const;
 	void PlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, int32 CardId, const FVector& Location);
 	void SpawnBot(EGridfallTeam Team, const FString& BotName);

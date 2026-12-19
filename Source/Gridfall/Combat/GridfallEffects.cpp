@@ -1,4 +1,5 @@
 #include "Combat/GridfallEffects.h"
+#include "Combat/GridfallSpellZone.h"
 
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCombatant.h"
@@ -297,6 +298,9 @@ float GridfallCombat::ComputeHitChance(const AGridfallCombatant* Shooter, const 
 			Chance *= FMath::Pow(GridfallContent::GetRule(TEXT("ObstructionAccuracy"), 0.5f), static_cast<float>(Obstructions));
 		}
 	}
+
+	// Smoke spells: shots at a target inside the smoke miss more often.
+	Chance *= 1.f - AGridfallSpellZone::GetSmokeMissChance(World, To);
 
 	// Weather where the shooter or the target stands (each zone counts once).
 	if (const AGridfallArena* Arena = AGridfallArena::Find(World))

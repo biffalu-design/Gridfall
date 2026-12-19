@@ -115,9 +115,11 @@ One row per upgrade, so a unit can have as many as you like.
 | TurretAirOnly | yes means it only shoots flyers. |
 | TurretAccuracy | % chance a turret shot hits, before the modifiers in Combat.csv. |
 | Sight | How far it sees through the fog of war (at least TurretRange + 200 for turrets). Blank = 1200. |
+| HealPerSecond, HealRadius | Repair buildings (Repair Spire): health restored per second to your team's hurt units and buildings within HealRadius. |
 | Notes | For Claude; the game ignores it. |
 
-Upgrades add +25% health, damage and spawn speed per level.
+Upgrades add +25% health, damage, spawn speed and repair rate per level. A building with no Unit
+is a **defense** (orange card, goes in the support deck): Flak Pylon, Sentry Gun, Repair Spire.
 
 ## Cards.csv
 
@@ -128,7 +130,7 @@ and aren't drawn until you unlock their tier.
 | Column | What it does |
 |---|---|
 | Name | The card's name. |
-| Type | Building, Upgrade (permanent boost), Tactic (timed boost) or Resource. (Level Up cards are made automatically.) |
+| Type | Building, Upgrade (permanent boost), Tactic (timed boost), Spell (targeted, see below) or Resource. (Level Up cards are made automatically.) |
 | Cost | Energy cost. |
 | Building | Building cards: which building it places. A card with a Building filled in is always a Building card, whatever Type says. |
 | IncomeBonus | Resource cards: extra energy per second for the rest of the match. |
@@ -140,6 +142,14 @@ and aren't drawn until you unlock their tier.
 | ShieldPercent | Tactics: every unit on your team (you and your ally) gets this % of its max health as extra shield, gone after EffectDuration seconds (Shield Surge: 20). |
 | OneUse | `yes` = the card leaves your deck once played instead of going to the discard pile (Capacitor Burst). |
 | Description | The text shown on the card. |
+| SpellEffect | Targeted spells: Damage, EMP, Smoke, Heal or Slow. Click the card, then the map (you see the area under the mouse). |
+| Radius | Spells: size of the area. |
+| Amount | Spells: Damage = damage (per second if it has an EffectDuration); EMP = shield knocked out; Smoke = % more misses for shots at anything inside; Heal = health per second for your team inside; Slow = % slower for enemies inside. |
+| Delay | Spells: seconds before it lands (the area shows dim until then). |
+
+Spells use EffectDuration for how long the area lasts (blank = instant, for Damage and EMP).
+Bots cast spells when a few enemy units (or their own hurt units, for heals) are inside the area:
+Combat.csv `BotSpellMinTargets` (3).
 
 ## Combat.csv
 

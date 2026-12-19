@@ -33,4 +33,4 @@ DeckSize,20,Cards in a unit deck. The pregame deck builder only lets you play wi
 SupportDeckSize,12,"Cards in a support deck (defenses, spells, upgrades and economy cards). Drawn in turn with the unit deck."
 MaxCopies,3,Most copies of one card a deck can hold.
 SkipDeckBuilder,0,1 = skip the pregame deck builder and play the Decks.csv starter deck straight away (handy for quick tests).
-HealthBars,1,"Bars over units, buildings and Cores: 0 = off, 1 = only when damaged or selected, 2 = always."
+HealthBars,1,"Bars over units, buildings and Cores: 0 = off, 1 = only when damaged or selected, 2 = always, 3 = the old 3D bar plates."

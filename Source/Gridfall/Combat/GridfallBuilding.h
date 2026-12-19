@@ -71,6 +71,10 @@ protected:
 	/** Seconds until the next unit. The first one comes out quickly. */
 	float SpawnTimer = 2.f;
 	float TurretCooldown = 0.f;
+	/** Repair buildings: time until the next repair tick, and until the next visible pulse. */
+	float RepairTimer = 0.f;
+	float RepairPulseTimer = 0.f;
+	void TickRepair(float DeltaSeconds);
 
 	/** Which building type the current model was built for. */
 	int32 ModelBuildingType = INDEX_NONE;

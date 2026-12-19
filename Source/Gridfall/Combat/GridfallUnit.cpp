@@ -12,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Combat/GridfallEffects.h"
+#include "Combat/GridfallSpellZone.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -801,12 +802,14 @@ void AGridfallUnit::MarchAlongLane(float DeltaSeconds)
 
 float AGridfallUnit::GetCurrentMoveSpeed() const
 {
+	// Slow spells cast by the enemy work on fliers too; rivers and mud don't.
+	const float SpellSlow = AGridfallSpellZone::GetSlowMultiplier(GetWorld(), GetActorLocation(), GetTeam());
 	if (bIsFlying)
 	{
-		return Spec.MoveSpeed;
+		return Spec.MoveSpeed * SpellSlow;
 	}
 	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
-	return Arena ? Spec.MoveSpeed * Arena->GetMoveSpeedMultiplier(GetActorLocation()) : Spec.MoveSpeed;
+	return (Arena ? Spec.MoveSpeed * Arena->GetMoveSpeedMultiplier(GetActorLocation()) : Spec.MoveSpeed) * SpellSlow;
 }
 
 void AGridfallUnit::SnapToGround()

@@ -356,8 +356,20 @@ namespace
 		const FString Key = Text.ToLower();
 		if (Key == TEXT("building")) { Out = EGridfallCardType::Building; return true; }
 		if (Key == TEXT("upgrade"))  { Out = EGridfallCardType::Upgrade; return true; }
-		if (Key == TEXT("tactic"))   { Out = EGridfallCardType::Tactic; return true; }
+		if (Key == TEXT("tactic") || Key == TEXT("spell")) { Out = EGridfallCardType::Tactic; return true; }
 		if (Key == TEXT("resource")) { Out = EGridfallCardType::Resource; return true; }
+		return false;
+	}
+
+	bool ParseSpellEffect(const FString& Text, EGridfallSpellEffect& Out)
+	{
+		const FString Key = Text.TrimStartAndEnd().ToLower();
+		if (Key.IsEmpty())                          { Out = EGridfallSpellEffect::None; return true; }
+		if (Key == TEXT("damage"))                  { Out = EGridfallSpellEffect::Damage; return true; }
+		if (Key == TEXT("emp"))                     { Out = EGridfallSpellEffect::EMP; return true; }
+		if (Key == TEXT("smoke"))                   { Out = EGridfallSpellEffect::Smoke; return true; }
+		if (Key == TEXT("heal"))                    { Out = EGridfallSpellEffect::Heal; return true; }
+		if (Key == TEXT("slow"))                    { Out = EGridfallSpellEffect::Slow; return true; }
 		return false;
 	}
 
@@ -505,10 +517,12 @@ namespace
 			Spec.TurretAccuracy = FMath::Clamp(Table.Number(Row, TEXT("TurretAccuracy"), 100.f), 0.f, 100.f);
 			// A turret always sees at least as far as it shoots.
 			Spec.Sight = FMath::Max(Table.Number(Row, TEXT("Sight"), Spec.Sight), Spec.TurretRange > 0.f ? Spec.TurretRange + 200.f : 0.f);
+			Spec.HealPerSecond = FMath::Max(0.f, Table.Number(Row, TEXT("HealPerSecond"), 0.f));
+			Spec.HealRadius = FMath::Max(0.f, Table.Number(Row, TEXT("HealRadius"), 0.f));
 
-			if (Spec.UnitType == INDEX_NONE && Spec.TurretDamage <= 0.f)
+			if (Spec.UnitType == INDEX_NONE && Spec.TurretDamage <= 0.f && Spec.HealPerSecond <= 0.f)
 			{
-				Table.Problem(Row, TEXT("has no Unit and no TurretDamage, so it won't do anything"));
+				Table.Problem(Row, TEXT("has no Unit, TurretDamage or HealPerSecond, so it won't do anything"));
 			}
 			Content.Buildings.Add(Spec);
 		}
@@ -547,6 +561,24 @@ namespace
 			Spec.ShieldPercent = FMath::Max(0.f, Table.Number(Row, TEXT("ShieldPercent"), 0.f));
 			Spec.bOneUse = Table.Flag(Row, TEXT("OneUse"), false);
 			Spec.Description = Table.Text(Row, TEXT("Description"));
+			const FString SpellText = Table.Text(Row, TEXT("SpellEffect"));
+			if (!ParseSpellEffect(SpellText, Spec.SpellEffect))
+			{
+				Table.Problem(Row, FString::Printf(TEXT("SpellEffect should be Damage, EMP, Smoke, Heal or Slow, not \"%s\""), *SpellText));
+			}
+			Spec.Radius = FMath::Max(0.f, Table.Number(Row, TEXT("Radius"), 0.f));
+			Spec.Amount = FMath::Max(0.f, Table.Number(Row, TEXT("Amount"), 0.f));
+			Spec.Delay = FMath::Max(0.f, Table.Number(Row, TEXT("Delay"), 0.f));
+			if (Spec.IsTargetedSpell())
+			{
+				// Targeted spells are tactics you drop on the map.
+				Spec.Type = EGridfallCardType::Tactic;
+				if (Spec.Radius <= 0.f)
+				{
+					Spec.Radius = 600.f;
+					Table.Problem(Row, TEXT("is a spell with no Radius; using 600"));
+				}
+			}
 
 			const FString BuildingName = Table.Text(Row, TEXT("Building"));
 			if (Spec.Type == EGridfallCardType::Building)
@@ -576,7 +608,7 @@ namespace
 					Table.Problem(Row, FString::Printf(TEXT("EffectUnit \"%s\" isn't in Units.csv"), *EffectUnit));
 				}
 			}
-			if (Spec.Type == EGridfallCardType::Tactic && Spec.EffectDuration <= 0.f)
+			if (Spec.Type == EGridfallCardType::Tactic && Spec.EffectDuration <= 0.f && !Spec.IsTargetedSpell())
 			{
 				Table.Problem(Row, TEXT("is a Tactic with no EffectDuration, so it does nothing"));
 			}
@@ -1114,6 +1146,32 @@ FString GridfallContent::GetCardTypeName(EGridfallCardType Type)
 	case EGridfallCardType::Resource: return TEXT("Resource");
 	case EGridfallCardType::LevelUp:  return TEXT("Level Up");
 	default:                          return TEXT("Card");
+	}
+}
+
+FString GridfallContent::GetSpellEffectName(EGridfallSpellEffect Effect)
+{
+	switch (Effect)
+	{
+	case EGridfallSpellEffect::Damage: return TEXT("Damage");
+	case EGridfallSpellEffect::EMP:    return TEXT("EMP");
+	case EGridfallSpellEffect::Smoke:  return TEXT("Smoke");
+	case EGridfallSpellEffect::Heal:   return TEXT("Heal");
+	case EGridfallSpellEffect::Slow:   return TEXT("Slow");
+	default:                           return FString();
+	}
+}
+
+FLinearColor GridfallContent::GetSpellColor(EGridfallSpellEffect Effect)
+{
+	switch (Effect)
+	{
+	case EGridfallSpellEffect::Damage: return FLinearColor(1.f, 0.45f, 0.1f);
+	case EGridfallSpellEffect::EMP:    return FLinearColor(0.3f, 0.65f, 1.f);
+	case EGridfallSpellEffect::Smoke:  return FLinearColor(0.6f, 0.62f, 0.66f);
+	case EGridfallSpellEffect::Heal:   return FLinearColor(0.3f, 1.f, 0.45f);
+	case EGridfallSpellEffect::Slow:   return FLinearColor(0.75f, 0.4f, 1.f);
+	default:                           return FLinearColor::White;
 	}
 }
 

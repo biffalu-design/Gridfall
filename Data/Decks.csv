@@ -19,10 +19,15 @@ Unit,Tank Factory,1
 # Tier 4
 Unit,Transport Hangar,1
 # Support deck: drawn in turn with the unit deck.
-Support,Flak Pylon,2
-Support,Neural Link,3
-Support,Power Cell,3
+Support,Flak Pylon,1
+Support,Sentry Gun,1
+Support,Repair Spire,1
+Support,EMP Burst,1
+Support,Smoke Screen,1
+Support,Nanite Cloud,1
+Support,Neural Link,1
+Support,Power Cell,2
 Support,Capacitor Burst,2
-Support,Reactor Coupling,2
+Support,Reactor Coupling,1
 # Parked. Remove the # to put a card back.
 #Unit,Overclock,2

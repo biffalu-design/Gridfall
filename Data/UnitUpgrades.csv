@@ -11,3 +11,33 @@ Enforcer,Field Repair,1,0,0,"+150 max health, and heals 2% of its max health eve
 Rocket Launcher,Jetpack,1,0,0,Jets up in a fight: fires 75% faster for 6 seconds (every 20 seconds). Still goes after armored units first.,,Jetpack,"Cooldown=20, Duration=6, FireRate=75",,Kyle idea.
 Rocket Launcher,Long Barrel,1,0,0,+40% range and +40% damage.,"Range*1.4, Damage*1.4, AggroRange*1.4",,,,Kyle idea. AggroRange raised too so it picks targets at the new range; it still needs someone on its team to see them.
 Rocket Launcher,Autoloader,1,0,0,Reloads 50% faster.,"AttackInterval*0.667, Reload*0.667",,,,Kyle idea. 50% faster = 1.5x as many shots.
+Suicide Drone,Bigger Payload,1,0,0,+25% blast damage and a wider blast.,,DiveBomb,"Damage=470, Radius=200, Range=700, AnyTarget=1",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Suicide Drone,Afterburners,1,0,0,30% faster and 20% harder to hit on the way in.,"MoveSpeed*1.3, Evasion+20",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Suicide Drone,Twin Drop,1,0,0,Two drones come out each time instead of one.,SquadSize+1,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assassin,Phase Blades,1,0,0,+25% damage and strikes 15% faster.,"Damage*1.25, AttackInterval*0.85",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assassin,Shadow Step,1,0,0,+120 speed and 15% harder to hit.,"MoveSpeed+120, Evasion+15",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assassin,Nanoweave,1,0,0,"+120 shield, and heals 1% of its max health every second.","Shield+120, Regen+1",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assault Truck,Ram Plating,1,0,0,+200 health and +8 armor.,"Health+200, Armor+8",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assault Truck,Twin Guns,1,0,0,Fires 33% faster.,AttackInterval*0.75,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Assault Truck,Reactive Armor,1,0,0,"Hardens in a fight: +12 armor for 4 seconds, every 15 seconds.",,Barrier,"Cooldown=15, Armor=12, Duration=4",,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Bunker,Quick Deploy,1,0,0,Sets up in 30 seconds instead of 60.,,Deploy,"SetupTime=30, DeployRange=1600, Barrels=3, GrenadeCooldown=6, GrenadeDamage=60, GrenadeRadius=180, GrenadeRange=900",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Bunker,Reinforced Walls,1,0,0,+600 health and +6 armor.,"Health+600, Armor+6",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Bunker,Gun Ports,1,0,0,+40% gun damage.,Damage*1.4,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Rocket Copter,Extra Pods,1,0,0,Fires 8 rockets per burst instead of 6.,,Burst,"Shots=8, ShotDelay=0.15, Reload=7",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Rocket Copter,Armored Cockpit,1,0,0,+150 health and +4 armor.,"Health+150, Armor+4",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Rocket Copter,Targeting Computer,1,0,0,+15 accuracy.,Accuracy+15,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Gunner Copter,Rotary Cannon,1,0,0,Fires 33% faster.,AttackInterval*0.75,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Gunner Copter,Afterburners,1,0,0,+150 speed and 15% harder to hit.,"MoveSpeed+150, Evasion+15",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Gunner Copter,Flare Pods,1,0,0,Drops a flare over fights: no fog there and +20% hit chance for your shots into it.,,Flare,"Cooldown=20, Range=1400, Radius=800, Duration=6, AccuracyBonus=20",,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Artillery Truck,Extended Rails,1,0,0,+800 range.,"Range+800, AggroRange+800",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Artillery Truck,Cluster Shells,1,0,0,40% bigger blasts.,SplashRadius*1.4,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Artillery Truck,Rapid Battery,1,0,0,6 shells per volley instead of 4.,,Burst,"Shots=6, ShotDelay=0.6, Reload=18",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Shield Drone,Dome Amplifier,1,0,0,The dome absorbs 900 damage instead of 600.,,DomeShield,"Radius=650, Capacity=900, Recharge=15",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Shield Drone,Hardened Frame,1,0,0,+250 health and +6 armor.,"Health+250, Armor+6",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Shield Drone,Overclocked Thrusters,1,0,0,"+80 speed, so it keeps up with the push.",MoveSpeed+80,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Tank,Depleted Shells,1,0,0,"Main cannon: 300 damage, bigger blast, more knockback.",,ArmCannon,"Cooldown=5, Damage=300, Radius=180, ProjectileSpeed=2600, Knockback=300",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Tank,Reactive Armor,1,0,0,"Hardens in a fight: +15 armor for 5 seconds, every 14 seconds.",,Barrier,"Cooldown=14, Armor=15, Duration=5",,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Tank,Coaxial Gun,1,0,0,Machine gun fires 43% faster.,AttackInterval*0.7,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Transporter,Bigger Bay,1,0,0,Carries 4 Trio squads instead of 3.,,Transport,"Unit=The Trio, Squads=4, UnloadRange=1400, ShellRadius=600, ShellReduction=30",yes,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Transporter,Armored Hull,1,0,0,+800 health and +6 armor.,"Health+800, Armor+6",,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.
+Transporter,Shield Generator,1,0,0,+250 shield.,Shield+250,,,,Claude's first draft (roadmap improvement 5). Edit or delete freely.

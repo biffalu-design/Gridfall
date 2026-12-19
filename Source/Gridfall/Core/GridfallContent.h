@@ -140,6 +140,8 @@ struct FGridfallBuildingSpec
 	bool bTurretAirOnly = false;
 	float TurretAccuracy = 100.f;  // % chance a turret shot hits, before modifiers
 	float Sight = 1200.f;          // how far it sees through the fog of war
+	float HealPerSecond = 0.f;     // repair buildings: health restored per second to your team's units and buildings nearby
+	float HealRadius = 0.f;        // repair buildings: how far the repairs reach
 };
 
 enum class EGridfallCardType : uint8
@@ -152,6 +154,17 @@ enum class EGridfallCardType : uint8
 };
 
 /** One card, loaded from Data/Cards.csv. Building cards place a building; the rest take effect when played. */
+/** What a targeted spell card does where you drop it (Cards.csv SpellEffect). */
+enum class EGridfallSpellEffect : uint8
+{
+	None,     // not a targeted spell
+	Damage,   // Amount damage to enemies in Radius (per second if it has an EffectDuration)
+	EMP,      // removes up to Amount shield from enemies in Radius
+	Smoke,    // shots at anything inside miss Amount % more often, for EffectDuration
+	Heal,     // heals your team's units and buildings in Radius by Amount per second, for EffectDuration
+	Slow,     // enemies in Radius move Amount % slower, for EffectDuration
+};
+
 struct FGridfallCardSpec
 {
 	FString Name;
@@ -167,7 +180,13 @@ struct FGridfallCardSpec
 	int32 Tier = 1;                    // can't be drawn until its owner unlocks this tier
 	float ShieldPercent = 0.f;         // tactics: every unit on the team gets this % of its max health as extra shield for EffectDuration
 	bool bOneUse = false;              // removed from the deck once played (doesn't go to the discard pile)
+	EGridfallSpellEffect SpellEffect = EGridfallSpellEffect::None; // targeted spells: click the card, then the map
+	float Radius = 0.f;                // targeted spells: area size
+	float Amount = 0.f;                // targeted spells: damage, shield removed, miss %, heal per second or slow %
+	float Delay = 0.f;                 // targeted spells: seconds between casting and the effect landing
 	FString Description;
+
+	bool IsTargetedSpell() const { return SpellEffect != EGridfallSpellEffect::None; }
 };
 
 /** What a card does, for color coding: each category has its own color on cards in the hand and the deck builder. */
@@ -283,6 +302,10 @@ namespace GridfallContent
 	GRIDFALL_API TArray<int32> MakeStarterResourceDeck();
 
 	GRIDFALL_API FString GetCardTypeName(EGridfallCardType Type);
+	/** Display name of a spell effect, e.g. "EMP". */
+	GRIDFALL_API FString GetSpellEffectName(EGridfallSpellEffect Effect);
+	/** The glow color a spell's area is drawn in. */
+	GRIDFALL_API FLinearColor GetSpellColor(EGridfallSpellEffect Effect);
 
 	/** Card color coding: Unit, Defense, Spell, Upgrade, Economy or Level Up. */
 	GRIDFALL_API EGridfallCardCategory GetCardCategory(const FGridfallCardSpec& Card);
