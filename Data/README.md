@@ -414,3 +414,21 @@ CSVs. Claude reads it before every update, builds what it can and marks those ro
 Cyborg playstyle and faction-resource ideas, several options for every open card slot in the
 40-card launch set, upgrade ideas for units that have none, and combo ideas. Mark the ones you
 want in the **KylePick** column and push; Claude turns picks into real rows in the other CSVs.
+
+## Sounds.csv (sound effects)
+
+One row per event: Event, Sound, Volume, PitchVariance, MaxPerSecond.
+
+- **Sound** is a WAV name from the repo's `Sounds/` folder (imported by Update.bat into
+  /Game/Gridfall/Sounds), or a full asset path such as `/Game/MyPack/S_Boom.S_Boom` for a
+  Fab sound pack.
+- **Volume** 0-1 (times the player's Volume setting). **PitchVariance** 0.08 = each play is
+  up to 8% higher or lower, so repeats don't sound robotic. **MaxPerSecond** caps how often
+  that event can play.
+- Weapon sounds: `Fire:<unit name>` (and `Fire:<unit name>:Ability`) win over the generic
+  `FireAbility`, `FireBeam`, `FireTurret`, `FireSplash` and `Fire` rows.
+- Spells: `Spell:<Damage|EMP|Smoke|Heal|Slow>`, else `Spell`.
+- The WAVs in `Sounds/` are simple placeholders made by `Tools/MakeSounds.py`. To replace one,
+  drop a 16-bit WAV with the same name into `Sounds/` and bump `Tools/AssetsVersion.txt`.
+- Map sounds fade with distance from the camera's focus (Combat.csv SoundAudibleRadius) and
+  are capped overall (MaxSoundsPerSecond).

@@ -52,6 +52,10 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientShowMessage(const FString& Message);
 
+	/** Plays an interface sound (Data/Sounds.csv event) for this player only. */
+	UFUNCTION(Client, Unreliable)
+	void ClientPlayUISound(FName Event);
+
 	/** Pregame: sends the deck built in the deck builder (optionally going straight into the sandbox). */
 	void SubmitDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, bool bThenSandbox);
 

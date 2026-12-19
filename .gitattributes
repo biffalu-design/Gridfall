@@ -8,3 +8,5 @@
 *.csv text eol=crlf
 # Art/ PNG sources (Meshy packs) are plain git files, not LFS: imported by Tools/CreateAssets.py.
 Art/**/*.png !filter !diff !merge binary
+# Sounds/ WAVs (placeholder effects made by Tools/MakeSounds.py) are small plain git files, not LFS.
+Sounds/**/*.wav !filter !diff !merge binary

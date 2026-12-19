@@ -107,6 +107,8 @@ public:
 
 	/** How far it sees through the fog of war. */
 	virtual float GetSightRange() const { return 0.f; }
+	/** Name used to find per-unit sounds in Data/Sounds.csv (Fire:<name>); empty = generic sounds. */
+	virtual FString GetSoundKey() const { return FString(); }
 
 	/** Height of its "eyes" above the actor's location, for line of sight over hills and trees. */
 	float GetEyeHeight() const { return BodyTopHeight; }

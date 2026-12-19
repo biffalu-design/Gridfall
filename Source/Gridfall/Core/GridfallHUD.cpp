@@ -9,6 +9,7 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
+#include "Core/GridfallSound.h"
 #include "CanvasItem.h"
 #include "Combat/GridfallUnit.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -381,6 +382,7 @@ void AGridfallHUD::DrawHUD()
 		return;
 	}
 
+	UpdateSoundCues();
 	DrawFog();
 	DrawCampLabels();
 	DrawHealthBars();
@@ -1066,6 +1068,49 @@ void AGridfallHUD::DrawSelectedUnit()
 	if (!Spec.Description.IsEmpty())
 	{
 		DrawText(Spec.Description.Left(90) + (Spec.Description.Len() > 90 ? TEXT("...") : TEXT("")), FLinearColor(0.6f, 0.62f, 0.66f), X, Top + PanelHeight - 22.f, Font, 0.95f);
+	}
+}
+
+void AGridfallHUD::UpdateSoundCues()
+{
+	AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!PC || !MatchState || !Me)
+	{
+		return;
+	}
+	if (MatchState->IsMatchOver())
+	{
+		if (!bResultSoundPlayed)
+		{
+			bResultSoundPlayed = true;
+			const bool bWon = Me->GetTeam() == EGridfallTeam::None || Me->GetTeam() == MatchState->WinningTeam;
+			GridfallSound::PlayUI(this, bWon ? TEXT("Victory") : TEXT("Defeat"));
+		}
+		return;
+	}
+	if (Me->GetTeam() == EGridfallTeam::None || MatchState->IsSandbox())
+	{
+		return;
+	}
+	for (TActorIterator<AGridfallCore> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() != Me->GetTeam())
+		{
+			continue;
+		}
+		const float CoreHealth = It->GetHealth() + It->GetShield();
+		const double Now = FPlatformTime::Seconds();
+		const double Interval = GridfallContent::GetRule(TEXT("CoreAlertInterval"), 15.f);
+		if (LastCoreHealth >= 0.f && CoreHealth < LastCoreHealth - 1.f && Now - LastCoreAlertTime > Interval)
+		{
+			LastCoreAlertTime = Now;
+			GridfallSound::PlayUI(this, TEXT("CoreAlert"));
+			PC->ClientShowMessage(TEXT("Your Core is under attack!"));
+		}
+		LastCoreHealth = CoreHealth;
+		break;
 	}
 }
 

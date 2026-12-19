@@ -2370,3 +2370,13 @@ int32 GridfallContent::GetUnitCardCost(int32 UnitType)
 	const FGridfallCardSpec* Card = Spec ? FindSpawningCard(*Spec) : nullptr;
 	return Card ? Card->Cost : -1;
 }
+
+TArray<TArray<FString>> GridfallContent::ReadDataCsv(const FString& FileName)
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("Data"), FileName)))
+	{
+		return {};
+	}
+	return ParseCsv(Text);
+}

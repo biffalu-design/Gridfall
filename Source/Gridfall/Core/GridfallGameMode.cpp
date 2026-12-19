@@ -13,6 +13,7 @@
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerController.h"
 #include "Core/GridfallPlayerState.h"
+#include "Core/GridfallSound.h"
 #include "Map/GridfallArena.h"
 #include "Map/GridfallVision.h"
 #include "Engine/Engine.h"
@@ -40,6 +41,7 @@ void AGridfallGameMode::InitGame(const FString& MapName, const FString& Options,
 	// Re-read Data/*.csv before any player joins, so tuning takes effect on
 	// every Play with no compile needed.
 	DataProblems = GridfallContent::Reload();
+	GridfallSound::Reload();
 	Super::InitGame(MapName, Options, ErrorMessage);
 }
 

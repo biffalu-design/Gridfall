@@ -388,6 +388,9 @@ namespace GridfallContent
 	/** Remembers both decks for next time (Saved/Gridfall/Deck.csv). */
 	GRIDFALL_API void SaveDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards);
 
+	/** Reads Data/<FileName> as rows of cells (row 0 = the header). Empty if it can't be read. */
+	GRIDFALL_API TArray<TArray<FString>> ReadDataCsv(const FString& FileName);
+
 	/** Energy cost of the building card that spawns this unit type, or -1 if no card does (summon-only units). */
 	GRIDFALL_API int32 GetUnitCardCost(int32 UnitType);
 

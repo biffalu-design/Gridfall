@@ -8,6 +8,7 @@
 #include "Combat/GridfallUnit.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
+#include "Core/GridfallSound.h"
 #include "Map/GridfallArena.h"
 #include "Components/SceneComponent.h"
 #include "Components/PointLightComponent.h"
@@ -879,6 +880,7 @@ void AGridfallEffect::SpawnBeam(UWorld* World, const FVector& From, const FVecto
 
 void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, float InRadius, const FLinearColor& BlastColor)
 {
+	GridfallSound::PlayAt(World, Location, { InRadius >= GridfallContent::GetRule(TEXT("BigExplosionRadius"), 350.f) ? TEXT("ExplosionBig") : TEXT("ExplosionSmall"), TEXT("Explosion") });
 	AGridfallEffect* Effect = SpawnEffect(World, Location);
 	if (!Effect)
 	{
@@ -996,6 +998,7 @@ void AGridfallEffect::SpawnExplosion(UWorld* World, const FVector& Location, flo
 
 void AGridfallEffect::SpawnImpact(UWorld* World, const FVector& Location, const FLinearColor& SparkColor)
 {
+	GridfallSound::PlayAt(World, Location, { TEXT("Impact") });
 	if (SpawnNiagara(World, TEXT("Impact"), Location, FRotator(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), 0.f), SparkColor, 1.f))
 	{
 		return;

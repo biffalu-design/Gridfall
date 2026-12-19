@@ -36,6 +36,7 @@ units fight across a large map completely on their own.
   The minimap shows the fog (left lane) and acid rain (right lane) zones, which lower accuracy.
 - When a match ends you get a stats screen (energy, cards, units made/lost, kills, damage), also
   saved to `Saved/Gridfall/MatchStats`. Esc quits.
+- Placeholder **sounds** for weapons, explosions, spells and the interface (Data/Sounds.csv; WAVs in `Sounds/`).
 - Sandbox **balance test**: "Your unit vs all" or "All vs all" runs equal-energy fights at 4x speed
   and writes `Saved/Gridfall/BalanceSummary.csv` (win rate per unit) and `BalanceResults.csv` (every fight).
 

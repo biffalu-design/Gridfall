@@ -373,6 +373,36 @@ def import_art_textures():
             unreal.log(f"Gridfall: imported {texture.get_path_name()}")
 
 
+SOUND_SOURCE = "Sounds"                  # WAVs in the repo (plain git; made by Tools/MakeSounds.py or swapped by hand)
+SOUND_PACKAGE = "/Game/Gridfall/Sounds"  # where they're imported (gitignored, rebuilt by Update.bat)
+
+
+def import_sounds():
+    """Imports every WAV under Sounds/ as a sound wave (Data/Sounds.csv names them)."""
+    project_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+    source_root = os.path.join(project_dir, SOUND_SOURCE)
+    if not os.path.isdir(source_root):
+        unreal.log_warning("Gridfall: no Sounds folder, skipping sound import")
+        return
+    tasks = []
+    for folder, _dirs, files in os.walk(source_root):
+        for file_name in sorted(files):
+            if not file_name.lower().endswith(".wav"):
+                continue
+            relative = os.path.relpath(folder, source_root).replace("\\", "/")
+            task = unreal.AssetImportTask()
+            task.set_editor_property("filename", os.path.join(folder, file_name))
+            task.set_editor_property("destination_path", SOUND_PACKAGE if relative == "." else f"{SOUND_PACKAGE}/{relative}")
+            task.set_editor_property("replace_existing", True)
+            task.set_editor_property("automated", True)
+            task.set_editor_property("save", True)
+            tasks.append(task)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for task in tasks:
+        for path in task.get_editor_property("imported_object_paths"):
+            unreal.log(f"Gridfall: imported sound {path}")
+
+
 def art(path):
     """An imported Art texture, or None if it isn't there."""
     full = f"{ART_PACKAGE}/{path}"
@@ -515,7 +545,7 @@ def write_version_marker():
 
 
 failed = []
-for step in (import_art_textures, create_surface_material, create_glow_material, create_smoke_material,
+for step in (import_art_textures, import_sounds, create_surface_material, create_glow_material, create_smoke_material,
              create_ground_material, create_terrain_material, create_pulse_material,
              create_flipbook_material, create_decal_material):
     try:

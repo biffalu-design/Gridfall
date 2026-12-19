@@ -8,6 +8,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
+#include "Core/GridfallSound.h"
+#include "Combat/GridfallUnit.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -380,6 +382,7 @@ void AGridfallCombatant::OnDeath()
 
 void AGridfallCombatant::MulticastShowDeath_Implementation()
 {
+	GridfallSound::PlayAt(this, GetActorLocation(), { (IsA<AGridfallUnit>() ? TEXT("Death") : TEXT("BuildingDestroyed")) });
 	// Imported models with a death animation leave a body that plays it.
 	if (USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(VisualMesh))
 	{
@@ -403,6 +406,7 @@ void AGridfallCombatant::MulticastShowDeath_Implementation()
 void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallShot& Shot)
 {
 	NotifyFired(Shot.To, Shot.bAbility);
+	GridfallSound::PlayFire(this, Shot.From, Shot.bAbility, Shot.SplashRadius > 0.f, false);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AGridfallProjectile* Projectile = GetWorld()->SpawnActor<AGridfallProjectile>(AGridfallProjectile::StaticClass(), FTransform(Shot.From), Params))
@@ -414,6 +418,7 @@ void AGridfallCombatant::MulticastFireProjectile_Implementation(const FGridfallS
 void AGridfallCombatant::MulticastShowBeam_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, FLinearColor Color, float Width)
 {
 	NotifyFired(To);
+	GridfallSound::PlayFire(this, From, false, false, true);
 	AGridfallEffect::SpawnBeam(GetWorld(), From, To, Color, Width);
 }
 

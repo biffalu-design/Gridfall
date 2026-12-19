@@ -3,6 +3,7 @@
 #include "Combat/GridfallCombatant.h"
 #include "Combat/GridfallEffects.h"
 #include "Core/GridfallContent.h"
+#include "Core/GridfallSound.h"
 #include "Core/GridfallPlayerState.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -74,6 +75,8 @@ void AGridfallSpellZone::Tick(float DeltaSeconds)
 	if (bLandingNow)
 	{
 		bLanded = true;
+		const FString SpellSound = FString::Printf(TEXT("Spell:%s"), *GridfallContent::GetSpellEffectName(static_cast<EGridfallSpellEffect>(EffectValue)));
+		GridfallSound::PlayAt(this, GetActorLocation(), { *SpellSound, TEXT("Spell") });
 		if (HasAuthority())
 		{
 			ApplyOnce();

@@ -76,6 +76,11 @@ public:
 private:
 	/** Portrait and stats of the unit you clicked on (bottom middle). */
 	void DrawSelectedUnit();
+	/** Victory/Defeat sound once, and an alarm when your Core is being hit. */
+	void UpdateSoundCues();
+	bool bResultSoundPlayed = false;
+	float LastCoreHealth = -1.f;
+	double LastCoreAlertTime = -1000.0;
 	/** Neutral camp labels in the world: name and reward, or when it comes back. */
 	void DrawCampLabels();
 	/** Points the portrait camera at a unit and returns its picture, or null. */

@@ -7,6 +7,7 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
+#include "Core/GridfallSound.h"
 #include "Map/GridfallArena.h"
 #include "UI/GridfallDeckBuilder.h"
 #include "UI/GridfallIdeasPanel.h"
@@ -324,6 +325,7 @@ void AGridfallPlayerController::PickHandCard(int32 HandIndex)
 	{
 		return;
 	}
+	GridfallSound::PlayUI(this, TEXT("UIClick"));
 	const int32 CardId = Me->GetHand()[HandIndex];
 	SelectedBuilding = nullptr;
 	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
@@ -472,10 +474,12 @@ void AGridfallPlayerController::ServerPlayCard_Implementation(int32 HandIndex, i
 	{
 		const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
 		ClientShowMessage(FString::Printf(TEXT("Played %s."), Card ? *Card->Name : TEXT("card")));
+		ClientPlayUISound(Card && Card->Type == EGridfallCardType::Building ? FName(TEXT("BuildingPlaced")) : FName(TEXT("CardPlayed")));
 	}
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -496,6 +500,7 @@ void AGridfallPlayerController::ServerChooseUpgrade_Implementation(int32 HandInd
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -506,10 +511,12 @@ void AGridfallPlayerController::ServerUpgradeBuilding_Implementation(AGridfallBu
 	if (GameMode && GameMode->TryUpgradeBuilding(GetGridfallPlayerState(), Building, Reason))
 	{
 		ClientShowMessage(FString::Printf(TEXT("Upgraded to level %d."), Building->GetLevel()));
+		ClientPlayUISound(TEXT("Upgrade"));
 	}
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -525,6 +532,7 @@ void AGridfallPlayerController::ServerSellBuilding_Implementation(AGridfallBuild
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -557,10 +565,12 @@ void AGridfallPlayerController::ServerSendExpedition_Implementation(int32 Lane)
 	if (GameMode && GameMode->TrySendExpedition(GetGridfallPlayerState(), Lane, Reason))
 	{
 		ClientShowMessage(FString::Printf(TEXT("Expedition sent into the %s lane."), Lane == 0 ? TEXT("left") : TEXT("right")));
+		ClientPlayUISound(TEXT("CardPlayed"));
 	}
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -571,10 +581,12 @@ void AGridfallPlayerController::ServerUpgradeCore_Implementation()
 	if (GameMode && GameMode->TryUpgradeCore(GetGridfallPlayerState(), Reason))
 	{
 		ClientShowMessage(TEXT("Core upgraded."));
+		ClientPlayUISound(TEXT("Upgrade"));
 	}
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -585,10 +597,12 @@ void AGridfallPlayerController::ServerUnlockTier_Implementation()
 	if (GameMode && GameMode->TryUnlockTier(GetGridfallPlayerState(), Reason))
 	{
 		ClientShowMessage(FString::Printf(TEXT("Tier %d unlocked: those cards can now be drawn from your deck."), GetGridfallPlayerState()->GetUnlockedTier()));
+		ClientPlayUISound(TEXT("Upgrade"));
 	}
 	else
 	{
 		ClientShowMessage(Reason);
+		ClientPlayUISound(TEXT("Error"));
 	}
 }
 
@@ -820,6 +834,11 @@ void AGridfallPlayerController::ServerSandboxClear_Implementation()
 	{
 		GameMode->ClearUnits();
 	}
+}
+
+void AGridfallPlayerController::ClientPlayUISound_Implementation(FName Event)
+{
+	GridfallSound::PlayUI(this, *Event.ToString());
 }
 
 void AGridfallPlayerController::ClientShowMessage_Implementation(const FString& Message)

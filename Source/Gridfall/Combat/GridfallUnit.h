@@ -82,6 +82,7 @@ public:
 	 */
 	static void InterceptWithDomes(UWorld* World, FGridfallShot& Shot);
 	virtual float GetSightRange() const override { return bHasSpec ? Spec.Sight : 0.f; }
+	virtual FString GetSoundKey() const override { return bHasSpec ? Spec.Name : FString(); }
 	virtual void AwardExperience(float Amount) override;
 
 protected:

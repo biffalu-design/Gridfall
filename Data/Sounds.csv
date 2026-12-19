@@ -1,0 +1,31 @@
+Event,Sound,Volume,PitchVariance,MaxPerSecond,Description
+Fire,Fire_Blaster,0.5,0.08,10,"A unit's normal shot (blasters, rifles)."
+FireSplash,Fire_Heavy,0.6,0.08,8,"Shots with splash damage (grenades, shells) when the unit has no row of its own."
+FireTurret,Fire_Heavy,0.6,0.06,6,"Turrets on buildings, the Core and neutral camps."
+FireBeam,Fire_Laser,0.5,0.05,6,Instant beams.
+FireAbility,Fire_Cannon,0.8,0.05,6,"A unit's signature ability shot, when it has no Fire:<unit>:Ability row."
+Fire:Rocket Launcher,Fire_Rocket,0.7,0.08,6,Per-unit sounds: Fire:<unit name> (and Fire:<unit name>:Ability) win over the generic rows.
+Fire:Rocket Copter,Fire_Rocket,0.7,0.08,6,
+Fire:Artillery Truck,Fire_Cannon,0.9,0.05,4,
+Fire:Tank,Fire_Cannon,0.9,0.05,4,
+Fire:Gunner Copter,Fire_Heavy,0.5,0.1,8,
+Fire:Assassin,Fire_Melee,0.6,0.1,6,
+Impact,Impact,0.35,0.15,12,A shot hitting something.
+ExplosionSmall,Explosion_Small,0.7,0.1,6,Explosions smaller than Combat.csv BigExplosionRadius.
+ExplosionBig,Explosion_Big,0.9,0.08,3,"Big explosions (artillery, Core, buildings)."
+Death,Death,0.6,0.12,6,A unit destroyed.
+BuildingDestroyed,Building_Destroyed,0.9,0.05,3,A building or Core destroyed.
+Spell:EMP,Spell_EMP,0.9,0,3,"Spells as they land: Spell:<Damage|EMP|Smoke|Heal|Slow>, else the Spell row."
+Spell:Smoke,Spell_Smoke,0.8,0,3,
+Spell:Heal,Spell_Heal,0.7,0,3,
+Spell:Damage,Explosion_Big,1,0,3,
+Spell,Spell_EMP,0.8,0,3,
+UIClick,UI_Click,0.6,0,20,Picking a card.
+CardPlayed,UI_CardPlay,0.7,0,10,A card played (not a building).
+BuildingPlaced,Building_Placed,0.8,0.05,10,A building card placed.
+Upgrade,UI_CardPlay,0.8,0,10,"Building or Core upgraded, tier unlocked."
+Error,UI_Error,0.6,0,4,"Something you tried didn't work (not enough energy, wrong spot...)."
+LevelUp,UI_LevelUp,0.8,0,4,One of your unit types leveled up.
+CoreAlert,UI_Alert,0.8,0,1,Your Core is being hit (at most every Combat.csv CoreAlertInterval seconds).
+Victory,UI_Victory,0.9,0,1,Match won (also when watching bots).
+Defeat,UI_Defeat,0.9,0,1,Match lost.

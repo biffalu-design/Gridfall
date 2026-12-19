@@ -158,6 +158,7 @@ void AGridfallPlayerState::AddUnitXP(int32 UnitType, float Amount)
 		{
 			OwningController->ClientShowMessage(FString::Printf(TEXT("%s reached level %d! A Level Up card was added to your hand."),
 				*Unit->Name, UnitLevels[UnitType]));
+			OwningController->ClientPlayUISound(TEXT("LevelUp"));
 		}
 	}
 }
