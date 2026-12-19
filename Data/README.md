@@ -374,3 +374,10 @@ are hidden in the sandbox.
 type the idea in your own words and click **Save idea**. Each idea becomes a row in
 `Data/Ideas.csv` (Date, Unit, Idea, Status = New). Push it with GitHub Desktop like the other
 CSVs. Claude reads it before every update, builds what it can and marks those rows `Done`.
+
+### Card ideas
+
+`Data/CardIdeas.csv` is a planning sheet, not game data: the game never reads it. It holds
+Cyborg playstyle and faction-resource ideas, several options for every open card slot in the
+40-card launch set, upgrade ideas for units that have none, and combo ideas. Mark the ones you
+want in the **KylePick** column and push; Claude turns picks into real rows in the other CSVs.
