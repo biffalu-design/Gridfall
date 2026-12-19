@@ -13,6 +13,8 @@ units fight across a large map completely on their own.
 
 ## Playing the prototype
 
+- Each match opens on the **deck builder**: pick 20 cards (max 3 copies each) and press Play.
+  Your last deck is remembered. See Data/README.md.
 - You earn **energy** over time. Your **hand holds 5 cards**, drawn alternately from your
   **unit deck** (buildings, upgrades, tactics) and your **resource deck** (energy cards).
 - Click a card to play it. Building cards: click the card, then click inside your blue build area.

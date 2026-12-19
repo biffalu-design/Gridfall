@@ -305,6 +305,26 @@ Each row puts copies of a card into a starter deck. Deck is `Unit` or
 Resource deck is empty (as now), every draw comes from the Unit deck and
 energy comes only from StartingEnergy and EnergyIncome in Combat.csv.
 
+The Unit rows are the **starter deck**: bots play it, and the deck builder's
+**Starter deck** button loads it. It must hold exactly `DeckSize` cards (Combat.csv, 20).
+
+## Pregame deck builder
+
+Every match opens on the deck builder; nothing moves until every human presses Play.
+
+- Left: every card you can put in a deck (building, upgrade and tactic cards; neutral camp
+  rewards and resource cards aren't offered). Tabs filter by tier. Each building card shows
+  what it spawns, how often, and the unit's HP, armor, damage and range. Click to add a copy.
+- Right: your deck, with copies per card, a count per tier and the average cost. Click a
+  row to take a copy out.
+- **Play** unlocks when the deck has exactly `DeckSize` cards, at most `MaxCopies` of each
+  (Combat.csv), and at least one Tier 1 building. **Play in Sandbox** starts and goes straight
+  into the sandbox.
+- Tier 2-4 cards stay in your deck undrawn until you unlock their tier in the match.
+- Your last deck is remembered in `Saved/Gridfall/Deck.csv` (not in Data, so it isn't pushed).
+  If cards changed and it no longer follows the rules, you get the starter deck instead.
+- Combat.csv `SkipDeckBuilder` 1 skips the screen and plays the starter deck.
+
 ## Tips
 
 - To try an idea without losing the original, copy a row, give it a new

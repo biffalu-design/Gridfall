@@ -22,6 +22,12 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	bool bSandbox = false;
 
+	/** Pregame: every human is still building a deck. Nothing moves, spawns or earns energy until they're all ready. */
+	bool IsPregame() const { return bPregame; }
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	bool bPregame = true;
+
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	EGridfallTeam WinningTeam = EGridfallTeam::None;
 };

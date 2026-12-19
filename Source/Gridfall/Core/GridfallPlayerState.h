@@ -22,6 +22,12 @@ public:
 	/** Server only. Shuffles the starter decks and deals the opening hand. */
 	void SetupForMatch(EGridfallTeam InTeam);
 
+	/** Server only. Replaces the unit deck with the one built before the match, and deals a fresh hand from it. */
+	void UseCustomUnitDeck(const TArray<int32>& Deck);
+
+	/** True once this player has locked in a deck in the pregame deck builder. */
+	bool IsDeckReady() const { return bDeckReady; }
+
 	/** Server only. Adds income for this frame. */
 	void TickEnergy(float DeltaSeconds);
 
@@ -74,6 +80,12 @@ public:
 private:
 	TArray<TWeakObjectPtr<AGridfallUnit>> LeftExpedition;
 	TArray<TWeakObjectPtr<AGridfallUnit>> RightExpedition;
+
+	UPROPERTY(Replicated)
+	bool bDeckReady = false;
+
+	/** Deals a new opening hand (discards are emptied first). */
+	void DealOpeningHand();
 
 	UPROPERTY(Replicated)
 	int32 LeftExpeditionCount = 0;

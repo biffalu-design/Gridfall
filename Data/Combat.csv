@@ -29,3 +29,6 @@ ArmorStripFactor,1,"When a hit is bigger than the armor, the armor loses (excess
 MinDamageFraction,0.15,"A hit never does less than this fraction of its damage to health (0.15 = 15%), even if the armor is bigger than the hit. 0 = armor fully stops hits smaller than it."
 FlyingEvasion,50,Every flying unit (and a Rocket Launcher on its Jetpack) gets this many % points of extra evasion on top of its own.
 JetpackHeight,300,How high a Jetpack lifts its unit while it lasts.
+DeckSize,20,Cards in a unit deck. The pregame deck builder only lets you play with exactly this many.
+MaxCopies,3,Most copies of one card a deck can hold.
+SkipDeckBuilder,0,1 = skip the pregame deck builder and play the Decks.csv starter deck straight away (handy for quick tests).

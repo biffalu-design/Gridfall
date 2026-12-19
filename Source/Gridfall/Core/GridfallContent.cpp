@@ -2065,3 +2065,168 @@ int32 GridfallContent::CountOpenIdeas()
 	}
 	return Count;
 }
+
+// ----------------------------------------------------------------------
+// Pregame deck builder
+// ----------------------------------------------------------------------
+
+namespace
+{
+	FString SavedDeckPath()
+	{
+		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Gridfall"), TEXT("Deck.csv"));
+	}
+}
+
+int32 GridfallContent::GetDeckSize()
+{
+	return FMath::Clamp(FMath::RoundToInt(GetRule(TEXT("DeckSize"), 20.f)), 5, 60);
+}
+
+int32 GridfallContent::GetMaxCopies()
+{
+	return FMath::Clamp(FMath::RoundToInt(GetRule(TEXT("MaxCopies"), 3.f)), 1, 60);
+}
+
+TArray<int32> GridfallContent::GetCollectibleCards()
+{
+	TSet<int32> Rewards;
+	for (const FGridfallNeutralSpec& Camp : GetNeutralSpecs())
+	{
+		if (Camp.RewardCardId != INDEX_NONE)
+		{
+			Rewards.Add(Camp.RewardCardId);
+		}
+	}
+
+	TArray<int32> Result;
+	const TArray<FGridfallCardSpec>& Cards = GetCardSpecs();
+	for (int32 CardId = 0; CardId < Cards.Num(); ++CardId)
+	{
+		const EGridfallCardType Type = Cards[CardId].Type;
+		const bool bDeckType = Type == EGridfallCardType::Building || Type == EGridfallCardType::Upgrade || Type == EGridfallCardType::Tactic;
+		if (bDeckType && !Rewards.Contains(CardId))
+		{
+			Result.Add(CardId);
+		}
+	}
+
+	// Cheapest tier first, then by cost, then by name: the order the builder shows them in.
+	Result.Sort([&Cards](int32 Left, int32 Right)
+	{
+		const FGridfallCardSpec& A = Cards[Left];
+		const FGridfallCardSpec& B = Cards[Right];
+		if (A.Tier != B.Tier)
+		{
+			return A.Tier < B.Tier;
+		}
+		if (A.Cost != B.Cost)
+		{
+			return A.Cost < B.Cost;
+		}
+		return A.Name < B.Name;
+	});
+	return Result;
+}
+
+bool GridfallContent::IsDeckValid(const TArray<int32>& Deck, FString& OutProblem)
+{
+	const int32 DeckSize = GetDeckSize();
+	if (Deck.Num() != DeckSize)
+	{
+		OutProblem = FString::Printf(TEXT("A deck needs exactly %d cards (this one has %d)."), DeckSize, Deck.Num());
+		return false;
+	}
+
+	const TArray<int32> Collectible = GetCollectibleCards();
+	const int32 MaxCopies = GetMaxCopies();
+	TMap<int32, int32> Counts;
+	for (const int32 CardId : Deck)
+	{
+		const FGridfallCardSpec* Card = FindCard(CardId);
+		if (!Card || !Collectible.Contains(CardId))
+		{
+			OutProblem = Card ? FString::Printf(TEXT("%s can't go in a deck."), *Card->Name) : FString(TEXT("The deck has a card that doesn't exist."));
+			return false;
+		}
+		int32& Count = Counts.FindOrAdd(CardId);
+		if (++Count > MaxCopies)
+		{
+			OutProblem = FString::Printf(TEXT("At most %d copies of %s."), MaxCopies, *Card->Name);
+			return false;
+		}
+	}
+	bool bHasBuilding = false;
+	for (const int32 CardId : Deck)
+	{
+		const FGridfallCardSpec* Card = FindCard(CardId);
+		if (Card && Card->Type == EGridfallCardType::Building && Card->Tier <= 1)
+		{
+			bHasBuilding = true;
+			break;
+		}
+	}
+	if (!bHasBuilding)
+	{
+		OutProblem = TEXT("A deck needs at least one Tier 1 building, or you'd have nothing to play at the start.");
+		return false;
+	}
+	OutProblem.Reset();
+	return true;
+}
+
+TArray<int32> GridfallContent::LoadSavedDeck()
+{
+	TArray<int32> Deck;
+	FString Text;
+	if (FFileHelper::LoadFileToString(Text, *SavedDeckPath()))
+	{
+		const TArray<TArray<FString>> Rows = ParseCsv(Text);
+		for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
+		{
+			const TArray<FString>& Cells = Rows[RowIndex];
+			if (Cells.Num() < 2)
+			{
+				continue;
+			}
+			const int32 CardId = FindByName(GetCardSpecs(), Cells[0].TrimStartAndEnd());
+			const int32 Copies = FMath::Clamp(FCString::Atoi(*Cells[1]), 0, 60);
+			for (int32 Copy = 0; CardId != INDEX_NONE && Copy < Copies; ++Copy)
+			{
+				Deck.Add(CardId);
+			}
+		}
+	}
+
+	FString Problem;
+	if (!IsDeckValid(Deck, Problem))
+	{
+		// Cards or rules changed since it was saved (or there's no saved deck): start from the starter deck.
+		Deck = MakeStarterUnitDeck();
+	}
+	return Deck;
+}
+
+void GridfallContent::SaveDeck(const TArray<int32>& Deck)
+{
+	TArray<int32> Order;
+	TMap<int32, int32> Counts;
+	for (const int32 CardId : Deck)
+	{
+		if (!Counts.Contains(CardId))
+		{
+			Order.Add(CardId);
+		}
+		++Counts.FindOrAdd(CardId);
+	}
+
+	FString Out = TEXT("Card,Copies\r\n");
+	for (const int32 CardId : Order)
+	{
+		if (const FGridfallCardSpec* Card = FindCard(CardId))
+		{
+			Out += FString::Printf(TEXT("%s,%d\r\n"), *CsvEscape(Card->Name), Counts[CardId]);
+		}
+	}
+	FFileHelper::SaveStringToFile(Out, *SavedDeckPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}

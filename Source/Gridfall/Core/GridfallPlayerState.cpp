@@ -32,6 +32,7 @@ void AGridfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AGridfallPlayerState, OwnedUpgrades);
 	DOREPLIFETIME(AGridfallPlayerState, LeftExpeditionCount);
 	DOREPLIFETIME(AGridfallPlayerState, RightExpeditionCount);
+	DOREPLIFETIME(AGridfallPlayerState, bDeckReady);
 }
 
 void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
@@ -41,12 +42,10 @@ void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 	Energy = GridfallContent::GetRule(TEXT("StartingEnergy"), GridfallContent::StartingEnergy);
 	EnergyIncome = GridfallContent::GetRule(TEXT("EnergyIncome"), GridfallContent::BaseEnergyIncome);
 
+	// The starter deck until the player locks in their own in the pregame deck builder (bots keep it).
 	UnitDeck = GridfallContent::MakeStarterUnitDeck();
 	ResourceDeck = GridfallContent::MakeStarterResourceDeck();
-	UnitDiscard.Reset();
-	ResourceDiscard.Reset();
-	Shuffle(UnitDeck);
-	Shuffle(ResourceDeck);
+	bDeckReady = false;
 
 	const int32 UnitCount = GridfallContent::GetUnitSpecs().Num();
 	UnitXP.Init(0.f, UnitCount);
@@ -54,6 +53,25 @@ void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 	OwnedUpgrades.Reset();
 
 	UnlockedTier = 1;
+	DealOpeningHand();
+}
+
+void AGridfallPlayerState::UseCustomUnitDeck(const TArray<int32>& Deck)
+{
+	// A fresh start: the whole new unit deck and the whole resource deck, then a new hand.
+	UnitDeck = Deck;
+	ResourceDeck = GridfallContent::MakeStarterResourceDeck();
+	bDeckReady = true;
+	DealOpeningHand();
+}
+
+void AGridfallPlayerState::DealOpeningHand()
+{
+	UnitDiscard.Reset();
+	ResourceDiscard.Reset();
+	Shuffle(UnitDeck);
+	Shuffle(ResourceDeck);
+
 	Hand.Reset();
 	bNextDrawIsUnit = true;
 	for (int32 Index = 0; Index < GridfallContent::HandSize; ++Index)

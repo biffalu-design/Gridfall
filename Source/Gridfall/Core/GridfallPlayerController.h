@@ -8,6 +8,7 @@
 class AGridfallBuilding;
 class AGridfallUnit;
 class AGridfallPlayerState;
+class FGridfallDeckBuilder;
 class FGridfallIdeasPanel;
 class FGridfallValuePrompt;
 
@@ -47,6 +48,9 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientShowMessage(const FString& Message);
 
+	/** Pregame: sends the deck built in the deck builder (optionally going straight into the sandbox). */
+	void SubmitDeck(const TArray<int32>& Deck, bool bThenSandbox);
+
 	/** Sandbox panel picks: [0] = your side, [1] = the enemy side. */
 	int32 GetSandboxUnit(int32 Side) const { return SandboxUnits[Side == 0 ? 0 : 1]; }
 	int32 GetSandboxCount(int32 Side) const { return SandboxCounts[Side == 0 ? 0 : 1]; }
@@ -58,6 +62,13 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UFUNCTION(Server, Reliable)
+	void ServerSubmitDeck(const TArray<int32>& Deck);
+
+	/** The server didn't accept the deck; the deck builder opens again. */
+	UFUNCTION(Client, Reliable)
+	void ClientDeckRejected(const FString& Reason);
 
 	UFUNCTION(Server, Reliable)
 	void ServerPlayCard(int32 HandIndex, int32 CardId, FVector_NetQuantize Location);
@@ -120,6 +131,12 @@ private:
 	int32 SandboxCounts[2] = { 1, 1 };
 	int32 SandboxEditSide = 0;
 	TArray<int32> SandboxUpgrades[2];
+	/** Pregame deck builder window (local only). */
+	TSharedPtr<FGridfallDeckBuilder> DeckBuilder;
+	/** Sent a deck and waiting for the server to start the match. */
+	bool bDeckSubmitted = false;
+	/** Why the server turned the last deck down (shown when the builder reopens). */
+	FString DeckRejectReason;
 	/** The sandbox's Unit ideas window (local only). */
 	TSharedPtr<FGridfallIdeasPanel> IdeasPanel;
 	/** Small box for typing an exact stat value (local only). */

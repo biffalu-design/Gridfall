@@ -49,7 +49,7 @@ void AGridfallBotController::Think()
 	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
 	AGridfallPlayerState* Me = BotState;
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
-	if (!GameMode || !Me || !GameMode->GetArena() || (MatchState && (MatchState->IsMatchOver() || MatchState->IsSandbox())))
+	if (!GameMode || !Me || !GameMode->GetArena() || (MatchState && (MatchState->IsMatchOver() || MatchState->IsSandbox() || MatchState->IsPregame())))
 	{
 		return;
 	}

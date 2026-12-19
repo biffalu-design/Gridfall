@@ -7,6 +7,7 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
+#include "UI/GridfallDeckBuilder.h"
 #include "UI/GridfallIdeasPanel.h"
 #include "UI/GridfallValuePrompt.h"
 #include "Engine/World.h"
@@ -42,6 +43,11 @@ void AGridfallPlayerController::BeginPlay()
 
 void AGridfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (DeckBuilder.IsValid())
+	{
+		DeckBuilder->Close();
+		DeckBuilder.Reset();
+	}
 	if (IdeasPanel.IsValid())
 	{
 		IdeasPanel->Close();
@@ -66,6 +72,29 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 
 	if (!IsLocalController())
 	{
+		return;
+	}
+
+	// Pregame: the deck builder covers the screen until this player has locked in a deck.
+	const AGridfallGameState* PhaseState = GetWorld()->GetGameState<AGridfallGameState>();
+	const AGridfallPlayerState* DeckOwner = GetGridfallPlayerState();
+	const bool bNeedsDeck = PhaseState && PhaseState->IsPregame() && DeckOwner && !DeckOwner->IsDeckReady() && !bDeckSubmitted;
+	if (bNeedsDeck && !(DeckBuilder.IsValid() && DeckBuilder->IsOpen()))
+	{
+		if (!DeckBuilder.IsValid())
+		{
+			DeckBuilder = MakeShared<FGridfallDeckBuilder>();
+		}
+		DeckBuilder->Open(this, DeckRejectReason);
+		DeckRejectReason.Reset();
+	}
+	else if (!bNeedsDeck && DeckBuilder.IsValid() && DeckBuilder->IsOpen())
+	{
+		DeckBuilder->Close();
+	}
+	if (PhaseState && PhaseState->IsPregame())
+	{
+		// No clicks or hotkeys on the match until it starts.
 		return;
 	}
 
@@ -588,9 +617,9 @@ bool AGridfallPlayerController::HandleSandboxClick()
 			ValuePrompt->Open(this, FString::Printf(TEXT("%s: %s"), *EditSpec->Name, *GridfallContent::GetTunableStatName(*EditSpec, Stat).TrimStart()), CurrentText,
 				[WeakThis, EditUnit, Stat](float Value)
 				{
-					if (AGridfallPlayerController* Controller = WeakThis.Get())
+					if (AGridfallPlayerController* Self = WeakThis.Get())
 					{
-						Controller->ServerSandboxSetStat(EditUnit, Stat, Value);
+						Self->ServerSandboxSetStat(EditUnit, Stat, Value);
 					}
 				});
 			return true;
@@ -712,4 +741,44 @@ void AGridfallPlayerController::ClientShowMessage_Implementation(const FString& 
 FString AGridfallPlayerController::GetStatusMessage() const
 {
 	return GetWorld() && GetWorld()->GetTimeSeconds() < StatusMessageExpireTime ? StatusMessage : FString();
+}
+
+void AGridfallPlayerController::SubmitDeck(const TArray<int32>& Deck, bool bThenSandbox)
+{
+	bDeckSubmitted = true;
+	if (DeckBuilder.IsValid())
+	{
+		DeckBuilder->Close();
+	}
+	ServerSubmitDeck(Deck);
+	if (bThenSandbox)
+	{
+		// Reliable calls arrive in order, so the match has started by the time this one lands.
+		ServerSetSandbox(true);
+	}
+}
+
+void AGridfallPlayerController::ServerSubmitDeck_Implementation(const TArray<int32>& Deck)
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	AGridfallPlayerState* Me = GetGridfallPlayerState();
+	if (!GameMode || !Me)
+	{
+		return;
+	}
+	FString Reason;
+	if (!GameMode->SubmitDeck(Me, Deck, Reason))
+	{
+		ClientDeckRejected(Reason);
+	}
+	else if (!Reason.IsEmpty())
+	{
+		ClientShowMessage(Reason);
+	}
+}
+
+void AGridfallPlayerController::ClientDeckRejected_Implementation(const FString& Reason)
+{
+	bDeckSubmitted = false;
+	DeckRejectReason = FString::Printf(TEXT("Deck not accepted: %s"), *Reason);
 }

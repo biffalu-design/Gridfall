@@ -85,6 +85,57 @@ void AGridfallGameMode::StartPlay()
 	SpawnBot(EGridfallTeam::A, TEXT("Ally Bot"));
 	SpawnBot(EGridfallTeam::B, TEXT("Enemy Bot 1"));
 	SpawnBot(EGridfallTeam::B, TEXT("Enemy Bot 2"));
+
+	// Combat.csv SkipDeckBuilder 1: start straight away with the Decks.csv starter deck.
+	if (GridfallContent::GetRule(TEXT("SkipDeckBuilder"), 0.f) > 0.f)
+	{
+		if (AGridfallGameState* MatchState = GetGameState<AGridfallGameState>())
+		{
+			MatchState->bPregame = false;
+		}
+	}
+}
+
+bool AGridfallGameMode::SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& Deck, FString& OutReason)
+{
+	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!Player || !MatchState)
+	{
+		return false;
+	}
+	if (!MatchState->IsPregame())
+	{
+		OutReason = TEXT("The match has already started.");
+		return false;
+	}
+	if (!GridfallContent::IsDeckValid(Deck, OutReason))
+	{
+		return false;
+	}
+	Player->UseCustomUnitDeck(Deck);
+
+	// Start once every human has a deck. Bots play the Decks.csv starter deck.
+	bool bAllReady = true;
+	for (APlayerState* Other : MatchState->PlayerArray)
+	{
+		const AGridfallPlayerState* OtherPlayer = Cast<AGridfallPlayerState>(Other);
+		const bool bHuman = OtherPlayer && Cast<AGridfallPlayerController>(OtherPlayer->GetOwner()) != nullptr;
+		if (bHuman && !OtherPlayer->IsDeckReady())
+		{
+			bAllReady = false;
+			break;
+		}
+	}
+	if (bAllReady)
+	{
+		MatchState->bPregame = false;
+		BroadcastMessage(TEXT("All decks locked in. The match begins!"));
+	}
+	else
+	{
+		OutReason = TEXT("Deck locked in. Waiting for the other players...");
+	}
+	return true;
 }
 
 void AGridfallGameMode::SpawnNeutrals()
@@ -240,7 +291,7 @@ AGridfallCore* AGridfallGameMode::FindCore(EGridfallTeam Team) const
 bool AGridfallGameMode::TrySendExpedition(AGridfallPlayerState* Player, int32 Lane, FString& OutReason)
 {
 	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
-	if (!Player || !Arena.IsValid() || (MatchState && MatchState->IsMatchOver()))
+	if (!Player || !Arena.IsValid() || (MatchState && (MatchState->IsMatchOver() || MatchState->IsPregame())))
 	{
 		OutReason = TEXT("Can't send an expedition now.");
 		return false;
@@ -329,6 +380,12 @@ bool AGridfallGameMode::TrySendExpedition(AGridfallPlayerState* Player, int32 La
 
 bool AGridfallGameMode::TryUpgradeCore(AGridfallPlayerState* Player, FString& OutReason)
 {
+	const AGridfallGameState* PhaseState = GetGameState<AGridfallGameState>();
+	if (!Player || (PhaseState && PhaseState->IsPregame()))
+	{
+		OutReason = TEXT("The match hasn't started yet.");
+		return false;
+	}
 	AGridfallCore* Core = Player ? FindCore(Player->GetTeam()) : nullptr;
 	if (!Core)
 	{
@@ -473,6 +530,12 @@ int32 AGridfallGameMode::GetTierUnlockCost(const AGridfallPlayerState* Player)
 
 bool AGridfallGameMode::TryUnlockTier(AGridfallPlayerState* Player, FString& OutReason)
 {
+	const AGridfallGameState* PhaseState = GetGameState<AGridfallGameState>();
+	if (!Player || (PhaseState && PhaseState->IsPregame()))
+	{
+		OutReason = TEXT("The match hasn't started yet.");
+		return false;
+	}
 	const int32 Cost = GetTierUnlockCost(Player);
 	if (Cost < 0)
 	{
@@ -527,7 +590,8 @@ void AGridfallGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
-	if (!MatchState || MatchState->IsMatchOver())
+	// Nothing happens while players are still building their decks.
+	if (!MatchState || MatchState->IsMatchOver() || MatchState->IsPregame())
 	{
 		return;
 	}
@@ -568,6 +632,11 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 	if (MatchState && MatchState->IsMatchOver())
 	{
 		OutReason = TEXT("The match is over.");
+		return false;
+	}
+	if (MatchState && MatchState->IsPregame())
+	{
+		OutReason = TEXT("The match hasn't started yet.");
 		return false;
 	}
 
@@ -710,6 +779,11 @@ bool AGridfallGameMode::TryUpgradeBuilding(AGridfallPlayerState* Player, AGridfa
 		OutReason = TEXT("The match is over.");
 		return false;
 	}
+	if (MatchState && MatchState->IsPregame())
+	{
+		OutReason = TEXT("The match hasn't started yet.");
+		return false;
+	}
 	if (!Player || !Building || !Building->IsAlive() || Building->GetOwnerState() != Player)
 	{
 		OutReason = TEXT("You can only upgrade your own buildings.");
@@ -741,6 +815,11 @@ bool AGridfallGameMode::TrySellBuilding(AGridfallPlayerState* Player, AGridfallB
 		OutReason = TEXT("The match is over.");
 		return false;
 	}
+	if (MatchState && MatchState->IsPregame())
+	{
+		OutReason = TEXT("The match hasn't started yet.");
+		return false;
+	}
 	if (!Player || !Building || !Building->IsAlive() || Building->GetOwnerState() != Player)
 	{
 		OutReason = TEXT("You can only sell your own buildings.");
@@ -758,6 +837,11 @@ bool AGridfallGameMode::TryChooseUpgrade(AGridfallPlayerState* Player, int32 Han
 	if (MatchState && MatchState->IsMatchOver())
 	{
 		OutReason = TEXT("The match is over.");
+		return false;
+	}
+	if (MatchState && MatchState->IsPregame())
+	{
+		OutReason = TEXT("The match hasn't started yet.");
 		return false;
 	}
 	if (!Player || !Player->GetHand().IsValidIndex(HandIndex) || Player->GetHand()[HandIndex] != CardId)

@@ -45,7 +45,7 @@ void AGridfallCore::Tick(float DeltaSeconds)
 		return;
 	}
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
-	if (MatchState && (MatchState->IsMatchOver() || MatchState->IsSandbox()))
+	if (MatchState && (MatchState->IsMatchOver() || MatchState->IsSandbox() || MatchState->IsPregame()))
 	{
 		return;
 	}
