@@ -115,6 +115,9 @@ public:
 	/** Playable area: X = width (left-right), Y = length (top-bottom), centred on the origin. */
 	FVector2D GetMapSize() const { return MapSize; }
 
+	/** Build areas: one per lane (0 left, 1 middle, 2 right) for each team. */
+	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
+
 	/** Map size in Unreal units (1 unit = 1 cm). */
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FVector2D MapSize = FVector2D(21000.f, 32000.f);
@@ -188,9 +191,6 @@ private:
 	/** One entry per tree, 1 once it has been destroyed. */
 	UPROPERTY(ReplicatedUsing = OnRep_DestroyedTrees)
 	TArray<uint8> DestroyedTrees;
-
-	/** Build areas: one per lane (0 left, 1 middle, 2 right) for each team. */
-	FBox2D GetBuildArea(EGridfallTeam Team, int32 Slot) const;
 
 	static constexpr float BuildHeight = 30.f;
 
