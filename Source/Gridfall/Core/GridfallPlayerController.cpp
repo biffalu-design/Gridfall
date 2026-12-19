@@ -10,6 +10,7 @@
 #include "Map/GridfallArena.h"
 #include "UI/GridfallDeckBuilder.h"
 #include "UI/GridfallIdeasPanel.h"
+#include "UI/GridfallMenus.h"
 #include "UI/GridfallValuePrompt.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -46,6 +47,11 @@ void AGridfallPlayerController::BeginPlay()
 
 void AGridfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (Menus.IsValid())
+	{
+		Menus->CloseAll();
+		Menus.Reset();
+	}
 	if (DeckBuilder.IsValid())
 	{
 		DeckBuilder->Close();
@@ -82,7 +88,24 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	const AGridfallGameState* PhaseState = GetWorld()->GetGameState<AGridfallGameState>();
 	const AGridfallPlayerState* DeckOwner = GetGridfallPlayerState();
 	const bool bNeedsDeck = PhaseState && PhaseState->IsPregame() && DeckOwner && !DeckOwner->IsDeckReady() && !bDeckSubmitted;
-	if (bNeedsDeck && !(DeckBuilder.IsValid() && DeckBuilder->IsOpen()))
+	// Before each match: the main menu first, then (if picked) the deck builder.
+	if (!Menus.IsValid())
+	{
+		Menus = MakeShared<FGridfallMenus>();
+	}
+	if (bNeedsDeck && !bMenuDone)
+	{
+		if (!Menus->IsMainMenuOpen() && !Menus->IsSettingsOpen())
+		{
+			Menus->OpenMainMenu(this);
+		}
+	}
+	else if (Menus->IsMainMenuOpen())
+	{
+		Menus->CloseAll();
+	}
+	const bool bWantsBuilder = bNeedsDeck && bMenuDone;
+	if (bWantsBuilder && !(DeckBuilder.IsValid() && DeckBuilder->IsOpen()))
 	{
 		if (!DeckBuilder.IsValid())
 		{
@@ -91,7 +114,7 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 		DeckBuilder->Open(this, DeckRejectReason);
 		DeckRejectReason.Reset();
 	}
-	else if (!bNeedsDeck && DeckBuilder.IsValid() && DeckBuilder->IsOpen())
+	else if (!bWantsBuilder && DeckBuilder.IsValid() && DeckBuilder->IsOpen())
 	{
 		DeckBuilder->Close();
 	}
@@ -103,7 +126,25 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	if (PhaseState && PhaseState->IsMatchOver() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		// The end screen: Esc leaves the game (or ends Play in the editor).
-		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+		QuitGameNow();
+		return;
+	}
+	// Esc (F10 in the editor, where Esc stops Play) opens or closes the pause menu.
+	if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::F10))
+	{
+		if (Menus->IsSettingsOpen())
+		{
+			Menus->CloseSettings();
+		}
+		else
+		{
+			TogglePauseMenu();
+		}
+		return;
+	}
+	if (Menus->IsAnyOpen())
+	{
+		// The menu has the mouse; nothing in the match reacts.
 		return;
 	}
 
@@ -874,6 +915,88 @@ void AGridfallPlayerController::ServerStopBalanceTest_Implementation()
 	{
 		GameMode->StopBalanceTest(true);
 	}
+}
+
+void AGridfallPlayerController::MenuPlay(bool bSandbox)
+{
+	bMenuDone = true;
+	TArray<int32> UnitCards;
+	TArray<int32> SupportCards;
+	GridfallContent::LoadSavedDeck(UnitCards, SupportCards);
+	SetBotDifficulty(GridfallSettings::GetBotDifficulty());
+	// If the server turns the deck down, the deck builder opens with the reason.
+	SubmitDeck(UnitCards, SupportCards, bSandbox);
+}
+
+void AGridfallPlayerController::MenuOpenDeckBuilder()
+{
+	bMenuDone = true; // the deck builder opens on the next frame
+}
+
+void AGridfallPlayerController::MenuWatchBots()
+{
+	bMenuDone = true;
+	SetBotDifficulty(GridfallSettings::GetBotDifficulty());
+	WatchBots();
+}
+
+void AGridfallPlayerController::ReturnToMainMenu()
+{
+	bMenuDone = false;
+	if (DeckBuilder.IsValid())
+	{
+		DeckBuilder->Close();
+	}
+}
+
+void AGridfallPlayerController::TogglePauseMenu()
+{
+	if (!Menus.IsValid())
+	{
+		return;
+	}
+	if (Menus->IsPauseMenuOpen())
+	{
+		ResumeGame();
+		return;
+	}
+	Menus->OpenPauseMenu(this);
+	// Only a local game against bots really stops; an online match keeps going.
+	if (GetNetMode() == NM_Standalone)
+	{
+		SetPause(true);
+	}
+}
+
+void AGridfallPlayerController::ResumeGame()
+{
+	if (Menus.IsValid())
+	{
+		Menus->CloseAll();
+	}
+	if (IsPaused())
+	{
+		SetPause(false);
+	}
+}
+
+void AGridfallPlayerController::QuitToMainMenu()
+{
+	if (Menus.IsValid())
+	{
+		Menus->CloseAll();
+	}
+	if (IsPaused())
+	{
+		SetPause(false);
+	}
+	// A fresh match: the main menu shows again before it starts.
+	RestartLevel();
+}
+
+void AGridfallPlayerController::QuitGameNow()
+{
+	UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 }
 
 void AGridfallPlayerController::ClientDeckRejected_Implementation(const FString& Reason)

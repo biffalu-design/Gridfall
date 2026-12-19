@@ -666,7 +666,7 @@ void AGridfallHUD::DrawTopPanel()
 	Y += 34.f;
 
 
-	DrawText(TEXT("Click a card to play it. Buildings: click the card, then your blue build area.  Click your building, then U upgrade / X sell.  Right click cancels."),
+	DrawText(TEXT("Click a card to play it. Buildings: click the card, then your blue build area.  Click your building, then U upgrade / X sell.  Right click cancels.  Esc or F10: menu."),
 		FLinearColor(0.55f, 0.55f, 0.55f), 40.f, Y, Font);
 	Y += 30.f;
 

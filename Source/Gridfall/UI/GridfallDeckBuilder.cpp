@@ -5,7 +5,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
-#include "Misc/ConfigCacheIni.h"
+#include "UI/GridfallMenus.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -89,11 +89,7 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 	GridfallContent::LoadSavedDeck(UnitCards, SupportCards);
 	TierFilter = 0;
 	Status = InStatus;
-	if (GConfig)
-	{
-		GConfig->GetInt(TEXT("Gridfall"), TEXT("BotDifficulty"), BotDifficulty, GGameUserSettingsIni);
-	}
-	BotDifficulty = FMath::Clamp(BotDifficulty, 0, 2);
+	BotDifficulty = GridfallSettings::GetBotDifficulty();
 
 	// Widgets hold a weak pointer back, so the builder and its widgets don't keep each other alive.
 	const TWeakPtr<FGridfallDeckBuilder> WeakThis = AsShared();
@@ -226,6 +222,16 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(0.8f).Padding(0.f, 0.f, 6.f, 0.f)
+						[
+							MakeButton(LOCTEXT("Menu", "Main menu"), [](FGridfallDeckBuilder& Builder)
+							{
+								if (AGridfallPlayerController* Controller = Builder.OwningController.Get())
+								{
+									Controller->ReturnToMainMenu(); // closes this window
+								}
+							})
+						]
 						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
 						[
 							MakeButton(LOCTEXT("Starter", "Starter decks"), [](FGridfallDeckBuilder& Builder) { Builder.UseStarterDeck(); })
@@ -623,11 +629,7 @@ void FGridfallDeckBuilder::Submit(bool bThenSandbox)
 void FGridfallDeckBuilder::SetBotDifficulty(int32 Level)
 {
 	BotDifficulty = FMath::Clamp(Level, 0, 2);
-	if (GConfig)
-	{
-		GConfig->SetInt(TEXT("Gridfall"), TEXT("BotDifficulty"), BotDifficulty, GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
-	}
+	GridfallSettings::SetBotDifficulty(BotDifficulty);
 }
 
 void FGridfallDeckBuilder::WatchBots()

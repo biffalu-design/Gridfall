@@ -10,6 +10,7 @@ class AGridfallUnit;
 class AGridfallPlayerState;
 class FGridfallDeckBuilder;
 class FGridfallIdeasPanel;
+class FGridfallMenus;
 class FGridfallValuePrompt;
 
 /**
@@ -59,6 +60,18 @@ public:
 
 	/** Pregame: skip playing and watch two bots fight two bots. */
 	void WatchBots();
+
+	// Main menu and pause menu buttons.
+	/** Starts the match with the last deck you built (straight into the sandbox if bSandbox). */
+	void MenuPlay(bool bSandbox);
+	void MenuOpenDeckBuilder();
+	void MenuWatchBots();
+	/** From the deck builder: back to the main menu. */
+	void ReturnToMainMenu();
+	void ResumeGame();
+	void QuitToMainMenu();
+	void QuitGameNow();
+	void TogglePauseMenu();
 
 	/** Sandbox panel picks: [0] = your side, [1] = the enemy side. */
 	int32 GetSandboxUnit(int32 Side) const { return SandboxUnits[Side == 0 ? 0 : 1]; }
@@ -153,6 +166,10 @@ private:
 	int32 SandboxCounts[2] = { 1, 1 };
 	int32 SandboxEditSide = 0;
 	TArray<int32> SandboxUpgrades[2];
+	/** Main menu, pause menu and settings (local only). */
+	TSharedPtr<FGridfallMenus> Menus;
+	/** Left the main menu for this match (picked Play, Deck builder, Sandbox or Watch bots). */
+	bool bMenuDone = false;
 	/** Pregame deck builder window (local only). */
 	TSharedPtr<FGridfallDeckBuilder> DeckBuilder;
 	/** Sent a deck and waiting for the server to start the match. */

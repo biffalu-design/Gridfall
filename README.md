@@ -24,7 +24,10 @@ units fight across a large map completely on their own.
 - The minimap (bottom right) shows what your team can see; click it to move the camera.
 - Click a card to play it. Building cards: click the card, then click inside your blue build area.
 - Click one of your buildings to select it, then **U** to upgrade (up to level 3) or **X** to sell.
-- Right click cancels. WASD pans, mouse wheel zooms.
+- Right click cancels. WASD, the arrow keys or the mouse at the screen edge pan; the mouse wheel zooms; Home jumps to your base.
+- Each match starts on the **main menu**: Play (your last deck), Deck builder, Sandbox, Watch bots, Settings, Quit.
+- **Esc** (or **F10** in the editor, where Esc stops Play) opens the pause menu: Resume, Settings, Quit to main menu, Quit game.
+- **Settings**: window mode, resolution, graphics quality, VSync, frame rate limit, edge scrolling, camera speed, volume.
 - Keys 1-9 pick the card in that hand slot (left to right), same as clicking it.
 - Units are fully automatic. Bots play with the same rules. Destroy the enemy Core to win.
 - Bot difficulty (Easy / Normal / Hard) is picked in the deck builder. **Watch bots** there lets a bot

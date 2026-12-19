@@ -3,7 +3,11 @@
 #include "Camera/CameraComponent.h"
 #include "Combat/GridfallCore.h"
 #include "Components/SceneComponent.h"
+#include "Core/GridfallContent.h"
+#include "Core/GridfallGameState.h"
 #include "Core/GridfallPlayerState.h"
+#include "Engine/World.h"
+#include "UI/GridfallMenus.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -30,6 +34,10 @@ void AGridfallCameraPawn::BeginPlay()
 	Super::BeginPlay();
 
 	SetActorLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	// Zoom limits and edge-scroll band from Combat.csv.
+	MinZoom = FMath::Max(500.f, GridfallContent::GetRule(TEXT("CameraMinZoom"), MinZoom));
+	MaxZoom = FMath::Max(MinZoom + 500.f, GridfallContent::GetRule(TEXT("CameraMaxZoom"), MaxZoom));
+	DefaultZoom = FMath::Clamp(DefaultZoom, MinZoom, MaxZoom);
 	CurrentZoom = DefaultZoom;
 	TargetZoom = DefaultZoom;
 	UpdateCameraOffset();
@@ -57,11 +65,37 @@ void AGridfallCameraPawn::Tick(float DeltaSeconds)
 	if (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left))  { Move.X -= 1.f; }
 	if (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right)) { Move.X += 1.f; }
 
+	// Edge scrolling: the mouse at the edge of the screen pans that way (Settings can turn it off).
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	const bool bInMatch = MatchState && !MatchState->IsPregame();
+	if (bInMatch && GridfallSettings::IsEdgeScrollOn())
+	{
+		float MouseX = 0.f;
+		float MouseY = 0.f;
+		int32 ViewX = 0;
+		int32 ViewY = 0;
+		PC->GetViewportSize(ViewX, ViewY);
+		if (ViewX > 0 && ViewY > 0 && PC->GetMousePosition(MouseX, MouseY))
+		{
+			const float Band = FMath::Max(1.f, GridfallContent::GetRule(TEXT("EdgeScrollPixels"), 8.f));
+			if (MouseX <= Band)              { Move.X -= 1.f; }
+			if (MouseX >= ViewX - 1 - Band)  { Move.X += 1.f; }
+			if (MouseY <= Band)              { Move.Y -= 1.f; }
+			if (MouseY >= ViewY - 1 - Band)  { Move.Y += 1.f; }
+		}
+	}
+
+	// Home: back to your own base.
+	if (PC->WasInputKeyJustPressed(EKeys::Home))
+	{
+		FocusOnOwnBase();
+	}
+
 	if (!Move.IsNearlyZero())
 	{
 		// Pan faster when zoomed out so it feels the same at every height.
 		const float ZoomScale = CurrentZoom / DefaultZoom;
-		FVector NewLocation = GetActorLocation() + Move.GetSafeNormal() * PanSpeed * ZoomScale * DeltaSeconds;
+		FVector NewLocation = GetActorLocation() + Move.GetSafeNormal() * PanSpeed * GridfallSettings::GetCameraSpeed() * ZoomScale * DeltaSeconds;
 		NewLocation.X = FMath::Clamp(NewLocation.X, -PanLimit.X, PanLimit.X);
 		NewLocation.Y = FMath::Clamp(NewLocation.Y, -PanLimit.Y, PanLimit.Y);
 		SetActorLocation(NewLocation);

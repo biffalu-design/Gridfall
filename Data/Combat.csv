@@ -59,3 +59,6 @@ BalanceBudget,600,Balance test: energy each side gets. Squads = this / the unit'
 BalanceSpeed,4,"Balance test: game speed while it runs (1 = normal, up to 20)."
 BalanceTimeout,90,"Balance test: game seconds before a fight is called (the side with clearly more health left wins, else a draw)."
 BalanceBothSides,0,"Balance test: 1 = fight every pair twice, swapping which side of the map each unit starts on."
+CameraMinZoom,2500,Closest the camera can zoom in (distance from the ground focus point).
+CameraMaxZoom,20000,Farthest the camera can zoom out.
+EdgeScrollPixels,8,How close to the screen edge (pixels) the mouse must be to pan the camera. Players can turn edge scrolling off in Settings.
