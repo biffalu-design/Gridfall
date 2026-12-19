@@ -1437,13 +1437,13 @@ float AGridfallUnit::GetEvasion() const
 	return FMath::Clamp((Spec.Evasion + Flying) / 100.f, 0.f, 0.95f);
 }
 
-float AGridfallUnit::GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const
+float AGridfallUnit::GetAccuracyBonusAgainst(const AGridfallCombatant* Victim) const
 {
-	if (!bHasSpec || !Target || Spec.BonusAccuracyVs.Num() == 0)
+	if (!bHasSpec || !Victim || Spec.BonusAccuracyVs.Num() == 0)
 	{
 		return 0.f;
 	}
-	const float* Bonus = Spec.BonusAccuracyVs.Find(Target->GetUnitClass());
+	const float* Bonus = Spec.BonusAccuracyVs.Find(Victim->GetUnitClass());
 	return Bonus ? *Bonus / 100.f : 0.f;
 }
 

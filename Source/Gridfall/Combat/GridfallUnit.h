@@ -73,7 +73,7 @@ public:
 	virtual bool IsCloaked() const override { return bCloaked; }
 	virtual float GetEvasion() const override;
 	virtual FString GetUnitClass() const override { return bHasSpec ? Spec.UnitClass : FString(); }
-	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const override;
+	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Victim) const override;
 	virtual float GetMissSpread() const override { return bHasSpec ? Spec.MissSpread : 1.f; }
 
 	/**

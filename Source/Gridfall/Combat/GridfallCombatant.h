@@ -72,8 +72,8 @@ public:
 	virtual float GetEvasion() const { return 0.f; }
 	/** Unit class (lower case: infantry, vehicle, drone...); empty for buildings and Cores. */
 	virtual FString GetUnitClass() const { return FString(); }
-	/** Extra hit chance (as a fraction, 0.5 = x1.5) this shooter gets against Target. */
-	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Target) const { return 0.f; }
+	/** Extra hit chance (as a fraction, 0.5 = x1.5) this shooter gets against Victim. */
+	virtual float GetAccuracyBonusAgainst(const AGridfallCombatant* Victim) const { return 0.f; }
 	/** How far this shooter's misses land from the target (1 = normal). */
 	virtual float GetMissSpread() const { return 1.f; }
 
