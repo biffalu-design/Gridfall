@@ -345,18 +345,25 @@ namespace GridfallContent
 	// Pregame deck builder.
 	// ------------------------------------------------------------------
 
+	// Two decks, drawn from in turn: the unit deck (buildings that spawn units) and the
+	// support deck (defenses, spells, upgrades and economy cards).
+
 	/** Cards in a unit deck (Combat.csv DeckSize, default 20). */
 	GRIDFALL_API int32 GetDeckSize();
+	/** Cards in a support deck (Combat.csv SupportDeckSize, default 12). */
+	GRIDFALL_API int32 GetSupportDeckSize();
 	/** Most copies of one card a deck may hold (Combat.csv MaxCopies, default 3). */
 	GRIDFALL_API int32 GetMaxCopies();
-	/** Card ids the deck builder offers: building, upgrade and tactic cards, minus neutral camp rewards. */
+	/** True for cards that belong in the unit deck (buildings that spawn units); everything else goes in the support deck. */
+	GRIDFALL_API bool IsUnitDeckCard(int32 CardId);
+	/** Card ids the deck builder offers: every building, upgrade, tactic and economy card, minus neutral camp rewards. */
 	GRIDFALL_API TArray<int32> GetCollectibleCards();
-	/** Checks a deck against the rules. OutProblem says what's wrong. */
-	GRIDFALL_API bool IsDeckValid(const TArray<int32>& Deck, FString& OutProblem);
-	/** The deck you played last (Saved/Gridfall/Deck.csv), or the Decks.csv starter deck if there isn't a valid one. */
-	GRIDFALL_API TArray<int32> LoadSavedDeck();
-	/** Remembers a deck for next time (Saved/Gridfall/Deck.csv). */
-	GRIDFALL_API void SaveDeck(const TArray<int32>& Deck);
+	/** Checks both decks against the rules. OutProblem says what's wrong. */
+	GRIDFALL_API bool IsDeckValid(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutProblem);
+	/** The decks you played last (Saved/Gridfall/Deck.csv), or the Decks.csv starter decks if they aren't valid any more. */
+	GRIDFALL_API void LoadSavedDeck(TArray<int32>& OutUnitCards, TArray<int32>& OutSupportCards);
+	/** Remembers both decks for next time (Saved/Gridfall/Deck.csv). */
+	GRIDFALL_API void SaveDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards);
 
 	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
 	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);

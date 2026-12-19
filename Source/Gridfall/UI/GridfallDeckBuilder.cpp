@@ -85,7 +85,7 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 		return;
 	}
 	OwningController = InController;
-	Deck = GridfallContent::LoadSavedDeck();
+	GridfallContent::LoadSavedDeck(UnitCards, SupportCards);
 	TierFilter = 0;
 	Status = InStatus;
 
@@ -95,6 +95,7 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 	{
 		return SNew(SButton)
 			.ContentPadding(FMargin(16.f, 8.f))
+			.HAlign(HAlign_Center)
 			.IsEnabled(Enabled)
 			.OnClicked_Lambda([WeakThis, Action]()
 			{
@@ -107,14 +108,6 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 			[
 				SNew(STextBlock).Text(Label).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
 			];
-	};
-	auto BoundText = [WeakThis](FText (FGridfallDeckBuilder::*Getter)() const)
-	{
-		return TAttribute<FText>::CreateLambda([WeakThis, Getter]()
-		{
-			const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin();
-			return Builder ? ((*Builder).*Getter)() : FText::GetEmpty();
-		});
 	};
 	const TAttribute<bool> CanPlay = TAttribute<bool>::CreateLambda([WeakThis]()
 	{
@@ -159,8 +152,6 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 
 	TSharedRef<SWrapBox> NewCollection = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8.f, 8.f));
 	CollectionBox = NewCollection;
-	TSharedRef<SVerticalBox> NewDeckList = SNew(SVerticalBox);
-	DeckListBox = NewDeckList;
 
 	Root = SNew(SBorder)
 		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -168,11 +159,10 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 		.Padding(24.f)
 		[
 			SNew(SVerticalBox)
-			// Title
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Title", "Build your deck: Cyborgs"))
+				.Text(LOCTEXT("Title", "Build your decks: Cyborgs"))
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 22))
 				.ColorAndOpacity(FLinearColor(0.3f, 0.9f, 1.f))
 			]
@@ -180,15 +170,20 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 			[
 				SNew(STextBlock)
 				.AutoWrapText(true)
-				.Text(FText::Format(LOCTEXT("Rules", "Pick exactly {0} cards, at most {1} copies of each. Tier 2-4 cards sit in your deck undrawn until you unlock their tier during the match, so don't load up on them. Click a card to add it; click a row in your deck to take one out."),
-					GridfallContent::GetDeckSize(), GridfallContent::GetMaxCopies()))
+				.Text(FText::Format(LOCTEXT("Rules", "Two decks, drawn from in turn. Unit deck (left): {0} unit buildings. Support deck (right): {1} defenses, spells, upgrades and economy cards. At most {2} copies of a card. Click a card to add it to the deck it belongs in; click a deck row to take one out. Tier 2-4 cards stay undrawn until you unlock their tier in the match."),
+					GridfallContent::GetDeckSize(), GridfallContent::GetSupportDeckSize(), GridfallContent::GetMaxCopies()))
 				.ColorAndOpacity(FLinearColor(0.72f, 0.77f, 0.82f))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f)
 			[
 				SNew(SHorizontalBox)
-				// Collection
-				+ SHorizontalBox::Slot().FillWidth(0.7f).Padding(0.f, 0.f, 18.f, 0.f)
+				// Unit deck
+				+ SHorizontalBox::Slot().FillWidth(0.22f)
+				[
+					MakeDeckPanel(true)
+				]
+				// Collection and buttons
+				+ SHorizontalBox::Slot().FillWidth(0.56f).Padding(18.f, 0.f)
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
@@ -207,71 +202,48 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 							NewCollection
 						]
 					]
-				]
-				// Deck
-				+ SHorizontalBox::Slot().FillWidth(0.3f)
-				[
-					SNew(SBorder)
-					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-					.BorderBackgroundColor(FLinearColor(0.06f, 0.08f, 0.11f, 1.f))
-					.Padding(14.f)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f)
 					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
+						SNew(STextBlock)
+						.AutoWrapText(true)
+						.Text_Lambda([WeakThis]()
+						{
+							const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin();
+							return Builder ? Builder->GetStatusText() : FText::GetEmpty();
+						})
+						.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.4f))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
 						[
-							SNew(STextBlock)
-							.Text(BoundText(&FGridfallDeckBuilder::GetCountText))
-							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-							.ColorAndOpacity(FLinearColor::White)
+							MakeButton(LOCTEXT("Starter", "Starter decks"), [](FGridfallDeckBuilder& Builder) { Builder.UseStarterDeck(); })
 						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 10.f)
+						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
 						[
-							SNew(STextBlock)
-							.Text(BoundText(&FGridfallDeckBuilder::GetTierSummaryText))
-							.ColorAndOpacity(FLinearColor(0.65f, 0.7f, 0.75f))
+							MakeButton(LOCTEXT("Clear", "Clear both"), [](FGridfallDeckBuilder& Builder) { Builder.ClearDeck(); })
 						]
-						+ SVerticalBox::Slot().FillHeight(1.f)
-						[
-							SNew(SScrollBox)
-							+ SScrollBox::Slot()
-							[
-								NewDeckList
-							]
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f)
-						[
-							SNew(STextBlock)
-							.AutoWrapText(true)
-							.Text(BoundText(&FGridfallDeckBuilder::GetStatusText))
-							.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.4f))
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
-							[
-								MakeButton(LOCTEXT("Starter", "Starter deck"), [](FGridfallDeckBuilder& Builder) { Builder.UseStarterDeck(); })
-							]
-							+ SHorizontalBox::Slot().FillWidth(1.f)
-							[
-								MakeButton(LOCTEXT("Clear", "Clear"), [](FGridfallDeckBuilder& Builder) { Builder.ClearDeck(); })
-							]
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
-						[
-							MakeButton(LOCTEXT("Play", "Play"), [](FGridfallDeckBuilder& Builder) { Builder.Submit(false); }, CanPlay)
-						]
-						+ SVerticalBox::Slot().AutoHeight()
+						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
 						[
 							MakeButton(LOCTEXT("Sandbox", "Play in Sandbox"), [](FGridfallDeckBuilder& Builder) { Builder.Submit(true); }, CanPlay)
 						]
+						+ SHorizontalBox::Slot().FillWidth(1.4f)
+						[
+							MakeButton(LOCTEXT("Play", "Play"), [](FGridfallDeckBuilder& Builder) { Builder.Submit(false); }, CanPlay)
+						]
 					]
+				]
+				// Support deck
+				+ SHorizontalBox::Slot().FillWidth(0.22f)
+				[
+					MakeDeckPanel(false)
 				]
 			]
 		];
 
 	RefreshCollection();
-	RefreshDeckList();
+	RefreshDeckLists();
 
 	GEngine->GameViewport->AddViewportWidgetContent(Root.ToSharedRef(), 40);
 
@@ -280,6 +252,51 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 	InputMode.SetHideCursorDuringCapture(false);
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	InController->SetInputMode(InputMode);
+}
+
+TSharedRef<SWidget> FGridfallDeckBuilder::MakeDeckPanel(bool bUnitDeck)
+{
+	const TWeakPtr<FGridfallDeckBuilder> WeakThis = AsShared();
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	(bUnitDeck ? UnitListBox : SupportListBox) = List;
+
+	return SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.06f, 0.08f, 0.11f, 1.f))
+		.Padding(14.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text_Lambda([WeakThis, bUnitDeck]()
+				{
+					const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin();
+					return Builder ? Builder->GetCountText(bUnitDeck) : FText::GetEmpty();
+				})
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+				.ColorAndOpacity(bUnitDeck ? GridfallContent::GetCardCategoryColor(EGridfallCardCategory::Unit) : FLinearColor(1.f, 0.84f, 0.2f))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 10.f)
+			[
+				SNew(STextBlock)
+				.AutoWrapText(true)
+				.Text_Lambda([WeakThis, bUnitDeck]()
+				{
+					const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin();
+					return Builder ? Builder->GetSummaryText(bUnitDeck) : FText::GetEmpty();
+				})
+				.ColorAndOpacity(FLinearColor(0.65f, 0.7f, 0.75f))
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					List
+				]
+			]
+		];
 }
 
 void FGridfallDeckBuilder::Close()
@@ -294,7 +311,8 @@ void FGridfallDeckBuilder::Close()
 	}
 	Root.Reset();
 	CollectionBox.Reset();
-	DeckListBox.Reset();
+	UnitListBox.Reset();
+	SupportListBox.Reset();
 
 	if (AGridfallPlayerController* Controller = OwningController.Get())
 	{
@@ -432,29 +450,41 @@ void FGridfallDeckBuilder::RefreshCollection()
 	}
 }
 
-void FGridfallDeckBuilder::RefreshDeckList()
+void FGridfallDeckBuilder::RefreshDeckLists()
 {
-	if (!DeckListBox.IsValid())
+	if (UnitListBox.IsValid())
 	{
-		return;
+		FillDeckList(*UnitListBox, UnitCards);
 	}
-	DeckListBox->ClearChildren();
+	if (SupportListBox.IsValid())
+	{
+		FillDeckList(*SupportListBox, SupportCards);
+	}
+}
+
+void FGridfallDeckBuilder::FillDeckList(SVerticalBox& List, const TArray<int32>& Cards)
+{
+	List.ClearChildren();
 
 	// One row per card, in the collection's order (tier, then cost).
 	const TWeakPtr<FGridfallDeckBuilder> WeakThis = AsShared();
 	for (const int32 CardId : GridfallContent::GetCollectibleCards())
 	{
-		const int32 Copies = CountOf(CardId);
+		int32 Copies = 0;
+		for (const int32 Id : Cards)
+		{
+			Copies += Id == CardId ? 1 : 0;
+		}
 		const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
 		if (Copies <= 0 || !Card)
 		{
 			continue;
 		}
-		DeckListBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
+		List.AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 		[
 			SNew(SButton)
 			.ButtonColorAndOpacity(FSlateColor(CategoryTint(*Card)))
-			.ContentPadding(FMargin(8.f, 5.f))
+			.ContentPadding(FMargin(6.f, 5.f))
 			.ToolTipText(LOCTEXT("RemoveTip", "Click to take one copy out"))
 			.OnClicked_Lambda([WeakThis, CardId]()
 			{
@@ -466,7 +496,7 @@ void FGridfallDeckBuilder::RefreshDeckList()
 			})
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 				[
 					SNew(SBox).WidthOverride(6.f)
 					[
@@ -475,16 +505,16 @@ void FGridfallDeckBuilder::RefreshDeckList()
 						.BorderBackgroundColor(CategoryColor(*Card))
 					]
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 				[
-					SNew(SBox).WidthOverride(34.f)
+					SNew(SBox).WidthOverride(30.f)
 					[
 						SNew(STextBlock).Text(FText::AsNumber(Card->Cost))
 						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
 						.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.3f))
 					]
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 				[
 					SNew(STextBlock).Text(FText::Format(LOCTEXT("TierShort", "T{0}"), Card->Tier))
 					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
@@ -493,7 +523,7 @@ void FGridfallDeckBuilder::RefreshDeckList()
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
 					SNew(STextBlock).Text(FText::FromString(Card->Name))
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
 					.ColorAndOpacity(FLinearColor::White)
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
@@ -514,9 +544,12 @@ void FGridfallDeckBuilder::AddCard(int32 CardId)
 	{
 		return;
 	}
-	if (Deck.Num() >= GridfallContent::GetDeckSize())
+	const bool bUnitDeck = GridfallContent::IsUnitDeckCard(CardId);
+	TArray<int32>& Cards = bUnitDeck ? UnitCards : SupportCards;
+	const int32 Size = bUnitDeck ? GridfallContent::GetDeckSize() : GridfallContent::GetSupportDeckSize();
+	if (Cards.Num() >= Size)
 	{
-		Status = FString::Printf(TEXT("The deck is full (%d cards). Take a card out first."), GridfallContent::GetDeckSize());
+		Status = FString::Printf(TEXT("The %s is full (%d cards). Take a card out first."), bUnitDeck ? TEXT("unit deck") : TEXT("support deck"), Size);
 		return;
 	}
 	if (CountOf(CardId) >= GridfallContent::GetMaxCopies())
@@ -524,17 +557,17 @@ void FGridfallDeckBuilder::AddCard(int32 CardId)
 		Status = FString::Printf(TEXT("At most %d copies of %s."), GridfallContent::GetMaxCopies(), *Card->Name);
 		return;
 	}
-	Deck.Add(CardId);
+	Cards.Add(CardId);
 	Status.Reset();
-	RefreshDeckList();
+	RefreshDeckLists();
 }
 
 void FGridfallDeckBuilder::RemoveCard(int32 CardId)
 {
-	if (Deck.RemoveSingle(CardId) > 0)
+	if (UnitCards.RemoveSingle(CardId) > 0 || SupportCards.RemoveSingle(CardId) > 0)
 	{
 		Status.Reset();
-		RefreshDeckList();
+		RefreshDeckLists();
 	}
 }
 
@@ -546,16 +579,18 @@ void FGridfallDeckBuilder::SetTierFilter(int32 Tier)
 
 void FGridfallDeckBuilder::UseStarterDeck()
 {
-	Deck = GridfallContent::MakeStarterUnitDeck();
-	Status = TEXT("Loaded the starter deck from Data/Decks.csv.");
-	RefreshDeckList();
+	UnitCards = GridfallContent::MakeStarterUnitDeck();
+	SupportCards = GridfallContent::MakeStarterResourceDeck();
+	Status = TEXT("Loaded the starter decks from Data/Decks.csv.");
+	RefreshDeckLists();
 }
 
 void FGridfallDeckBuilder::ClearDeck()
 {
-	Deck.Reset();
+	UnitCards.Reset();
+	SupportCards.Reset();
 	Status.Reset();
-	RefreshDeckList();
+	RefreshDeckLists();
 }
 
 void FGridfallDeckBuilder::Submit(bool bThenSandbox)
@@ -568,18 +603,21 @@ void FGridfallDeckBuilder::Submit(bool bThenSandbox)
 	}
 	if (AGridfallPlayerController* Controller = OwningController.Get())
 	{
-		GridfallContent::SaveDeck(Deck);
+		GridfallContent::SaveDeck(UnitCards, SupportCards);
 		// The controller closes this window.
-		Controller->SubmitDeck(Deck, bThenSandbox);
+		Controller->SubmitDeck(UnitCards, SupportCards, bThenSandbox);
 	}
 }
 
 int32 FGridfallDeckBuilder::CountOf(int32 CardId) const
 {
 	int32 Copies = 0;
-	for (const int32 Id : Deck)
+	for (const TArray<int32>* Cards : { &UnitCards, &SupportCards })
 	{
-		Copies += Id == CardId ? 1 : 0;
+		for (const int32 Id : *Cards)
+		{
+			Copies += Id == CardId ? 1 : 0;
+		}
 	}
 	return Copies;
 }
@@ -587,7 +625,7 @@ int32 FGridfallDeckBuilder::CountOf(int32 CardId) const
 bool FGridfallDeckBuilder::IsDeckOk(FString* OutProblem) const
 {
 	FString Problem;
-	const bool bOk = GridfallContent::IsDeckValid(Deck, Problem);
+	const bool bOk = GridfallContent::IsDeckValid(UnitCards, SupportCards, Problem);
 	if (OutProblem)
 	{
 		*OutProblem = Problem;
@@ -595,16 +633,19 @@ bool FGridfallDeckBuilder::IsDeckOk(FString* OutProblem) const
 	return bOk;
 }
 
-FText FGridfallDeckBuilder::GetCountText() const
+FText FGridfallDeckBuilder::GetCountText(bool bUnitDeck) const
 {
-	return FText::Format(LOCTEXT("Count", "Your deck: {0} / {1}"), Deck.Num(), GridfallContent::GetDeckSize());
+	return bUnitDeck
+		? FText::Format(LOCTEXT("UnitCount", "Unit deck: {0} / {1}"), UnitCards.Num(), GridfallContent::GetDeckSize())
+		: FText::Format(LOCTEXT("SupportCount", "Support deck: {0} / {1}"), SupportCards.Num(), GridfallContent::GetSupportDeckSize());
 }
 
-FText FGridfallDeckBuilder::GetTierSummaryText() const
+FText FGridfallDeckBuilder::GetSummaryText(bool bUnitDeck) const
 {
+	const TArray<int32>& Cards = bUnitDeck ? UnitCards : SupportCards;
 	int32 PerTier[5] = { 0, 0, 0, 0, 0 };
 	int32 TotalCost = 0;
-	for (const int32 CardId : Deck)
+	for (const int32 CardId : Cards)
 	{
 		if (const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId))
 		{
@@ -612,8 +653,8 @@ FText FGridfallDeckBuilder::GetTierSummaryText() const
 			TotalCost += Card->Cost;
 		}
 	}
-	const FString Average = Deck.Num() > 0 ? FString::FromInt(FMath::RoundToInt(static_cast<float>(TotalCost) / static_cast<float>(Deck.Num()))) : FString(TEXT("-"));
-	return FText::FromString(FString::Printf(TEXT("T1 %d  |  T2 %d  |  T3 %d  |  T4 %d  |  average cost %s"),
+	const FString Average = Cards.Num() > 0 ? FString::FromInt(FMath::RoundToInt(static_cast<float>(TotalCost) / static_cast<float>(Cards.Num()))) : FString(TEXT("-"));
+	return FText::FromString(FString::Printf(TEXT("T1 %d  |  T2 %d  |  T3 %d  |  T4 %d\naverage cost %s"),
 		PerTier[1] + PerTier[0], PerTier[2], PerTier[3], PerTier[4], *Average));
 }
 
@@ -624,7 +665,7 @@ FText FGridfallDeckBuilder::GetStatusText() const
 		return FText::FromString(Status);
 	}
 	FString Problem;
-	return IsDeckOk(&Problem) ? LOCTEXT("Ready", "Deck is ready. Press Play.") : FText::FromString(Problem);
+	return IsDeckOk(&Problem) ? LOCTEXT("Ready", "Both decks are ready. Press Play.") : FText::FromString(Problem);
 }
 
 #undef LOCTEXT_NAMESPACE

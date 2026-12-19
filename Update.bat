@@ -73,6 +73,19 @@ if not defined UE_ROOT (
 )
 echo Using Unreal Engine at "%UE_ROOT%"
 
+rem Check the Data CSVs for broken rows (uses the Python that ships with Unreal). Never blocks the update.
+set "UE_PYTHON=%UE_ROOT%\Engine\Binaries\ThirdParty\Python3\Win64\python.exe"
+if exist "%UE_PYTHON%" (
+    echo.
+    echo [1b] Checking the Data CSVs...
+    "%UE_PYTHON%" "%CD%\Tools\CheckData.py"
+    if errorlevel 1 (
+        echo.
+        echo Fix the rows above in Excel, or send Claude a screenshot. Press a key to carry on with the update anyway.
+        pause
+    )
+)
+
 echo.
 echo [2/3] Compiling. This can take a few minutes...
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" GridfallEditor Win64 Development -Project="%CD%\Gridfall.uproject" -WaitMutex

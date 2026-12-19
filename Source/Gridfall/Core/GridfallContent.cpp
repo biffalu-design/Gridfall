@@ -757,13 +757,13 @@ namespace
 			{
 				Deck = &Content.UnitDeck;
 			}
-			else if (DeckName == TEXT("resource"))
+			else if (DeckName == TEXT("support") || DeckName == TEXT("resource"))
 			{
 				Deck = &Content.ResourceDeck;
 			}
 			else
 			{
-				Table.Problem(Row, FString::Printf(TEXT("Deck should be Unit or Resource, not \"%s\""), *DeckName));
+				Table.Problem(Row, FString::Printf(TEXT("Deck should be Unit or Support, not \"%s\""), *DeckName));
 				continue;
 			}
 			for (int32 Copy = 0; Copy < Copies; ++Copy)
@@ -2130,9 +2130,20 @@ int32 GridfallContent::GetDeckSize()
 	return FMath::Clamp(FMath::RoundToInt(GetRule(TEXT("DeckSize"), 20.f)), 5, 60);
 }
 
+int32 GridfallContent::GetSupportDeckSize()
+{
+	return FMath::Clamp(FMath::RoundToInt(GetRule(TEXT("SupportDeckSize"), 12.f)), 0, 60);
+}
+
 int32 GridfallContent::GetMaxCopies()
 {
 	return FMath::Clamp(FMath::RoundToInt(GetRule(TEXT("MaxCopies"), 3.f)), 1, 60);
+}
+
+bool GridfallContent::IsUnitDeckCard(int32 CardId)
+{
+	const FGridfallCardSpec* Card = FindCard(CardId);
+	return Card && GetCardCategory(*Card) == EGridfallCardCategory::Unit;
 }
 
 TArray<int32> GridfallContent::GetCollectibleCards()
@@ -2150,9 +2161,7 @@ TArray<int32> GridfallContent::GetCollectibleCards()
 	const TArray<FGridfallCardSpec>& Cards = GetCardSpecs();
 	for (int32 CardId = 0; CardId < Cards.Num(); ++CardId)
 	{
-		const EGridfallCardType Type = Cards[CardId].Type;
-		const bool bDeckType = Type == EGridfallCardType::Building || Type == EGridfallCardType::Upgrade || Type == EGridfallCardType::Tactic;
-		if (bDeckType && !Rewards.Contains(CardId))
+		if (Cards[CardId].Type != EGridfallCardType::LevelUp && !Rewards.Contains(CardId))
 		{
 			Result.Add(CardId);
 		}
@@ -2176,55 +2185,69 @@ TArray<int32> GridfallContent::GetCollectibleCards()
 	return Result;
 }
 
-bool GridfallContent::IsDeckValid(const TArray<int32>& Deck, FString& OutProblem)
+namespace
 {
-	const int32 DeckSize = GetDeckSize();
-	if (Deck.Num() != DeckSize)
+	/** One deck's rules: exact size, only cards of its kind, copy limit. */
+	bool CheckOneDeck(const TArray<int32>& Cards, bool bUnitDeck, const TArray<int32>& Collectible, FString& OutProblem)
 	{
-		OutProblem = FString::Printf(TEXT("A deck needs exactly %d cards (this one has %d)."), DeckSize, Deck.Num());
+		const TCHAR* DeckName = bUnitDeck ? TEXT("unit deck") : TEXT("support deck");
+		const int32 Size = bUnitDeck ? GridfallContent::GetDeckSize() : GridfallContent::GetSupportDeckSize();
+		if (Cards.Num() != Size)
+		{
+			OutProblem = FString::Printf(TEXT("The %s needs exactly %d cards (it has %d)."), DeckName, Size, Cards.Num());
+			return false;
+		}
+		const int32 MaxCopies = GridfallContent::GetMaxCopies();
+		TMap<int32, int32> Counts;
+		for (const int32 CardId : Cards)
+		{
+			const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
+			if (!Card || !Collectible.Contains(CardId) || GridfallContent::IsUnitDeckCard(CardId) != bUnitDeck)
+			{
+				OutProblem = Card ? FString::Printf(TEXT("%s can't go in the %s."), *Card->Name, DeckName) : FString(TEXT("A deck has a card that doesn't exist."));
+				return false;
+			}
+			int32& Count = Counts.FindOrAdd(CardId);
+			if (++Count > MaxCopies)
+			{
+				OutProblem = FString::Printf(TEXT("At most %d copies of %s."), MaxCopies, *Card->Name);
+				return false;
+			}
+		}
+		return true;
+	}
+}
+
+bool GridfallContent::IsDeckValid(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutProblem)
+{
+	const TArray<int32> Collectible = GetCollectibleCards();
+	if (!CheckOneDeck(UnitCards, true, Collectible, OutProblem) || !CheckOneDeck(SupportCards, false, Collectible, OutProblem))
+	{
 		return false;
 	}
-
-	const TArray<int32> Collectible = GetCollectibleCards();
-	const int32 MaxCopies = GetMaxCopies();
-	TMap<int32, int32> Counts;
-	for (const int32 CardId : Deck)
+	bool bHasStarter = false;
+	for (const int32 CardId : UnitCards)
 	{
 		const FGridfallCardSpec* Card = FindCard(CardId);
-		if (!Card || !Collectible.Contains(CardId))
+		if (Card && Card->Tier <= 1)
 		{
-			OutProblem = Card ? FString::Printf(TEXT("%s can't go in a deck."), *Card->Name) : FString(TEXT("The deck has a card that doesn't exist."));
-			return false;
-		}
-		int32& Count = Counts.FindOrAdd(CardId);
-		if (++Count > MaxCopies)
-		{
-			OutProblem = FString::Printf(TEXT("At most %d copies of %s."), MaxCopies, *Card->Name);
-			return false;
-		}
-	}
-	bool bHasBuilding = false;
-	for (const int32 CardId : Deck)
-	{
-		const FGridfallCardSpec* Card = FindCard(CardId);
-		if (Card && Card->Type == EGridfallCardType::Building && Card->Tier <= 1)
-		{
-			bHasBuilding = true;
+			bHasStarter = true;
 			break;
 		}
 	}
-	if (!bHasBuilding)
+	if (!bHasStarter)
 	{
-		OutProblem = TEXT("A deck needs at least one Tier 1 building, or you'd have nothing to play at the start.");
+		OutProblem = TEXT("The unit deck needs at least one Tier 1 building, or you'd have nothing to play at the start.");
 		return false;
 	}
 	OutProblem.Reset();
 	return true;
 }
 
-TArray<int32> GridfallContent::LoadSavedDeck()
+void GridfallContent::LoadSavedDeck(TArray<int32>& OutUnitCards, TArray<int32>& OutSupportCards)
 {
-	TArray<int32> Deck;
+	OutUnitCards.Reset();
+	OutSupportCards.Reset();
 	FString Text;
 	if (FFileHelper::LoadFileToString(Text, *SavedDeckPath()))
 	{
@@ -2232,48 +2255,53 @@ TArray<int32> GridfallContent::LoadSavedDeck()
 		for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
 		{
 			const TArray<FString>& Cells = Rows[RowIndex];
-			if (Cells.Num() < 2)
+			if (Cells.Num() < 3)
 			{
-				continue;
+				continue; // older one-deck files had 2 columns; they fall back to the starter decks
 			}
-			const int32 CardId = FindByName(GetCardSpecs(), Cells[0].TrimStartAndEnd());
-			const int32 Copies = FMath::Clamp(FCString::Atoi(*Cells[1]), 0, 60);
+			const bool bUnitRow = Cells[0].TrimStartAndEnd().Equals(TEXT("Unit"), ESearchCase::IgnoreCase);
+			const int32 CardId = FindByName(GetCardSpecs(), Cells[1].TrimStartAndEnd());
+			const int32 Copies = FMath::Clamp(FCString::Atoi(*Cells[2]), 0, 60);
 			for (int32 Copy = 0; CardId != INDEX_NONE && Copy < Copies; ++Copy)
 			{
-				Deck.Add(CardId);
+				(bUnitRow ? OutUnitCards : OutSupportCards).Add(CardId);
 			}
 		}
 	}
 
 	FString Problem;
-	if (!IsDeckValid(Deck, Problem))
+	if (!IsDeckValid(OutUnitCards, OutSupportCards, Problem))
 	{
-		// Cards or rules changed since it was saved (or there's no saved deck): start from the starter deck.
-		Deck = MakeStarterUnitDeck();
+		// Cards or rules changed since it was saved (or there's no saved deck): start from the starter decks.
+		OutUnitCards = MakeStarterUnitDeck();
+		OutSupportCards = MakeStarterResourceDeck();
 	}
-	return Deck;
 }
 
-void GridfallContent::SaveDeck(const TArray<int32>& Deck)
+void GridfallContent::SaveDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards)
 {
-	TArray<int32> Order;
-	TMap<int32, int32> Counts;
-	for (const int32 CardId : Deck)
+	FString Out = TEXT("Deck,Card,Copies\r\n");
+	auto WriteDeck = [&Out](const TCHAR* DeckName, const TArray<int32>& Cards)
 	{
-		if (!Counts.Contains(CardId))
+		TArray<int32> Order;
+		TMap<int32, int32> Counts;
+		for (const int32 CardId : Cards)
 		{
-			Order.Add(CardId);
+			if (!Counts.Contains(CardId))
+			{
+				Order.Add(CardId);
+			}
+			++Counts.FindOrAdd(CardId);
 		}
-		++Counts.FindOrAdd(CardId);
-	}
-
-	FString Out = TEXT("Card,Copies\r\n");
-	for (const int32 CardId : Order)
-	{
-		if (const FGridfallCardSpec* Card = FindCard(CardId))
+		for (const int32 CardId : Order)
 		{
-			Out += FString::Printf(TEXT("%s,%d\r\n"), *CsvEscape(Card->Name), Counts[CardId]);
+			if (const FGridfallCardSpec* Card = FindCard(CardId))
+			{
+				Out += FString::Printf(TEXT("%s,%s,%d\r\n"), DeckName, *CsvEscape(Card->Name), Counts[CardId]);
+			}
 		}
-	}
+	};
+	WriteDeck(TEXT("Unit"), UnitCards);
+	WriteDeck(TEXT("Support"), SupportCards);
 	FFileHelper::SaveStringToFile(Out, *SavedDeckPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }

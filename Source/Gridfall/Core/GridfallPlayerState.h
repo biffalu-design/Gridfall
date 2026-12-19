@@ -22,8 +22,8 @@ public:
 	/** Server only. Shuffles the starter decks and deals the opening hand. */
 	void SetupForMatch(EGridfallTeam InTeam);
 
-	/** Server only. Replaces the unit deck with the one built before the match, and deals a fresh hand from it. */
-	void UseCustomUnitDeck(const TArray<int32>& Deck);
+	/** Server only. Swaps in the decks built before the match, and deals a fresh hand from them. */
+	void UseCustomDecks(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards);
 
 	/** True once this player has locked in a deck in the pregame deck builder. */
 	bool IsDeckReady() const { return bDeckReady; }
@@ -39,6 +39,7 @@ public:
 	void AddEnergy(float Amount);
 	void AddIncome(float Amount) { EnergyIncome += Amount; }
 
+	/** True for unit deck cards (buildings that spawn units); the rest belong to the support deck. */
 	bool IsUnitCard(int32 CardId) const;
 
 	/** Highest card tier this player can draw (starts at 1; unlock more with energy). */

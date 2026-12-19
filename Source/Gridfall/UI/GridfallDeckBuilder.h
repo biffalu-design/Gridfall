@@ -11,11 +11,13 @@ class SVerticalBox;
 
 /**
  * Pregame deck builder, shown full screen before the match starts (the match
- * waits until every human has locked in a deck).
+ * waits until every human has locked in their decks).
  *
- * Left: your card collection, filtered by tier. Click a card to add a copy.
- * Right: the deck. Click a row to take a copy out. Play is enabled once the
- * deck follows the rules (Combat.csv DeckSize / MaxCopies). The deck is
+ * Left: the unit deck (buildings that spawn units). Middle: your card
+ * collection, filtered by tier; click a card to add a copy to the deck it
+ * belongs in. Right: the support deck (defenses, spells, upgrades, economy).
+ * Click a deck row to take a copy out. Play is enabled once both decks follow
+ * the rules (Combat.csv DeckSize / SupportDeckSize / MaxCopies). The decks are
  * remembered in Saved/Gridfall/Deck.csv for next time.
  *
  * Local only: Play sends the finished card list to the server, which checks
@@ -32,7 +34,9 @@ public:
 private:
 	TSharedRef<SWidget> MakeCardTile(int32 CardId);
 	void RefreshCollection();
-	void RefreshDeckList();
+	void RefreshDeckLists();
+	void FillDeckList(SVerticalBox& List, const TArray<int32>& Cards);
+	TSharedRef<SWidget> MakeDeckPanel(bool bUnitDeck);
 
 	void AddCard(int32 CardId);
 	void RemoveCard(int32 CardId);
@@ -43,16 +47,18 @@ private:
 
 	int32 CountOf(int32 CardId) const;
 	bool IsDeckOk(FString* OutProblem = nullptr) const;
-	FText GetCountText() const;
-	FText GetTierSummaryText() const;
+	FText GetCountText(bool bUnitDeck) const;
+	FText GetSummaryText(bool bUnitDeck) const;
 	FText GetStatusText() const;
 
 	TWeakObjectPtr<AGridfallPlayerController> OwningController;
 	TSharedPtr<SWidget> Root;
 	TSharedPtr<SWrapBox> CollectionBox;
-	TSharedPtr<SVerticalBox> DeckListBox;
+	TSharedPtr<SVerticalBox> UnitListBox;
+	TSharedPtr<SVerticalBox> SupportListBox;
 
-	TArray<int32> Deck;
+	TArray<int32> UnitCards;
+	TArray<int32> SupportCards;
 	int32 TierFilter = 0; // 0 = all tiers
 	FString Status;
 };

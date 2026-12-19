@@ -56,11 +56,11 @@ void AGridfallPlayerState::SetupForMatch(EGridfallTeam InTeam)
 	DealOpeningHand();
 }
 
-void AGridfallPlayerState::UseCustomUnitDeck(const TArray<int32>& Deck)
+void AGridfallPlayerState::UseCustomDecks(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards)
 {
-	// A fresh start: the whole new unit deck and the whole resource deck, then a new hand.
-	UnitDeck = Deck;
-	ResourceDeck = GridfallContent::MakeStarterResourceDeck();
+	// A fresh start: both new decks, then a new hand.
+	UnitDeck = UnitCards;
+	ResourceDeck = SupportCards;
 	bDeckReady = true;
 	DealOpeningHand();
 }
@@ -115,8 +115,7 @@ void AGridfallPlayerState::UnlockNextTier()
 
 bool AGridfallPlayerState::IsUnitCard(int32 CardId) const
 {
-	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
-	return Card && Card->Type != EGridfallCardType::Resource;
+	return GridfallContent::IsUnitDeckCard(CardId);
 }
 
 void AGridfallPlayerState::AddUnitXP(int32 UnitType, float Amount)

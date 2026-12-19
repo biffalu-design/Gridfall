@@ -1,12 +1,11 @@
 Deck,Card,Copies
-# Starter deck: what bots play, and what the pregame deck builder's Starter deck button loads. Must be exactly DeckSize cards (Combat.csv, 20).
+# Starter decks: what bots play, and what the deck builder's Starter decks button loads. Unit = buildings that spawn units (exactly DeckSize cards, Combat.csv 20). Support = defenses, spells, upgrades and economy (exactly SupportDeckSize, 12).
 # Tier 1: drawable from the start.
 Unit,Assembly Bay,3
 Unit,Enforcer Foundry,3
 Unit,Drone Factory,1
-Unit,Motor Pool,1
+Unit,Motor Pool,2
 Unit,Rocket Works,2
-Unit,Flak Pylon,1
 # Tier 2: stay in the deck until you unlock Tier 2 (button at the bottom left).
 Unit,Assassin Den,1
 Unit,Assault Garage,1
@@ -19,10 +18,11 @@ Unit,Shield Lab,1
 Unit,Tank Factory,1
 # Tier 4
 Unit,Transport Hangar,1
+# Support deck: drawn in turn with the unit deck.
+Support,Flak Pylon,2
+Support,Neural Link,3
+Support,Power Cell,3
+Support,Capacitor Burst,2
+Support,Reactor Coupling,2
 # Parked. Remove the # to put a card back.
 #Unit,Overclock,2
-#Unit,Neural Link,2
-# Resource deck parked for now: energy comes from the flat EnergyIncome in Combat.csv.
-#Resource,Power Cell,6
-#Resource,Capacitor Burst,4
-#Resource,Reactor Coupling,2

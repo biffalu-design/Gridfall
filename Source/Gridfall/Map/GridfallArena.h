@@ -112,6 +112,9 @@ public:
 	/** Height of the build pads' top surface. */
 	float GetBuildHeight() const { return BuildHeight; }
 
+	/** Playable area: X = width (left-right), Y = length (top-bottom), centred on the origin. */
+	FVector2D GetMapSize() const { return MapSize; }
+
 	/** Map size in Unreal units (1 unit = 1 cm). */
 	UPROPERTY(EditAnywhere, Category = "Arena")
 	FVector2D MapSize = FVector2D(21000.f, 32000.f);

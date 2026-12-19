@@ -96,7 +96,7 @@ void AGridfallGameMode::StartPlay()
 	}
 }
 
-bool AGridfallGameMode::SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& Deck, FString& OutReason)
+bool AGridfallGameMode::SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutReason)
 {
 	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
 	if (!Player || !MatchState)
@@ -108,11 +108,11 @@ bool AGridfallGameMode::SubmitDeck(AGridfallPlayerState* Player, const TArray<in
 		OutReason = TEXT("The match has already started.");
 		return false;
 	}
-	if (!GridfallContent::IsDeckValid(Deck, OutReason))
+	if (!GridfallContent::IsDeckValid(UnitCards, SupportCards, OutReason))
 	{
 		return false;
 	}
-	Player->UseCustomUnitDeck(Deck);
+	Player->UseCustomDecks(UnitCards, SupportCards);
 
 	// Start once every human has a deck. Bots play the Decks.csv starter deck.
 	bool bAllReady = true;

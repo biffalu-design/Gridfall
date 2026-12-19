@@ -60,6 +60,14 @@ public:
 	/** Screen rectangle of an action button. Shared with the player controller for clicks. */
 	static FBox2D GetActionButtonRect(int32 Button, const FVector2D& ViewportSize);
 
+	/** The two draw piles beside the hand: unit deck on the left, support deck on the right. */
+	static FBox2D GetDeckPileRect(bool bUnitDeck, int32 HandCount, const FVector2D& ViewportSize);
+
+	/** The minimap at the bottom right, sized to the map's shape. Shared with the player controller for clicks. */
+	static FBox2D GetMinimapRect(const FVector2D& ViewportSize, const FVector2D& MapSize);
+	/** A point on the minimap as a ground position (X, Y). */
+	static FVector2D MinimapToWorld(const FVector2D& ScreenPoint, const FBox2D& MinimapRect, const FVector2D& MapSize);
+
 	/** Screen rectangle of an upgrade choice shown above the hand. */
 	static FBox2D GetChoiceRect(int32 Index, int32 Count, const FVector2D& ViewportSize);
 
@@ -78,6 +86,12 @@ private:
 	void DrawFog();
 
 	void DrawCards();
+	void DrawDeckPiles();
+	/** Health (green to red), shield (blue) and armor (yellow) bars over units, buildings and Cores. */
+	void DrawHealthBars();
+	void DrawMinimap();
+	/** Draws an empty rectangle. */
+	void DrawFrame(const FLinearColor& Color, const FBox2D& Rect, float Thickness);
 	void DrawActionButtons();
 	void DrawSandbox();
 	void DrawStatEditor();

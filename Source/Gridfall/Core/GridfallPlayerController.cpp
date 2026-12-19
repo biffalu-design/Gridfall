@@ -7,10 +7,12 @@
 #include "Core/GridfallGameState.h"
 #include "Core/GridfallHUD.h"
 #include "Core/GridfallPlayerState.h"
+#include "Map/GridfallArena.h"
 #include "UI/GridfallDeckBuilder.h"
 #include "UI/GridfallIdeasPanel.h"
 #include "UI/GridfallValuePrompt.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
 
@@ -176,6 +178,26 @@ void AGridfallPlayerController::HandleLeftClick()
 	if (HandleSandboxClick())
 	{
 		return;
+	}
+
+	// Minimap (bottom right, not in the sandbox): jump the camera there.
+	const AGridfallGameState* ClickState = GetWorld()->GetGameState<AGridfallGameState>();
+	const AGridfallArena* ClickArena = AGridfallArena::Find(GetWorld());
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	int32 ViewX = 0;
+	int32 ViewY = 0;
+	GetViewportSize(ViewX, ViewY);
+	if (ClickArena && GetPawn() && !(ClickState && ClickState->IsSandbox()) && GetMousePosition(MouseX, MouseY))
+	{
+		const FBox2D Minimap = AGridfallHUD::GetMinimapRect(FVector2D(ViewX, ViewY), ClickArena->GetMapSize());
+		if (Minimap.IsInside(FVector2D(MouseX, MouseY)))
+		{
+			const FVector2D Ground = AGridfallHUD::MinimapToWorld(FVector2D(MouseX, MouseY), Minimap, ClickArena->GetMapSize());
+			APawn* Viewer = GetPawn();
+			Viewer->SetActorLocation(FVector(Ground.X, Ground.Y, Viewer->GetActorLocation().Z));
+			return;
+		}
 	}
 	// No cards, buildings or action buttons in the sandbox: a click there just selects a unit.
 	if (const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>())
@@ -743,14 +765,14 @@ FString AGridfallPlayerController::GetStatusMessage() const
 	return GetWorld() && GetWorld()->GetTimeSeconds() < StatusMessageExpireTime ? StatusMessage : FString();
 }
 
-void AGridfallPlayerController::SubmitDeck(const TArray<int32>& Deck, bool bThenSandbox)
+void AGridfallPlayerController::SubmitDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, bool bThenSandbox)
 {
 	bDeckSubmitted = true;
 	if (DeckBuilder.IsValid())
 	{
 		DeckBuilder->Close();
 	}
-	ServerSubmitDeck(Deck);
+	ServerSubmitDeck(UnitCards, SupportCards);
 	if (bThenSandbox)
 	{
 		// Reliable calls arrive in order, so the match has started by the time this one lands.
@@ -758,7 +780,7 @@ void AGridfallPlayerController::SubmitDeck(const TArray<int32>& Deck, bool bThen
 	}
 }
 
-void AGridfallPlayerController::ServerSubmitDeck_Implementation(const TArray<int32>& Deck)
+void AGridfallPlayerController::ServerSubmitDeck_Implementation(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards)
 {
 	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
 	AGridfallPlayerState* Me = GetGridfallPlayerState();
@@ -767,7 +789,7 @@ void AGridfallPlayerController::ServerSubmitDeck_Implementation(const TArray<int
 		return;
 	}
 	FString Reason;
-	if (!GameMode->SubmitDeck(Me, Deck, Reason))
+	if (!GameMode->SubmitDeck(Me, UnitCards, SupportCards, Reason))
 	{
 		ClientDeckRejected(Reason);
 	}

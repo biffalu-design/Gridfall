@@ -311,22 +311,33 @@ The Unit rows are the **starter deck**: bots play it, and the deck builder's
 ## Pregame deck builder
 
 Every match opens on the deck builder; nothing moves until every human presses Play.
+You build **two decks**, drawn from in turn during the match:
 
-- Left: every card you can put in a deck (building, upgrade and tactic cards; neutral camp
-  rewards and resource cards aren't offered). Tabs filter by tier. Each building card shows
-  what it spawns, how often, and the unit's HP, armor, damage and range. Click to add a copy.
-- Right: your deck, with copies per card, a count per tier and the average cost. Click a
-  row to take a copy out.
-- **Play** unlocks when the deck has exactly `DeckSize` cards, at most `MaxCopies` of each
-  (Combat.csv), and at least one Tier 1 building. **Play in Sandbox** starts and goes straight
-  into the sandbox.
+- **Unit deck** (left panel): buildings that spawn units. Exactly `DeckSize` cards (20).
+- **Support deck** (right panel): defenses, spells, upgrades and economy cards.
+  Exactly `SupportDeckSize` cards (12).
+- Middle: every card you can put in a deck (neutral camp rewards aren't offered). Tabs filter
+  by tier. Building cards show what they spawn, how often, and the unit's HP, armor, damage and
+  range. Click a card to add a copy to the deck it belongs in; click a deck row to take one out.
+- At most `MaxCopies` (3) of a card, and the unit deck needs at least one Tier 1 building.
+  **Play** unlocks when both decks follow the rules. **Play in Sandbox** goes straight into the sandbox.
 - Tier 2-4 cards stay in your deck undrawn until you unlock their tier in the match.
 - Cards are color coded by what they do, in the deck builder and in your hand: **Unit** blue
   (building that spawns units), **Defense** orange (turret building), **Spell** purple (tactic,
   timed effect), **Upgrade** green, **Economy** gold (energy or income), **Level Up** pink.
-- Your last deck is remembered in `Saved/Gridfall/Deck.csv` (not in Data, so it isn't pushed).
-  If cards changed and it no longer follows the rules, you get the starter deck instead.
-- Combat.csv `SkipDeckBuilder` 1 skips the screen and plays the starter deck.
+- Your last decks are remembered in `Saved/Gridfall/Deck.csv` (not in Data, so it isn't pushed).
+  If cards changed and they no longer follow the rules, you get the starter decks instead.
+- Combat.csv `SkipDeckBuilder` 1 skips the screen and plays the starter decks.
+
+In the match the two draw piles sit either side of your hand (unit deck left, support deck
+right); the one with a white frame draws next.
+
+## Checking the CSVs
+
+Update.bat runs `Tools/CheckData.py` before compiling. It lists broken rows: names that point
+at nothing, numbers that aren't numbers, starter decks of the wrong size, cards in the wrong
+deck, and building cards whose Type got changed (the Excel fill-down mistake). It never stops
+the update; press a key to carry on.
 
 ## Tips
 

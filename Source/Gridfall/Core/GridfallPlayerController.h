@@ -49,7 +49,7 @@ public:
 	void ClientShowMessage(const FString& Message);
 
 	/** Pregame: sends the deck built in the deck builder (optionally going straight into the sandbox). */
-	void SubmitDeck(const TArray<int32>& Deck, bool bThenSandbox);
+	void SubmitDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, bool bThenSandbox);
 
 	/** Sandbox panel picks: [0] = your side, [1] = the enemy side. */
 	int32 GetSandboxUnit(int32 Side) const { return SandboxUnits[Side == 0 ? 0 : 1]; }
@@ -64,7 +64,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(Server, Reliable)
-	void ServerSubmitDeck(const TArray<int32>& Deck);
+	void ServerSubmitDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards);
 
 	/** The server didn't accept the deck; the deck builder opens again. */
 	UFUNCTION(Client, Reliable)

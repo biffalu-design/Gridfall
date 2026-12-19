@@ -2,6 +2,7 @@
 
 #include "Combat/GridfallBuilding.h"
 #include "Combat/GridfallCore.h"
+#include "Combat/GridfallNeutral.h"
 #include "EngineUtils.h"
 #include "Core/GridfallContent.h"
 #include "Core/GridfallGameMode.h"
@@ -18,6 +19,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Map/GridfallArena.h"
 #include "Map/GridfallVision.h"
@@ -45,6 +47,34 @@ FBox2D AGridfallHUD::GetCardRect(int32 Index, int32 Count, const FVector2D& View
 	const float Left = (ViewportSize.X - TotalWidth) * 0.5f + Index * (CardSize.X + CardGap);
 	const float Top = ViewportSize.Y - CardBottomMargin - CardSize.Y;
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + CardSize.X, Top + CardSize.Y));
+}
+
+FBox2D AGridfallHUD::GetDeckPileRect(bool bUnitDeck, int32 HandCount, const FVector2D& ViewportSize)
+{
+	const FVector2D PileSize(120.f, 160.f);
+	const float HandWidth = HandCount * CardSize.X + FMath::Max(0, HandCount - 1) * CardGap;
+	const float HandLeft = (ViewportSize.X - HandWidth) * 0.5f;
+	const float Gap = 30.f;
+	const float Left = bUnitDeck ? HandLeft - Gap - PileSize.X : HandLeft + HandWidth + Gap;
+	const float Top = ViewportSize.Y - CardBottomMargin - PileSize.Y;
+	return FBox2D(FVector2D(Left, Top), FVector2D(Left + PileSize.X, Top + PileSize.Y));
+}
+
+FBox2D AGridfallHUD::GetMinimapRect(const FVector2D& ViewportSize, const FVector2D& MapSize)
+{
+	const float Height = FMath::Clamp(ViewportSize.Y * 0.27f, 160.f, 320.f);
+	const float Width = MapSize.Y > 0.f ? Height * static_cast<float>(MapSize.X / MapSize.Y) : Height;
+	const float Right = ViewportSize.X - 20.f;
+	const float Bottom = ViewportSize.Y - 20.f;
+	return FBox2D(FVector2D(Right - Width, Bottom - Height), FVector2D(Right, Bottom));
+}
+
+FVector2D AGridfallHUD::MinimapToWorld(const FVector2D& ScreenPoint, const FBox2D& MinimapRect, const FVector2D& MapSize)
+{
+	const FVector2D Size = MinimapRect.GetSize();
+	const double U = Size.X > 0.0 ? (ScreenPoint.X - MinimapRect.Min.X) / Size.X : 0.5;
+	const double V = Size.Y > 0.0 ? (ScreenPoint.Y - MinimapRect.Min.Y) / Size.Y : 0.5;
+	return FVector2D((U - 0.5) * MapSize.X, (V - 0.5) * MapSize.Y);
 }
 
 FBox2D AGridfallHUD::GetActionButtonRect(int32 Button, const FVector2D& ViewportSize)
@@ -326,6 +356,7 @@ void AGridfallHUD::DrawHUD()
 	}
 
 	DrawFog();
+	DrawHealthBars();
 	DrawTopPanel();
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
 	const bool bSandbox = MatchState && MatchState->IsSandbox();
@@ -333,7 +364,9 @@ void AGridfallHUD::DrawHUD()
 	{
 		// The sandbox has no use for cards, buildings or the action buttons.
 		DrawCards();
+		DrawDeckPiles();
 		DrawActionButtons();
+		DrawMinimap();
 	}
 	DrawSandbox();
 	if (!bSandbox)
@@ -577,10 +610,6 @@ void AGridfallHUD::DrawTopPanel()
 		FLinearColor(0.4f, 0.95f, 1.f), 40.f, Y, Font, 1.4f);
 	Y += 34.f;
 
-	DrawText(FString::Printf(TEXT("Unit deck: %d     Resource deck: %d     Next draw: %s"),
-		Me->GetUnitDeckCount(), Me->GetResourceDeckCount(), Me->IsNextDrawUnit() ? TEXT("Unit") : TEXT("Resource")),
-		FLinearColor(0.8f, 0.8f, 0.8f), 40.f, Y, Font);
-	Y += 26.f;
 
 	DrawText(TEXT("Click a card to play it. Buildings: click the card, then your blue build area.  Click your building, then U upgrade / X sell.  Right click cancels."),
 		FLinearColor(0.55f, 0.55f, 0.55f), 40.f, Y, Font);
@@ -881,8 +910,17 @@ void AGridfallHUD::DrawSelectedUnit()
 	UFont* Font = GEngine->GetSmallFont();
 	const float PanelWidth = 520.f;
 	const float PanelHeight = 182.f;
-	const float Left = (Canvas->ClipX - PanelWidth) * 0.5f;
-	const float Top = Canvas->ClipY - PanelHeight - 16.f;
+	// Sandbox (no cards): bottom middle. In a match: bottom right, above the minimap, clear of the hand.
+	const AGridfallGameState* PanelState = GetWorld()->GetGameState<AGridfallGameState>();
+	const AGridfallArena* PanelArena = AGridfallArena::Find(GetWorld());
+	float Left = (Canvas->ClipX - PanelWidth) * 0.5f;
+	float Top = Canvas->ClipY - PanelHeight - 16.f;
+	if (!(PanelState && PanelState->IsSandbox()) && PanelArena)
+	{
+		const FBox2D Minimap = GetMinimapRect(FVector2D(Canvas->ClipX, Canvas->ClipY), PanelArena->GetMapSize());
+		Left = Canvas->ClipX - PanelWidth - 20.f;
+		Top = Minimap.Min.Y - PanelHeight - 12.f;
+	}
 	const FLinearColor TeamColor = Unit->GetTeam() == EGridfallTeam::A ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
 	DrawRect(FLinearColor(0.03f, 0.04f, 0.06f, 0.9f), Left, Top, PanelWidth, PanelHeight);
 	DrawRect(TeamColor * 0.8f, Left, Top, PanelWidth, 3.f);
@@ -929,4 +967,242 @@ void AGridfallHUD::DrawSelectedUnit()
 	{
 		DrawText(Spec.Description.Left(90) + (Spec.Description.Len() > 90 ? TEXT("...") : TEXT("")), FLinearColor(0.6f, 0.62f, 0.66f), X, Top + PanelHeight - 22.f, Font, 0.95f);
 	}
+}
+
+void AGridfallHUD::DrawFrame(const FLinearColor& Color, const FBox2D& Rect, float Thickness)
+{
+	const FVector2D Size = Rect.GetSize();
+	DrawRect(Color, Rect.Min.X, Rect.Min.Y, Size.X, Thickness);
+	DrawRect(Color, Rect.Min.X, Rect.Max.Y - Thickness, Size.X, Thickness);
+	DrawRect(Color, Rect.Min.X, Rect.Min.Y, Thickness, Size.Y);
+	DrawRect(Color, Rect.Max.X - Thickness, Rect.Min.Y, Thickness, Size.Y);
+}
+
+void AGridfallHUD::DrawDeckPiles()
+{
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Me || Me->GetTeam() == EGridfallTeam::None)
+	{
+		return;
+	}
+	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
+	UFont* Font = GEngine->GetSmallFont();
+	UFont* BigFont = GEngine->GetLargeFont();
+
+	for (const bool bUnitDeck : { true, false })
+	{
+		const FBox2D Rect = GetDeckPileRect(bUnitDeck, Me->GetHand().Num(), Viewport);
+		const FLinearColor Accent = bUnitDeck
+			? GridfallContent::GetCardCategoryColor(EGridfallCardCategory::Unit)
+			: GridfallContent::GetCardCategoryColor(EGridfallCardCategory::Economy);
+		const int32 Count = bUnitDeck ? Me->GetUnitDeckCount() : Me->GetResourceDeckCount();
+		const bool bNext = Me->IsNextDrawUnit() == bUnitDeck;
+
+		// A small stack: two offset card backs under the top one.
+		for (int32 Layer = 2; Layer >= 0; --Layer)
+		{
+			const float Offset = Layer * 4.f;
+			FLinearColor Back = Accent * (0.12f + 0.05f * (2 - Layer));
+			Back.A = 0.95f;
+			DrawRect(Back, Rect.Min.X - Offset, Rect.Min.Y - Offset, Rect.GetSize().X, Rect.GetSize().Y);
+		}
+		DrawFrame(bNext ? FLinearColor::White : Accent * 0.8f, Rect, bNext ? 3.f : 2.f);
+		DrawRect(Accent, Rect.Min.X, Rect.Min.Y, Rect.GetSize().X, 5.f);
+
+		const FString Title = bUnitDeck ? TEXT("Unit deck") : TEXT("Support deck");
+		float TextWidth = 0.f;
+		float TextHeight = 0.f;
+		GetTextSize(Title, TextWidth, TextHeight, Font, 1.f);
+		DrawText(Title, Accent, Rect.GetCenter().X - TextWidth * 0.5f, Rect.Min.Y + 14.f, Font, 1.f);
+
+		const FString CountText = FString::FromInt(Count);
+		GetTextSize(CountText, TextWidth, TextHeight, BigFont, 1.f);
+		DrawText(CountText, FLinearColor::White, Rect.GetCenter().X - TextWidth * 0.5f, Rect.GetCenter().Y - TextHeight * 0.5f, BigFont, 1.f);
+
+		const FString Footer = bNext ? TEXT("draws next") : TEXT("cards left");
+		GetTextSize(Footer, TextWidth, TextHeight, Font, 0.9f);
+		DrawText(Footer, bNext ? FLinearColor(1.f, 0.9f, 0.4f) : FLinearColor(0.6f, 0.6f, 0.65f), Rect.GetCenter().X - TextWidth * 0.5f, Rect.Max.Y - 26.f, Font, 0.9f);
+	}
+}
+
+void AGridfallHUD::DrawHealthBars()
+{
+	const int32 Mode = FMath::RoundToInt(GridfallContent::GetRule(TEXT("HealthBars"), 1.f));
+	if (Mode <= 0 || !PlayerOwner)
+	{
+		return;
+	}
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	const EGridfallTeam MyTeam = Me ? Me->GetTeam() : EGridfallTeam::None;
+	const AActor* Picked = PC ? static_cast<const AActor*>(PC->GetSelectedUnit()) : nullptr;
+	const AActor* PickedBuilding = PC ? static_cast<const AActor*>(PC->GetSelectedBuilding()) : nullptr;
+
+	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
+	{
+		const AGridfallCombatant* Body = *It;
+		if (!Body->IsAlive() || Body->IsHidden() || Body->IsFogHidden() || (Body->IsCloaked() && Body->GetTeam() != MyTeam))
+		{
+			continue;
+		}
+		const bool bPicked = Body == Picked || Body == PickedBuilding;
+		const bool bHurt = Body->GetHealth() < Body->GetMaxHealth() - 0.5f || Body->GetShield() < Body->GetMaxShield() - 0.5f
+			|| Body->GetArmor() < Body->GetMaxArmor() - 0.5f;
+		if (Mode == 1 && !bHurt && !bPicked)
+		{
+			continue;
+		}
+
+		FVector2D Screen;
+		const FVector Above = Body->GetActorLocation() + FVector(0.f, 0.f, Body->GetEyeHeight() + 60.f);
+		if (!PlayerOwner->ProjectWorldLocationToScreen(Above, Screen, false)
+			|| Screen.X < -100.f || Screen.Y < -100.f || Screen.X > Canvas->ClipX + 100.f || Screen.Y > Canvas->ClipY + 100.f)
+		{
+			continue;
+		}
+
+		const bool bCore = Body->IsA<AGridfallCore>();
+		const bool bStructure = bCore || Body->IsA<AGridfallBuilding>() || Body->IsA<AGridfallNeutral>();
+		const float Width = bCore ? 150.f : (bStructure ? 80.f : 42.f);
+		const float Height = bStructure ? 7.f : 5.f;
+		const float Left = Screen.X - Width * 0.5f;
+		float Y = Screen.Y;
+
+		const float HealthFraction = FMath::Clamp(Body->GetHealthFraction(), 0.f, 1.f);
+		const FLinearColor HealthColor(FMath::Clamp(2.f * (1.f - HealthFraction), 0.f, 1.f), FMath::Clamp(2.f * HealthFraction, 0.f, 1.f), 0.15f, 1.f);
+
+		if (Body->GetMaxShield() > 0.f)
+		{
+			const float ShieldFraction = FMath::Clamp(Body->GetShield() / Body->GetMaxShield(), 0.f, 1.f);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), Left - 1.f, Y - 4.f, Width + 2.f, 4.f);
+			DrawRect(FLinearColor(0.3f, 0.65f, 1.f, 1.f), Left, Y - 3.f, Width * ShieldFraction, 2.f);
+		}
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), Left - 1.f, Y - 1.f, Width + 2.f, Height + 2.f);
+		DrawRect(HealthColor, Left, Y, Width * HealthFraction, Height);
+		Y += Height + 1.f;
+		if (Body->GetMaxArmor() > 0.f)
+		{
+			const float ArmorFraction = FMath::Clamp(Body->GetArmor() / Body->GetMaxArmor(), 0.f, 1.f);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), Left - 1.f, Y, Width + 2.f, 3.f);
+			DrawRect(FLinearColor(1.f, 0.8f, 0.25f, 1.f), Left, Y + 0.5f, Width * ArmorFraction, 2.f);
+		}
+		if (bPicked)
+		{
+			DrawFrame(FLinearColor::White, FBox2D(FVector2D(Left - 3.f, Screen.Y - 6.f), FVector2D(Left + Width + 3.f, Y + 5.f)), 1.f);
+		}
+	}
+}
+
+void AGridfallHUD::DrawMinimap()
+{
+	const AGridfallArena* Arena = AGridfallArena::Find(GetWorld());
+	const AGridfallPlayerController* PC = Cast<AGridfallPlayerController>(GetOwningPlayerController());
+	const AGridfallPlayerState* Me = PC ? PC->GetGridfallPlayerState() : nullptr;
+	if (!Arena || !Me)
+	{
+		return;
+	}
+	const FVector2D MapSize = Arena->GetMapSize();
+	const FBox2D Rect = GetMinimapRect(FVector2D(Canvas->ClipX, Canvas->ClipY), MapSize);
+	const FVector2D Size = Rect.GetSize();
+	auto ToMap = [&Rect, &Size, &MapSize](double WorldX, double WorldY)
+	{
+		return FVector2D(Rect.Min.X + (WorldX / MapSize.X + 0.5) * Size.X, Rect.Min.Y + (WorldY / MapSize.Y + 0.5) * Size.Y);
+	};
+
+	// Ground, river, lanes and build areas.
+	DrawRect(FLinearColor(0.16f, 0.13f, 0.09f, 0.92f), Rect.Min.X, Rect.Min.Y, Size.X, Size.Y);
+	const FVector2D RiverTop = ToMap(0.0, -1300.0);
+	const FVector2D RiverBottom = ToMap(0.0, 1300.0);
+	DrawRect(FLinearColor(0.08f, 0.2f, 0.24f, 0.95f), Rect.Min.X, RiverTop.Y, Size.X, RiverBottom.Y - RiverTop.Y);
+	for (int32 Lane = 0; Lane < 3; ++Lane)
+	{
+		const FVector2D LaneTop = ToMap(Arena->GetLaneX(Lane), -MapSize.Y * 0.5);
+		DrawRect(FLinearColor(0.32f, 0.27f, 0.2f, 0.9f), LaneTop.X - 2.f, Rect.Min.Y, 4.f, Size.Y);
+	}
+	for (const EGridfallTeam Side : { EGridfallTeam::A, EGridfallTeam::B })
+	{
+		const FLinearColor AreaColor = Side == EGridfallTeam::A ? FLinearColor(0.1f, 0.35f, 0.45f, 0.6f) : FLinearColor(0.45f, 0.12f, 0.1f, 0.6f);
+		for (int32 Slot = 0; Slot < 3; ++Slot)
+		{
+			const FBox2D Area = Arena->GetBuildArea(Side, Slot);
+			const FVector2D AreaMin = ToMap(Area.Min.X, Area.Min.Y);
+			const FVector2D AreaMax = ToMap(Area.Max.X, Area.Max.Y);
+			DrawRect(AreaColor, AreaMin.X, AreaMin.Y, AreaMax.X - AreaMin.X, AreaMax.Y - AreaMin.Y);
+		}
+	}
+
+	// Fog of war, a few grid cells per block.
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	const bool bSandbox = MatchState && MatchState->IsSandbox();
+	const UGridfallVisionSubsystem* Vision = UGridfallVisionSubsystem::Get(GetWorld());
+	const EGridfallTeam MyTeam = Me->GetTeam();
+	if (Vision && Vision->HasGrid() && MyTeam != EGridfallTeam::None && !bSandbox)
+	{
+		const int32 Step = 2;
+		const float Cell = Vision->GetCellSize();
+		const FVector2D Origin = Vision->GetGridOrigin();
+		for (int32 GridY = 0; GridY < Vision->GetGridHeight(); GridY += Step)
+		{
+			for (int32 GridX = 0; GridX < Vision->GetGridWidth(); GridX += Step)
+			{
+				const float Fog = Vision->GetFog(MyTeam, GridX, GridY);
+				if (Fog <= 0.01f)
+				{
+					continue;
+				}
+				const FVector2D CellMin = ToMap(Origin.X + GridX * Cell, Origin.Y + GridY * Cell);
+				const FVector2D CellMax = ToMap(Origin.X + (GridX + Step) * Cell, Origin.Y + (GridY + Step) * Cell);
+				const float ClampedMinX = FMath::Max(static_cast<float>(CellMin.X), static_cast<float>(Rect.Min.X));
+				const float ClampedMinY = FMath::Max(static_cast<float>(CellMin.Y), static_cast<float>(Rect.Min.Y));
+				const float ClampedMaxX = FMath::Min(static_cast<float>(CellMax.X), static_cast<float>(Rect.Max.X));
+				const float ClampedMaxY = FMath::Min(static_cast<float>(CellMax.Y), static_cast<float>(Rect.Max.Y));
+				if (ClampedMaxX > ClampedMinX && ClampedMaxY > ClampedMinY)
+				{
+					DrawRect(FLinearColor(0.f, 0.f, 0.02f, Fog * 0.75f), ClampedMinX, ClampedMinY, ClampedMaxX - ClampedMinX, ClampedMaxY - ClampedMinY);
+				}
+			}
+		}
+	}
+
+	// Everything your team can see: Cores, buildings, camps and units.
+	for (TActorIterator<AGridfallCombatant> It(GetWorld()); It; ++It)
+	{
+		const AGridfallCombatant* Body = *It;
+		if (!Body->IsAlive())
+		{
+			continue;
+		}
+		const bool bFriendly = Body->GetTeam() == MyTeam;
+		if (!bFriendly && !bSandbox && Vision && !Vision->CanTeamSee(MyTeam, Body))
+		{
+			continue;
+		}
+		const bool bCore = Body->IsA<AGridfallCore>();
+		const bool bStructure = bCore || Body->IsA<AGridfallBuilding>() || Body->IsA<AGridfallNeutral>();
+		const float Dot = bCore ? 9.f : (bStructure ? 5.f : 3.f);
+		FLinearColor DotColor = FLinearColor(1.f, 0.85f, 0.3f);
+		if (Body->GetTeam() == EGridfallTeam::A)
+		{
+			DotColor = FLinearColor(0.3f, 0.9f, 1.f);
+		}
+		else if (Body->GetTeam() == EGridfallTeam::B)
+		{
+			DotColor = FLinearColor(1.f, 0.35f, 0.3f);
+		}
+		const FVector Location = Body->GetActorLocation();
+		const FVector2D Point = ToMap(Location.X, Location.Y);
+		DrawRect(DotColor, Point.X - Dot * 0.5f, Point.Y - Dot * 0.5f, Dot, Dot);
+	}
+
+	// Where the camera is looking. Click the minimap to jump there.
+	if (const APawn* Viewer = PlayerOwner ? PlayerOwner->GetPawn() : nullptr)
+	{
+		const FVector Focus = Viewer->GetActorLocation();
+		const FVector2D Point = ToMap(Focus.X, Focus.Y);
+		const FVector2D Half(Size.X * 0.16f, Size.Y * 0.08f);
+		DrawFrame(FLinearColor(1.f, 1.f, 1.f, 0.85f), FBox2D(Point - Half, Point + Half), 1.f);
+	}
+	DrawFrame(FLinearColor(0.35f, 0.4f, 0.45f, 1.f), Rect, 2.f);
 }

@@ -30,5 +30,7 @@ MinDamageFraction,0.15,"A hit never does less than this fraction of its damage t
 FlyingEvasion,50,Every flying unit (and a Rocket Launcher on its Jetpack) gets this many % points of extra evasion on top of its own.
 JetpackHeight,300,How high a Jetpack lifts its unit while it lasts.
 DeckSize,20,Cards in a unit deck. The pregame deck builder only lets you play with exactly this many.
+SupportDeckSize,12,"Cards in a support deck (defenses, spells, upgrades and economy cards). Drawn in turn with the unit deck."
 MaxCopies,3,Most copies of one card a deck can hold.
 SkipDeckBuilder,0,1 = skip the pregame deck builder and play the Decks.csv starter deck straight away (handy for quick tests).
+HealthBars,1,"Bars over units, buildings and Cores: 0 = off, 1 = only when damaged or selected, 2 = always."

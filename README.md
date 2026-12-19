@@ -13,10 +13,12 @@ units fight across a large map completely on their own.
 
 ## Playing the prototype
 
-- Each match opens on the **deck builder**: pick 20 cards (max 3 copies each) and press Play.
-  Your last deck is remembered. See Data/README.md.
+- Each match opens on the **deck builder**: a 20-card unit deck and a 12-card support deck
+  (max 3 copies each), then Play. Your last decks are remembered. See Data/README.md.
 - You earn **energy** over time. Your **hand holds 5 cards**, drawn alternately from your
-  **unit deck** (buildings, upgrades, tactics) and your **resource deck** (energy cards).
+  **unit deck** (left pile) and your **support deck** (right pile: defenses, spells, upgrades, economy).
+- Bars over units show health (green to red), shield (blue) and armor (yellow); Combat.csv `HealthBars`.
+- The minimap (bottom right) shows what your team can see; click it to move the camera.
 - Click a card to play it. Building cards: click the card, then click inside your blue build area.
 - Click one of your buildings to select it, then **U** to upgrade (up to level 3) or **X** to sell.
 - Right click cancels. WASD pans, mouse wheel zooms.

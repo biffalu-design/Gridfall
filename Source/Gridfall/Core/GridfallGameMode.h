@@ -60,7 +60,7 @@ public:
 	 * Pregame: a human locks in the deck they built. Once every human has, the
 	 * match starts. False (with OutReason) if the deck breaks the rules.
 	 */
-	bool SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& Deck, FString& OutReason);
+	bool SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutReason);
 
 	/** Sandbox: turns it on or off. Either way the field is cleared of units. */
 	void SetSandbox(bool bOn);
