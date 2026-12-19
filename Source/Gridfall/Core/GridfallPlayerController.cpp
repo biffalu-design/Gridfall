@@ -15,6 +15,7 @@
 #include "GameFramework/Pawn.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 namespace
 {
@@ -97,6 +98,12 @@ void AGridfallPlayerController::PlayerTick(float DeltaTime)
 	if (PhaseState && PhaseState->IsPregame())
 	{
 		// No clicks or hotkeys on the match until it starts.
+		return;
+	}
+	if (PhaseState && PhaseState->IsMatchOver() && WasInputKeyJustPressed(EKeys::Escape))
+	{
+		// The end screen: Esc leaves the game (or ends Play in the editor).
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 		return;
 	}
 
@@ -559,6 +566,10 @@ bool AGridfallPlayerController::HandleSandboxClick()
 	const FVector2D Mouse(MouseX, MouseY);
 	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
 	const bool bSandbox = MatchState && MatchState->IsSandbox();
+	if (MatchState && MatchState->bSpectating)
+	{
+		return false;
+	}
 
 	if (AGridfallHUD::GetSandboxRect(AGridfallHUD::SandboxToggle, Viewport).IsInside(Mouse))
 	{
@@ -692,6 +703,17 @@ bool AGridfallPlayerController::HandleSandboxClick()
 	case AGridfallHUD::SandboxSpawnYours: ServerSandboxSpawn(SandboxUnits[0], SandboxCounts[0], false, SandboxUpgrades[0]); break;
 	case AGridfallHUD::SandboxSpawnEnemy: ServerSandboxSpawn(SandboxUnits[1], SandboxCounts[1], true, SandboxUpgrades[1]); break;
 	case AGridfallHUD::SandboxClear:      ServerSandboxClear(); break;
+	case AGridfallHUD::SandboxBalanceOne:
+	case AGridfallHUD::SandboxBalanceAll:
+		if (MatchState && !MatchState->BalanceStatus.IsEmpty())
+		{
+			ServerStopBalanceTest();
+		}
+		else
+		{
+			ServerStartBalanceTest(Element == AGridfallHUD::SandboxBalanceOne ? SandboxUnits[0] : INDEX_NONE);
+		}
+		break;
 	case AGridfallHUD::SandboxIdeas:
 		if (!IdeasPanel.IsValid())
 		{
@@ -706,6 +728,11 @@ bool AGridfallPlayerController::HandleSandboxClick()
 
 void AGridfallPlayerController::ServerSetSandbox_Implementation(bool bOn)
 {
+	const AGridfallPlayerState* Me = GetGridfallPlayerState();
+	if (!Me || Me->GetTeam() == EGridfallTeam::None)
+	{
+		return; // watching bots: no sandbox
+	}
 	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
 	{
 		GameMode->SetSandbox(bOn);
@@ -796,6 +823,56 @@ void AGridfallPlayerController::ServerSubmitDeck_Implementation(const TArray<int
 	else if (!Reason.IsEmpty())
 	{
 		ClientShowMessage(Reason);
+	}
+}
+
+void AGridfallPlayerController::SetBotDifficulty(int32 Level)
+{
+	ServerSetBotDifficulty(Level);
+}
+
+void AGridfallPlayerController::WatchBots()
+{
+	bDeckSubmitted = true;
+	if (DeckBuilder.IsValid())
+	{
+		DeckBuilder->Close();
+	}
+	ServerWatchBots();
+}
+
+void AGridfallPlayerController::ServerSetBotDifficulty_Implementation(int32 Level)
+{
+	AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>();
+	const AGridfallGameState* MatchState = GetWorld()->GetGameState<AGridfallGameState>();
+	// Only before the match starts, so nobody changes the bots mid-game.
+	if (GameMode && MatchState && MatchState->IsPregame())
+	{
+		GameMode->SetBotDifficulty(Level);
+	}
+}
+
+void AGridfallPlayerController::ServerWatchBots_Implementation()
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->WatchBots(GetGridfallPlayerState());
+	}
+}
+
+void AGridfallPlayerController::ServerStartBalanceTest_Implementation(int32 UnitType)
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->StartBalanceTest(UnitType);
+	}
+}
+
+void AGridfallPlayerController::ServerStopBalanceTest_Implementation()
+{
+	if (AGridfallGameMode* GameMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+	{
+		GameMode->StopBalanceTest(true);
 	}
 }
 

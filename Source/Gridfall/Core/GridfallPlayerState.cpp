@@ -65,6 +65,20 @@ void AGridfallPlayerState::UseCustomDecks(const TArray<int32>& UnitCards, const 
 	DealOpeningHand();
 }
 
+void AGridfallPlayerState::BecomeSpectator()
+{
+	Team = EGridfallTeam::None;
+	UnitDeck.Reset();
+	ResourceDeck.Reset();
+	UnitDiscard.Reset();
+	ResourceDiscard.Reset();
+	Hand.Reset();
+	Energy = 0.f;
+	EnergyIncome = 0.f;
+	bDeckReady = true;
+	UpdateCounts();
+}
+
 void AGridfallPlayerState::DealOpeningHand()
 {
 	UnitDiscard.Reset();
@@ -83,17 +97,22 @@ void AGridfallPlayerState::DealOpeningHand()
 
 void AGridfallPlayerState::TickEnergy(float DeltaSeconds)
 {
-	Energy = FMath::Min(Energy + EnergyIncome * DeltaSeconds, GridfallContent::MaxEnergy);
+	const float Before = Energy;
+	Energy = FMath::Min(Energy + EnergyIncome * IncomeScale * DeltaSeconds, GridfallContent::MaxEnergy);
+	EnergyEarned += Energy - Before;
 }
 
 void AGridfallPlayerState::SpendEnergy(float Amount)
 {
+	EnergySpent += FMath::Min(Energy, FMath::Max(0.f, Amount));
 	Energy = FMath::Max(0.f, Energy - Amount);
 }
 
 void AGridfallPlayerState::AddEnergy(float Amount)
 {
+	const float Before = Energy;
 	Energy = FMath::Min(Energy + Amount, GridfallContent::MaxEnergy);
+	EnergyEarned += FMath::Max(0.f, Energy - Before);
 }
 
 bool AGridfallPlayerState::CanDraw(int32 CardId) const

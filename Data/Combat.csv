@@ -34,3 +34,28 @@ SupportDeckSize,12,"Cards in a support deck (defenses, spells, upgrades and econ
 MaxCopies,3,Most copies of one card a deck can hold.
 SkipDeckBuilder,0,1 = skip the pregame deck builder and play the Decks.csv starter deck straight away (handy for quick tests).
 HealthBars,1,"Bars over units, buildings and Cores: 0 = off, 1 = only when damaged or selected, 2 = always, 3 = the old 3D bar plates."
+BotEasyThinkInterval,3,Seconds between the Easy bot's decisions.
+BotEasyIncomeScale,0.8,The Easy bot earns this times the normal energy income.
+BotEasySkipChance,0.35,Chance the Easy bot does nothing on a decision (hesitates).
+BotEasySpellMinTargets,4,Enemies (or hurt friends for heals) a spell must catch before the Easy bot casts it.
+BotEasyExpeditionChance,0.1,Chance per decision that the Easy bot sends an expedition when it can afford one.
+BotEasyUpgradeChance,0.5,The Easy bot unlocks tiers and upgrades buildings/Core this many times as often as Normal.
+BotEasySmartCards,0,"1 = the Easy bot weighs its cards (cost, tier, anti-air when enemy aircraft show up) instead of picking at random."
+BotNormalThinkInterval,1.5,Seconds between the Normal bot's decisions.
+BotNormalIncomeScale,1,The Normal bot earns this times the normal energy income.
+BotNormalSkipChance,0.1,Chance the Normal bot does nothing on a decision (hesitates).
+BotNormalSpellMinTargets,3,Enemies (or hurt friends for heals) a spell must catch before the Normal bot casts it.
+BotNormalExpeditionChance,0.2,Chance per decision that the Normal bot sends an expedition when it can afford one.
+BotNormalUpgradeChance,1,The Normal bot unlocks tiers and upgrades buildings/Core this many times as often as Normal.
+BotNormalSmartCards,0,"1 = the Normal bot weighs its cards (cost, tier, anti-air when enemy aircraft show up) instead of picking at random."
+BotHardThinkInterval,0.75,Seconds between the Hard bot's decisions.
+BotHardIncomeScale,1.15,The Hard bot earns this times the normal energy income.
+BotHardSkipChance,0,Chance the Hard bot does nothing on a decision (hesitates).
+BotHardSpellMinTargets,2,Enemies (or hurt friends for heals) a spell must catch before the Hard bot casts it.
+BotHardExpeditionChance,0.35,Chance per decision that the Hard bot sends an expedition when it can afford one.
+BotHardUpgradeChance,1.6,The Hard bot unlocks tiers and upgrades buildings/Core this many times as often as Normal.
+BotHardSmartCards,1,"1 = the Hard bot weighs its cards (cost, tier, anti-air when enemy aircraft show up) instead of picking at random."
+BalanceBudget,600,Balance test: energy each side gets. Squads = this / the unit's card cost (1 to 30).
+BalanceSpeed,4,"Balance test: game speed while it runs (1 = normal, up to 20)."
+BalanceTimeout,90,"Balance test: game seconds before a fight is called (the side with clearly more health left wins, else a draw)."
+BalanceBothSides,0,"Balance test: 1 = fight every pair twice, swapping which side of the map each unit starts on."

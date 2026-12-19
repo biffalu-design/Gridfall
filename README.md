@@ -10,6 +10,9 @@ units fight across a large map completely on their own.
 2. Clone this repository with GitHub Desktop to `C:\Dev\Gridfall`.
 3. Double-click **Update.bat**. It pulls the latest code, compiles, and opens the editor.
 4. In the editor, press **Play**.
+5. To make a stand-alone copy of the game, close the editor and double-click **Package.bat**.
+   It builds, cooks and packages everything into `Package\Windows` (run `Gridfall.exe` there;
+   zip that folder to share it). `Package.bat shipping` makes a Shipping build.
 
 ## Playing the prototype
 
@@ -23,7 +26,13 @@ units fight across a large map completely on their own.
 - Click one of your buildings to select it, then **U** to upgrade (up to level 3) or **X** to sell.
 - Right click cancels. WASD pans, mouse wheel zooms.
 - Keys 1-9 pick the card in that hand slot (left to right), same as clicking it.
-- Units are fully automatic. A bot plays the orange team with the same rules. Destroy its Core to win.
+- Units are fully automatic. Bots play with the same rules. Destroy the enemy Core to win.
+- Bot difficulty (Easy / Normal / Hard) is picked in the deck builder. **Watch bots** there lets a bot
+  take your seat so you can watch 2 bots vs 2 bots with the whole map visible.
+- When a match ends you get a stats screen (energy, cards, units made/lost, kills, damage), also
+  saved to `Saved/Gridfall/MatchStats`. Esc quits.
+- Sandbox **balance test**: "Your unit vs all" or "All vs all" runs equal-energy fights at 4x speed
+  and writes `Saved/Gridfall/BalanceSummary.csv` (win rate per unit) and `BalanceResults.csv` (every fight).
 
 ## Layout
 

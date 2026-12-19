@@ -388,6 +388,9 @@ namespace GridfallContent
 	/** Remembers both decks for next time (Saved/Gridfall/Deck.csv). */
 	GRIDFALL_API void SaveDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards);
 
+	/** Energy cost of the building card that spawns this unit type, or -1 if no card does (summon-only units). */
+	GRIDFALL_API int32 GetUnitCardCost(int32 UnitType);
+
 	/** Replaces a unit's ability and fills in its common settings (Cooldown, Damage...). */
 	GRIDFALL_API void SetAbility(FGridfallUnitSpec& Spec, EGridfallAbility Ability, const TMap<FString, FString>& Settings);
 

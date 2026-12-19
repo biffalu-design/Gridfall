@@ -44,6 +44,11 @@ private:
 	void UseStarterDeck();
 	void ClearDeck();
 	void Submit(bool bThenSandbox);
+	/** Sit out and watch two bots fight two bots. */
+	void WatchBots();
+	/** 0 = Easy, 1 = Normal, 2 = Hard; remembered in GameUserSettings.ini. */
+	void SetBotDifficulty(int32 Level);
+	TSharedRef<SWidget> MakeBotRow();
 
 	int32 CountOf(int32 CardId) const;
 	bool IsDeckOk(FString* OutProblem = nullptr) const;
@@ -60,5 +65,6 @@ private:
 	TArray<int32> UnitCards;
 	TArray<int32> SupportCards;
 	int32 TierFilter = 0; // 0 = all tiers
+	int32 BotDifficulty = 1;
 	FString Status;
 };

@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Core/GridfallContent.h"
+#include "Core/GridfallGameMode.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -212,6 +213,13 @@ void AGridfallCombatant::ReceiveCombatDamage(float Amount, AActor* DamageInstiga
 		if (Attacker != this && DamageDone > 0.f)
 		{
 			Attacker->AwardExperience(DamageDone);
+		}
+	}
+	if (DamageDone > 0.f)
+	{
+		if (AGridfallGameMode* StatsMode = GetWorld()->GetAuthGameMode<AGridfallGameMode>())
+		{
+			StatsMode->RecordDamage(DamageInstigator, this, DamageDone, !IsAlive());
 		}
 	}
 

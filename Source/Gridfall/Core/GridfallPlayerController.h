@@ -54,6 +54,12 @@ public:
 	/** Pregame: sends the deck built in the deck builder (optionally going straight into the sandbox). */
 	void SubmitDeck(const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, bool bThenSandbox);
 
+	/** Pregame: bot difficulty picked in the deck builder (0 = Easy, 1 = Normal, 2 = Hard). */
+	void SetBotDifficulty(int32 Level);
+
+	/** Pregame: skip playing and watch two bots fight two bots. */
+	void WatchBots();
+
 	/** Sandbox panel picks: [0] = your side, [1] = the enemy side. */
 	int32 GetSandboxUnit(int32 Side) const { return SandboxUnits[Side == 0 ? 0 : 1]; }
 	int32 GetSandboxCount(int32 Side) const { return SandboxCounts[Side == 0 ? 0 : 1]; }
@@ -103,6 +109,19 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerSandboxClear();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetBotDifficulty(int32 Level);
+
+	UFUNCTION(Server, Reliable)
+	void ServerWatchBots();
+
+	/** UnitType INDEX_NONE = every unit against every unit. */
+	UFUNCTION(Server, Reliable)
+	void ServerStartBalanceTest(int32 UnitType);
+
+	UFUNCTION(Server, Reliable)
+	void ServerStopBalanceTest();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSandboxAdjustStat(int32 UnitType, int32 Stat, int32 Direction);

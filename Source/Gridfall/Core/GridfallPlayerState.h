@@ -28,6 +28,19 @@ public:
 	/** True once this player has locked in a deck in the pregame deck builder. */
 	bool IsDeckReady() const { return bDeckReady; }
 
+	/** Server only. Watching bots play: no team, no hand, no deck to build. */
+	void BecomeSpectator();
+
+	/** Server only. Bots on Easy/Hard earn a bit less/more income (1 = normal). */
+	void SetIncomeScale(float Scale) { IncomeScale = Scale; }
+
+	/** Match totals for the end screen. */
+	float GetEnergyEarned() const { return EnergyEarned; }
+	float GetEnergySpent() const { return EnergySpent; }
+	int32 GetCardsPlayed() const { return CardsPlayed; }
+	/** Server only. */
+	void NoteCardPlayed() { ++CardsPlayed; }
+
 	/** Server only. Adds income for this frame. */
 	void TickEnergy(float DeltaSeconds);
 
@@ -84,6 +97,11 @@ private:
 
 	UPROPERTY(Replicated)
 	bool bDeckReady = false;
+
+	float IncomeScale = 1.f;
+	float EnergyEarned = 0.f;
+	float EnergySpent = 0.f;
+	int32 CardsPlayed = 0;
 
 	/** Deals a new opening hand (discards are emptied first). */
 	void DealOpeningHand();

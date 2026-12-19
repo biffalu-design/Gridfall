@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -88,6 +89,11 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 	GridfallContent::LoadSavedDeck(UnitCards, SupportCards);
 	TierFilter = 0;
 	Status = InStatus;
+	if (GConfig)
+	{
+		GConfig->GetInt(TEXT("Gridfall"), TEXT("BotDifficulty"), BotDifficulty, GGameUserSettingsIni);
+	}
+	BotDifficulty = FMath::Clamp(BotDifficulty, 0, 2);
 
 	// Widgets hold a weak pointer back, so the builder and its widgets don't keep each other alive.
 	const TWeakPtr<FGridfallDeckBuilder> WeakThis = AsShared();
@@ -212,6 +218,10 @@ void FGridfallDeckBuilder::Open(AGridfallPlayerController* InController, const F
 							return Builder ? Builder->GetStatusText() : FText::GetEmpty();
 						})
 						.ColorAndOpacity(FLinearColor(1.f, 0.8f, 0.4f))
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
+					[
+						MakeBotRow()
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
@@ -604,9 +614,85 @@ void FGridfallDeckBuilder::Submit(bool bThenSandbox)
 	if (AGridfallPlayerController* Controller = OwningController.Get())
 	{
 		GridfallContent::SaveDeck(UnitCards, SupportCards);
+		Controller->SetBotDifficulty(BotDifficulty);
 		// The controller closes this window.
 		Controller->SubmitDeck(UnitCards, SupportCards, bThenSandbox);
 	}
+}
+
+void FGridfallDeckBuilder::SetBotDifficulty(int32 Level)
+{
+	BotDifficulty = FMath::Clamp(Level, 0, 2);
+	if (GConfig)
+	{
+		GConfig->SetInt(TEXT("Gridfall"), TEXT("BotDifficulty"), BotDifficulty, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+}
+
+void FGridfallDeckBuilder::WatchBots()
+{
+	if (AGridfallPlayerController* Controller = OwningController.Get())
+	{
+		// The controller closes this window.
+		Controller->SetBotDifficulty(BotDifficulty);
+		Controller->WatchBots();
+	}
+}
+
+TSharedRef<SWidget> FGridfallDeckBuilder::MakeBotRow()
+{
+	const TWeakPtr<FGridfallDeckBuilder> WeakThis = AsShared();
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 10.f, 0.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("Bots", "Bots:")).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+		];
+	const FText Names[] = { LOCTEXT("Easy", "Easy"), LOCTEXT("Normal", "Normal"), LOCTEXT("Hard", "Hard") };
+	for (int32 Level = 0; Level < 3; ++Level)
+	{
+		Row->AddSlot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+		[
+			SNew(SButton)
+			.ContentPadding(FMargin(10.f, 6.f))
+			.HAlign(HAlign_Center)
+			.ButtonColorAndOpacity_Lambda([WeakThis, Level]() -> FSlateColor
+			{
+				const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin();
+				return FSlateColor((Builder && Builder->BotDifficulty == Level) ? FLinearColor(0.2f, 0.75f, 0.4f) : FLinearColor(0.35f, 0.35f, 0.4f));
+			})
+			.OnClicked_Lambda([WeakThis, Level]()
+			{
+				if (const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin())
+				{
+					Builder->SetBotDifficulty(Level);
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Text(Names[Level]).Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+			]
+		];
+	}
+	Row->AddSlot().FillWidth(1.4f)
+	[
+		SNew(SButton)
+		.ContentPadding(FMargin(10.f, 6.f))
+		.HAlign(HAlign_Center)
+		.ToolTipText(LOCTEXT("WatchTip", "Sit this one out: a bot takes your seat and you watch 2 bots vs 2 bots with the whole map visible."))
+		.OnClicked_Lambda([WeakThis]()
+		{
+			if (const TSharedPtr<FGridfallDeckBuilder> Builder = WeakThis.Pin())
+			{
+				Builder->WatchBots();
+			}
+			return FReply::Handled();
+		})
+		[
+			SNew(STextBlock).Text(LOCTEXT("Watch", "Watch bots")).Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+		]
+	];
+	return Row;
 }
 
 int32 FGridfallDeckBuilder::CountOf(int32 CardId) const

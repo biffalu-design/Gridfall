@@ -25,6 +25,20 @@ public:
 
 	AGridfallPlayerState* GetBotState() const { return BotState; }
 
+	/**
+	 * Server only. 0 = Easy, 1 = Normal, 2 = Hard. Sets how often it thinks, its income,
+	 * how often it hesitates, how picky it is with spells, and whether it picks cards
+	 * smartly (Hard) or at random. Numbers come from Combat.csv (BotEasyThinkInterval...).
+	 */
+	void SetDifficulty(int32 Level);
+	int32 GetDifficulty() const { return Difficulty; }
+
+	/** Display names for the difficulty levels. */
+	static const TCHAR* GetDifficultyName(int32 Level);
+
+	/** A difficulty setting from Combat.csv (Bot<Easy|Normal|Hard><Key>), with built-in defaults. */
+	static float GetDifficultySetting(int32 Level, const TCHAR* Key);
+
 	/** Seconds between decisions. */
 	UPROPERTY(EditAnywhere, Category = "Bot")
 	float ThinkInterval = 1.5f;
@@ -34,6 +48,11 @@ protected:
 
 private:
 	void Think();
+
+	/** Hard bots: how much it wants to play this card right now (higher = better). Negative = don't. */
+	float ScoreCard(const struct FGridfallCardSpec& Card, int32 EnemyFlyers) const;
+
+	int32 Difficulty = 1;
 
 	FTimerHandle ThinkTimer;
 

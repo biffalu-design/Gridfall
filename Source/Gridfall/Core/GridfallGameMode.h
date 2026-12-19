@@ -62,11 +62,36 @@ public:
 	 */
 	bool SubmitDeck(AGridfallPlayerState* Player, const TArray<int32>& UnitCards, const TArray<int32>& SupportCards, FString& OutReason);
 
+	/** Pregame: sets every bot's difficulty (0 = Easy, 1 = Normal, 2 = Hard). */
+	void SetBotDifficulty(int32 Level);
+
+	/**
+	 * Pregame: the player sits out and watches. A bot takes their seat, so it's
+	 * two bots against two bots, and the whole map is visible.
+	 */
+	void WatchBots(AGridfallPlayerState* Player);
+
+	/** Match stats: a squad member came onto the field. */
+	void RecordUnitSpawned(EGridfallTeam Team, int32 UnitType);
+
+	/** Match stats: DamageInstigator (a unit, building or Core) did Amount damage to Victim; bKilled if it died. */
+	void RecordDamage(AActor* DamageInstigator, class AGridfallCombatant* Victim, float Amount, bool bKilled);
+
+	/**
+	 * Balance simulator (sandbox only): fights UnitType against every other unit
+	 * that has a card, or every pair of units if UnitType is INDEX_NONE. Both sides
+	 * get the same energy (Combat.csv BalanceBudget) in squads of their card's cost.
+	 * Results go to Saved/Gridfall/BalanceResults.csv.
+	 */
+	void StartBalanceTest(int32 UnitType);
+	void StopBalanceTest(bool bWriteResults = true);
+	bool IsBalanceTestRunning() const { return bBalanceRunning; }
+
 	/**
 	 * Where a targeted spell would do the most good for Team right now (bots use this):
 	 * the biggest visible enemy group, or your hurt units for heals. False if nothing's worth it.
 	 */
-	bool FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation) const;
+	bool FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation, int32 MinTargets = -1) const;
 
 	/** Sandbox: turns it on or off. Either way the field is cleared of units. */
 	void SetSandbox(bool bOn);
@@ -111,11 +136,60 @@ public:
 	int32 MaxBuildingsPerPlayer = 10;
 
 private:
+	/** Starts the match if every human has a deck (or is watching). */
+	void TryStartMatch();
+
+	/** Builds the end-of-match stats, shows them to everyone and saves them to Saved/Gridfall/MatchStats. */
+	void FinishMatchStats();
+
+	/** Match stats per team (0 = A, 1 = B) and unit type; the extra last slot is buildings and the Core. */
+	struct FUnitStats
+	{
+		int32 Spawned = 0;
+		int32 Lost = 0;
+		int32 Kills = 0;
+		float Damage = 0.f;
+	};
+	TArray<FUnitStats> TeamStats[2];
+	FUnitStats& GetStats(EGridfallTeam Team, int32 UnitType);
+	float MatchStartTime = -1.f;
+
+	/** Balance simulator. */
+	struct FBalanceFight
+	{
+		int32 UnitA = INDEX_NONE;
+		int32 UnitB = INDEX_NONE;
+		int32 SquadsA = 0;
+		int32 SquadsB = 0;
+		EGridfallTeam Winner = EGridfallTeam::None;
+		float HealthLeftA = 0.f; // fraction of the side's starting health still standing
+		float HealthLeftB = 0.f;
+		float Seconds = 0.f;
+	};
+	TArray<FBalanceFight> BalanceQueue; // every fight of the test, in order; results are filled in as they finish
+	bool bBalanceRunning = false;
+	int32 BalanceNext = 0;                // next fight to start
+	int32 BalanceFightIndex = INDEX_NONE; // the fight on the field now, or INDEX_NONE between fights
+	float BalanceFightStart = 0.f;
+	float BalanceNextFightAt = 0.f;
+	float BalanceStartHealth[2] = { 0.f, 0.f };
+	void TickBalanceTest();
+	void StartNextBalanceFight();
+	/** Spawns Count squads of UnitType for a team at its end of the sandbox test area. */
+	void SpawnTestSquads(EGridfallTeam SpawnTeam, int32 UnitType, int32 Count, AGridfallPlayerState* SquadOwner, const TArray<int32>& Upgrades);
+	void EndBalanceFight(EGridfallTeam FightWinner);
+	int32 GetBalanceSquads(int32 UnitType) const;
+	void WriteBalanceResults();
+	void SetBalanceStatus(const FString& Status);
+
 	/** Drops a targeted spell card's area on the map. */
 	void CastSpell(AGridfallPlayerState* Player, int32 CardId, const FVector& Location);
 	bool CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const;
 	void PlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, int32 CardId, const FVector& Location);
 	void SpawnBot(EGridfallTeam Team, const FString& BotName);
+
+	/** Difficulty for every bot, set in the deck builder. */
+	int32 BotDifficulty = 1;
 	void SpawnNeutrals();
 	void SpawnNeutralAt(int32 SpotIndex);
 

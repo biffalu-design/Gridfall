@@ -18,6 +18,11 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 AGridfallGameMode::AGridfallGameMode()
 {
@@ -94,6 +99,7 @@ void AGridfallGameMode::StartPlay()
 		if (AGridfallGameState* MatchState = GetGameState<AGridfallGameState>())
 		{
 			MatchState->bPregame = false;
+			MatchStartTime = World->GetTimeSeconds();
 		}
 	}
 }
@@ -116,28 +122,468 @@ bool AGridfallGameMode::SubmitDeck(AGridfallPlayerState* Player, const TArray<in
 	}
 	Player->UseCustomDecks(UnitCards, SupportCards);
 
-	// Start once every human has a deck. Bots play the Decks.csv starter deck.
-	bool bAllReady = true;
+	TryStartMatch();
+	if (MatchState->IsPregame())
+	{
+		OutReason = TEXT("Deck locked in. Waiting for the other players...");
+	}
+	return true;
+}
+
+void AGridfallGameMode::TryStartMatch()
+{
+	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState || !MatchState->IsPregame())
+	{
+		return;
+	}
+	// Start once every human has a deck (or is watching). Bots play the Decks.csv starter deck.
 	for (APlayerState* Other : MatchState->PlayerArray)
 	{
 		const AGridfallPlayerState* OtherPlayer = Cast<AGridfallPlayerState>(Other);
 		const bool bHuman = OtherPlayer && Cast<AGridfallPlayerController>(OtherPlayer->GetOwner()) != nullptr;
 		if (bHuman && !OtherPlayer->IsDeckReady())
 		{
-			bAllReady = false;
-			break;
+			return;
 		}
 	}
-	if (bAllReady)
+	MatchState->bPregame = false;
+	MatchStartTime = GetWorld()->GetTimeSeconds();
+	BroadcastMessage(MatchState->bSpectating
+		? FString::Printf(TEXT("Watching %s bots: blue team vs red team. The whole map is visible."), AGridfallBotController::GetDifficultyName(BotDifficulty))
+		: FString(TEXT("All decks locked in. The match begins!")));
+}
+
+void AGridfallGameMode::SetBotDifficulty(int32 Level)
+{
+	BotDifficulty = FMath::Clamp(Level, 0, 2);
+	for (TActorIterator<AGridfallBotController> It(GetWorld()); It; ++It)
 	{
-		MatchState->bPregame = false;
-		BroadcastMessage(TEXT("All decks locked in. The match begins!"));
+		It->SetDifficulty(BotDifficulty);
+	}
+}
+
+void AGridfallGameMode::WatchBots(AGridfallPlayerState* Player)
+{
+	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!Player || !MatchState || !MatchState->IsPregame() || Player->GetTeam() == EGridfallTeam::None)
+	{
+		return;
+	}
+	const EGridfallTeam Seat = Player->GetTeam();
+	Player->BecomeSpectator();
+	MatchState->bSpectating = true;
+	SpawnBot(Seat, TEXT("Stand-in Bot"));
+	TryStartMatch();
+}
+
+AGridfallGameMode::FUnitStats& AGridfallGameMode::GetStats(EGridfallTeam Team, int32 UnitType)
+{
+	TArray<FUnitStats>& Stats = TeamStats[Team == EGridfallTeam::B ? 1 : 0];
+	const int32 UnitCount = GridfallContent::GetUnitSpecs().Num();
+	if (Stats.Num() < UnitCount + 1)
+	{
+		Stats.SetNum(UnitCount + 1);
+	}
+	// The last slot collects buildings, turrets and the Core.
+	return Stats[(UnitType >= 0 && UnitType < UnitCount) ? UnitType : UnitCount];
+}
+
+void AGridfallGameMode::RecordUnitSpawned(EGridfallTeam Team, int32 UnitType)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState || MatchState->IsSandbox() || MatchState->IsMatchOver() || (Team != EGridfallTeam::A && Team != EGridfallTeam::B))
+	{
+		return;
+	}
+	++GetStats(Team, UnitType).Spawned;
+}
+
+void AGridfallGameMode::RecordDamage(AActor* DamageInstigator, AGridfallCombatant* Victim, float Amount, bool bKilled)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState || MatchState->IsSandbox() || MatchState->IsMatchOver() || !Victim)
+	{
+		return;
+	}
+	if (const AGridfallCombatant* Attacker = Cast<AGridfallCombatant>(DamageInstigator))
+	{
+		const EGridfallTeam AttackerTeam = Attacker->GetTeam();
+		if (AttackerTeam == EGridfallTeam::A || AttackerTeam == EGridfallTeam::B)
+		{
+			const AGridfallUnit* AttackerUnit = Cast<AGridfallUnit>(Attacker);
+			FUnitStats& Stats = GetStats(AttackerTeam, AttackerUnit ? AttackerUnit->GetUnitType() : INDEX_NONE);
+			Stats.Damage += Amount;
+			Stats.Kills += bKilled ? 1 : 0;
+		}
+	}
+	const AGridfallUnit* VictimUnit = Cast<AGridfallUnit>(Victim);
+	if (bKilled && VictimUnit && (VictimUnit->GetTeam() == EGridfallTeam::A || VictimUnit->GetTeam() == EGridfallTeam::B))
+	{
+		++GetStats(VictimUnit->GetTeam(), VictimUnit->GetUnitType()).Lost;
+	}
+}
+
+void AGridfallGameMode::FinishMatchStats()
+{
+	AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState)
+	{
+		return;
+	}
+	const float MatchSeconds = MatchStartTime >= 0.f ? GetWorld()->GetTimeSeconds() - MatchStartTime : GetWorld()->GetTimeSeconds();
+	const int32 Whole = FMath::Max(0, FMath::FloorToInt(MatchSeconds));
+	TArray<FString> Lines;
+	Lines.Add(FString::Printf(TEXT("Match length %d:%02d"), Whole / 60, Whole % 60));
+
+	FString Csv = TEXT("Section,Team,Name,Made,Lost,Kills,Damage,EnergyEarned,EnergySpent,CardsPlayed\r\n");
+	Csv += FString::Printf(TEXT("Match,,Length (seconds),,,,,,,%d\r\n"), Whole);
+	auto TeamName = [](EGridfallTeam Team) { return Team == EGridfallTeam::A ? TEXT("Blue") : TEXT("Red"); };
+
+	for (APlayerState* Other : MatchState->PlayerArray)
+	{
+		const AGridfallPlayerState* Player = Cast<AGridfallPlayerState>(Other);
+		if (!Player || Player->GetTeam() == EGridfallTeam::None)
+		{
+			continue;
+		}
+		Lines.Add(FString::Printf(TEXT("%s (%s): earned %d energy, spent %d, played %d cards"),
+			*Player->GetPlayerName(), TeamName(Player->GetTeam()), FMath::RoundToInt(Player->GetEnergyEarned()),
+			FMath::RoundToInt(Player->GetEnergySpent()), Player->GetCardsPlayed()));
+		Csv += FString::Printf(TEXT("Player,%s,\"%s\",,,,,%d,%d,%d\r\n"), TeamName(Player->GetTeam()), *Player->GetPlayerName().Replace(TEXT("\""), TEXT("'")),
+			FMath::RoundToInt(Player->GetEnergyEarned()), FMath::RoundToInt(Player->GetEnergySpent()), Player->GetCardsPlayed());
+	}
+
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	for (const EGridfallTeam Team : { EGridfallTeam::A, EGridfallTeam::B })
+	{
+		TArray<FUnitStats>& Stats = TeamStats[Team == EGridfallTeam::B ? 1 : 0];
+		Stats.SetNum(FMath::Max(Stats.Num(), Units.Num() + 1));
+		// Most damage first.
+		TArray<int32> Order;
+		for (int32 Index = 0; Index < Stats.Num(); ++Index)
+		{
+			if (Stats[Index].Spawned > 0 || Stats[Index].Damage > 0.f || Stats[Index].Lost > 0)
+			{
+				Order.Add(Index);
+			}
+		}
+		Order.Sort([&Stats](int32 Left, int32 Right) { return Stats[Left].Damage > Stats[Right].Damage; });
+		Lines.Add(FString::Printf(TEXT("%s team:"), TeamName(Team)));
+		for (const int32 Index : Order)
+		{
+			const FUnitStats& Entry = Stats[Index];
+			const FString Name = Units.IsValidIndex(Index) ? Units[Index].Name : FString(TEXT("Buildings and Core"));
+			Lines.Add(Units.IsValidIndex(Index)
+				? FString::Printf(TEXT("    %s: %d made, %d lost, %d kills, %d damage"), *Name, Entry.Spawned, Entry.Lost, Entry.Kills, FMath::RoundToInt(Entry.Damage))
+				: FString::Printf(TEXT("    %s: %d kills, %d damage"), *Name, Entry.Kills, FMath::RoundToInt(Entry.Damage)));
+			Csv += FString::Printf(TEXT("Unit,%s,%s,%d,%d,%d,%d,,,\r\n"), TeamName(Team), *Name, Entry.Spawned, Entry.Lost, Entry.Kills, FMath::RoundToInt(Entry.Damage));
+		}
+	}
+	MatchState->ResultLines = Lines;
+
+	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Gridfall") / TEXT("MatchStats");
+	IFileManager::Get().MakeDirectory(*Folder, true);
+	const FString FileName = Folder / FString::Printf(TEXT("Match_%s.csv"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H-%M-%S")));
+	FFileHelper::SaveStringToFile(Csv, *FileName, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void AGridfallGameMode::SpawnTestSquads(EGridfallTeam SpawnTeam, int32 UnitType, int32 Count, AGridfallPlayerState* SquadOwner, const TArray<int32>& Upgrades)
+{
+	// The middle lane, south of the river. Team A (south) starts at the south end of the test area.
+	const float CenterY = GridfallContent::GetRule(TEXT("SandboxCenterY"), 4500.f);
+	const float HalfGap = GridfallContent::GetRule(TEXT("SandboxGap"), 2400.f) * 0.5f;
+	const float Side = SpawnTeam == EGridfallTeam::A ? 1.f : -1.f;
+	const int32 Squads = FMath::Clamp(Count, 1, 30);
+	for (int32 Index = 0; Index < Squads; ++Index)
+	{
+		const float Column = static_cast<float>(Index % 5) - 2.f;
+		const float Row = static_cast<float>(Index / 5);
+		const FVector Origin(Column * 380.f, CenterY + Side * (HalfGap + Row * 320.f), 0.f);
+		AGridfallUnit::SpawnSquad(GetWorld(), SpawnTeam, UnitType, 1.f, SquadOwner, Origin, 0.f, 1, nullptr, &Upgrades);
+	}
+}
+
+int32 AGridfallGameMode::GetBalanceSquads(int32 UnitType) const
+{
+	const float Budget = FMath::Max(1.f, GridfallContent::GetRule(TEXT("BalanceBudget"), 600.f));
+	const int32 Cost = GridfallContent::GetUnitCardCost(UnitType);
+	return Cost > 0 ? FMath::Clamp(FMath::RoundToInt(Budget / Cost), 1, 30) : 1;
+}
+
+void AGridfallGameMode::SetBalanceStatus(const FString& Status)
+{
+	if (AGridfallGameState* MatchState = GetGameState<AGridfallGameState>())
+	{
+		MatchState->BalanceStatus = Status;
+	}
+}
+
+void AGridfallGameMode::StartBalanceTest(int32 UnitType)
+{
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState || !MatchState->IsSandbox())
+	{
+		return;
+	}
+	StopBalanceTest(false);
+
+	// Every unit a card can make (summon-only units like the Cyber Hound sit out).
+	TArray<int32> Candidates;
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	for (int32 Index = 0; Index < Units.Num(); ++Index)
+	{
+		if (GridfallContent::GetUnitCardCost(Index) >= 0)
+		{
+			Candidates.Add(Index);
+		}
+	}
+	const bool bBothSides = GridfallContent::GetRule(TEXT("BalanceBothSides"), 0.f) > 0.f;
+	auto AddFight = [this, bBothSides](int32 First, int32 Second)
+	{
+		FBalanceFight Fight;
+		Fight.UnitA = First;
+		Fight.UnitB = Second;
+		Fight.SquadsA = GetBalanceSquads(First);
+		Fight.SquadsB = GetBalanceSquads(Second);
+		BalanceQueue.Add(Fight);
+		if (bBothSides)
+		{
+			Swap(Fight.UnitA, Fight.UnitB);
+			Swap(Fight.SquadsA, Fight.SquadsB);
+			BalanceQueue.Add(Fight);
+		}
+	};
+	if (Units.IsValidIndex(UnitType))
+	{
+		for (const int32 Other : Candidates)
+		{
+			if (Other != UnitType)
+			{
+				AddFight(UnitType, Other);
+			}
+		}
 	}
 	else
 	{
-		OutReason = TEXT("Deck locked in. Waiting for the other players...");
+		for (int32 First = 0; First < Candidates.Num(); ++First)
+		{
+			for (int32 Second = First + 1; Second < Candidates.Num(); ++Second)
+			{
+				AddFight(Candidates[First], Candidates[Second]);
+			}
+		}
 	}
-	return true;
+	if (BalanceQueue.Num() == 0)
+	{
+		BroadcastMessage(TEXT("Balance test: no units to fight."));
+		return;
+	}
+	bBalanceRunning = true;
+	BalanceNext = 0;
+	BalanceFightIndex = INDEX_NONE;
+	BalanceNextFightAt = GetWorld()->GetTimeSeconds();
+	UGameplayStatics::SetGlobalTimeDilation(this, FMath::Clamp(GridfallContent::GetRule(TEXT("BalanceSpeed"), 4.f), 0.1f, 20.f));
+	BroadcastMessage(FString::Printf(TEXT("Balance test started: %d fights. Results go to Saved/Gridfall/BalanceResults.csv."), BalanceQueue.Num()));
+}
+
+void AGridfallGameMode::StopBalanceTest(bool bWriteResults)
+{
+	if (!bBalanceRunning)
+	{
+		BalanceQueue.Reset();
+		return;
+	}
+	bBalanceRunning = false;
+	BalanceFightIndex = INDEX_NONE;
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	ClearUnits();
+	if (bWriteResults)
+	{
+		WriteBalanceResults();
+	}
+	BalanceQueue.Reset();
+	SetBalanceStatus(FString());
+}
+
+void AGridfallGameMode::StartNextBalanceFight()
+{
+	if (!BalanceQueue.IsValidIndex(BalanceNext))
+	{
+		StopBalanceTest(true);
+		return;
+	}
+	ClearUnits();
+	BalanceFightIndex = BalanceNext++;
+	const FBalanceFight& Fight = BalanceQueue[BalanceFightIndex];
+	const TArray<int32> NoUpgrades;
+	SpawnTestSquads(EGridfallTeam::A, Fight.UnitA, Fight.SquadsA, nullptr, NoUpgrades);
+	SpawnTestSquads(EGridfallTeam::B, Fight.UnitB, Fight.SquadsB, nullptr, NoUpgrades);
+
+	BalanceStartHealth[0] = BalanceStartHealth[1] = 0.f;
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == EGridfallTeam::A || It->GetTeam() == EGridfallTeam::B)
+		{
+			BalanceStartHealth[It->GetTeam() == EGridfallTeam::B ? 1 : 0] += It->GetMaxHealth();
+		}
+	}
+	BalanceFightStart = GetWorld()->GetTimeSeconds();
+
+	const FGridfallUnitSpec* First = GridfallContent::FindUnit(Fight.UnitA);
+	const FGridfallUnitSpec* Second = GridfallContent::FindUnit(Fight.UnitB);
+	SetBalanceStatus(FString::Printf(TEXT("Balance test %d/%d: %d x %s (blue) vs %d x %s (red)"), BalanceFightIndex + 1, BalanceQueue.Num(),
+		Fight.SquadsA, First ? *First->Name : TEXT("?"), Fight.SquadsB, Second ? *Second->Name : TEXT("?")));
+}
+
+void AGridfallGameMode::TickBalanceTest()
+{
+	if (!bBalanceRunning)
+	{
+		return;
+	}
+	const AGridfallGameState* MatchState = GetGameState<AGridfallGameState>();
+	if (!MatchState || !MatchState->IsSandbox())
+	{
+		StopBalanceTest(true);
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (BalanceFightIndex == INDEX_NONE)
+	{
+		if (Now >= BalanceNextFightAt)
+		{
+			StartNextBalanceFight();
+		}
+		return;
+	}
+
+	int32 Alive[2] = { 0, 0 };
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAlive() && (It->GetTeam() == EGridfallTeam::A || It->GetTeam() == EGridfallTeam::B))
+		{
+			++Alive[It->GetTeam() == EGridfallTeam::B ? 1 : 0];
+		}
+	}
+	const float Elapsed = Now - BalanceFightStart;
+	const float Timeout = FMath::Max(10.f, GridfallContent::GetRule(TEXT("BalanceTimeout"), 90.f));
+	if (Elapsed >= 1.f && (Alive[0] == 0 || Alive[1] == 0))
+	{
+		EndBalanceFight(Alive[0] > 0 ? EGridfallTeam::A : (Alive[1] > 0 ? EGridfallTeam::B : EGridfallTeam::None));
+	}
+	else if (Elapsed >= Timeout)
+	{
+		EndBalanceFight(EGridfallTeam::None); // decided on health left below
+	}
+}
+
+void AGridfallGameMode::EndBalanceFight(EGridfallTeam FightWinner)
+{
+	if (!BalanceQueue.IsValidIndex(BalanceFightIndex))
+	{
+		return;
+	}
+	float HealthLeft[2] = { 0.f, 0.f };
+	for (TActorIterator<AGridfallUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAlive() && (It->GetTeam() == EGridfallTeam::A || It->GetTeam() == EGridfallTeam::B))
+		{
+			HealthLeft[It->GetTeam() == EGridfallTeam::B ? 1 : 0] += It->GetHealth();
+		}
+	}
+	FBalanceFight& Fight = BalanceQueue[BalanceFightIndex];
+	Fight.HealthLeftA = BalanceStartHealth[0] > 0.f ? HealthLeft[0] / BalanceStartHealth[0] : 0.f;
+	Fight.HealthLeftB = BalanceStartHealth[1] > 0.f ? HealthLeft[1] / BalanceStartHealth[1] : 0.f;
+	Fight.Seconds = FMath::Max(0.01f, GetWorld()->GetTimeSeconds() - BalanceFightStart);
+	if (FightWinner == EGridfallTeam::None && FMath::Abs(Fight.HealthLeftA - Fight.HealthLeftB) > 0.1f)
+	{
+		// Out of time: the side with clearly more health left takes it.
+		FightWinner = Fight.HealthLeftA > Fight.HealthLeftB ? EGridfallTeam::A : EGridfallTeam::B;
+	}
+	Fight.Winner = FightWinner;
+
+	ClearUnits();
+	BalanceFightIndex = INDEX_NONE;
+	BalanceNextFightAt = GetWorld()->GetTimeSeconds() + 1.f;
+	if (BalanceNext >= BalanceQueue.Num())
+	{
+		StopBalanceTest(true);
+	}
+}
+
+void AGridfallGameMode::WriteBalanceResults()
+{
+	const TArray<FGridfallUnitSpec>& Units = GridfallContent::GetUnitSpecs();
+	auto NameOf = [&Units](int32 UnitType) { return Units.IsValidIndex(UnitType) ? Units[UnitType].Name : FString(TEXT("?")); };
+
+	struct FTally { int32 Fights = 0; int32 Wins = 0; int32 Losses = 0; int32 Draws = 0; float HealthLeftOnWin = 0.f; };
+	TMap<int32, FTally> Tallies;
+	FString Fights = TEXT("Blue,BlueSquads,Red,RedSquads,Winner,BlueHealthLeft%,RedHealthLeft%,Seconds\r\n");
+	int32 Done = 0;
+	for (const FBalanceFight& Fight : BalanceQueue)
+	{
+		if (Fight.Seconds <= 0.f)
+		{
+			continue; // never fought (test stopped early)
+		}
+		++Done;
+		const FString WinnerName = Fight.Winner == EGridfallTeam::A ? NameOf(Fight.UnitA)
+			: (Fight.Winner == EGridfallTeam::B ? NameOf(Fight.UnitB) : FString(TEXT("Draw")));
+		Fights += FString::Printf(TEXT("%s,%d,%s,%d,%s,%d,%d,%.1f\r\n"), *NameOf(Fight.UnitA), Fight.SquadsA, *NameOf(Fight.UnitB), Fight.SquadsB,
+			*WinnerName, FMath::RoundToInt(Fight.HealthLeftA * 100.f), FMath::RoundToInt(Fight.HealthLeftB * 100.f), Fight.Seconds);
+		for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
+		{
+			const int32 UnitType = SideIndex == 0 ? Fight.UnitA : Fight.UnitB;
+			const EGridfallTeam SideTeam = SideIndex == 0 ? EGridfallTeam::A : EGridfallTeam::B;
+			FTally& Tally = Tallies.FindOrAdd(UnitType);
+			++Tally.Fights;
+			if (Fight.Winner == EGridfallTeam::None)
+			{
+				++Tally.Draws;
+			}
+			else if (Fight.Winner == SideTeam)
+			{
+				++Tally.Wins;
+				Tally.HealthLeftOnWin += SideIndex == 0 ? Fight.HealthLeftA : Fight.HealthLeftB;
+			}
+			else
+			{
+				++Tally.Losses;
+			}
+		}
+	}
+	if (Done == 0)
+	{
+		BroadcastMessage(TEXT("Balance test stopped before any fight finished."));
+		return;
+	}
+
+	// Summary: best win rate first.
+	TArray<int32> Order;
+	Tallies.GetKeys(Order);
+	auto WinRate = [&Tallies](int32 UnitType)
+	{
+		const FTally& Tally = Tallies[UnitType];
+		return Tally.Fights > 0 ? (Tally.Wins + 0.5f * Tally.Draws) / Tally.Fights : 0.f;
+	};
+	Order.Sort([&WinRate](int32 Left, int32 Right) { return WinRate(Left) > WinRate(Right); });
+	FString Summary = TEXT("Unit,CardCost,Squads,Fights,Wins,Losses,Draws,WinRate%,AvgHealthLeftWhenWinning%\r\n");
+	for (const int32 UnitType : Order)
+	{
+		const FTally& Tally = Tallies[UnitType];
+		Summary += FString::Printf(TEXT("%s,%d,%d,%d,%d,%d,%d,%d,%d\r\n"), *NameOf(UnitType), GridfallContent::GetUnitCardCost(UnitType), GetBalanceSquads(UnitType),
+			Tally.Fights, Tally.Wins, Tally.Losses, Tally.Draws, FMath::RoundToInt(WinRate(UnitType) * 100.f),
+			Tally.Wins > 0 ? FMath::RoundToInt(Tally.HealthLeftOnWin / Tally.Wins * 100.f) : 0);
+	}
+
+	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Gridfall");
+	IFileManager::Get().MakeDirectory(*Folder, true);
+	FFileHelper::SaveStringToFile(Fights, *(Folder / TEXT("BalanceResults.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FFileHelper::SaveStringToFile(Summary, *(Folder / TEXT("BalanceSummary.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+
+	BroadcastMessage(FString::Printf(TEXT("Balance test done (%d fights). Best: %s %d%%, worst: %s %d%%. See Saved/Gridfall/BalanceSummary.csv."), Done,
+		*NameOf(Order[0]), FMath::RoundToInt(WinRate(Order[0]) * 100.f), *NameOf(Order.Last()), FMath::RoundToInt(WinRate(Order.Last()) * 100.f)));
 }
 
 void AGridfallGameMode::SpawnNeutrals()
@@ -416,6 +862,7 @@ void AGridfallGameMode::SetSandbox(bool bOn)
 	{
 		MatchState->bSandbox = bOn;
 	}
+	StopBalanceTest(true);
 	ClearUnits();
 	BroadcastMessage(bOn ? TEXT("Sandbox on: bots, waves and buildings are paused. Pick units on the right and spawn them.")
 		: TEXT("Sandbox off: the match carries on."));
@@ -493,20 +940,12 @@ void AGridfallGameMode::SandboxSpawn(AGridfallPlayerState* Player, int32 UnitTyp
 	}
 	const EGridfallTeam MyTeam = Player->GetTeam() == EGridfallTeam::B ? EGridfallTeam::B : EGridfallTeam::A;
 	const EGridfallTeam SpawnTeam = bEnemy ? (MyTeam == EGridfallTeam::A ? EGridfallTeam::B : EGridfallTeam::A) : MyTeam;
-
-	// The middle lane, south of the river. Team A (south) starts at the south end of the test area.
-	const float CenterY = GridfallContent::GetRule(TEXT("SandboxCenterY"), 4500.f);
-	const float HalfGap = GridfallContent::GetRule(TEXT("SandboxGap"), 2400.f) * 0.5f;
-	const float Side = SpawnTeam == EGridfallTeam::A ? 1.f : -1.f;
-	const int32 Squads = FMath::Clamp(Count, 1, 30);
-	for (int32 Index = 0; Index < Squads; ++Index)
+	if (bBalanceRunning)
 	{
-		const float Column = static_cast<float>(Index % 5) - 2.f;
-		const float Row = static_cast<float>(Index / 5);
-		const FVector Origin(Column * 380.f, CenterY + Side * (HalfGap + Row * 320.f), 0.f);
-		// The sandbox's ticked upgrades, not the ones picked in the match.
-		AGridfallUnit::SpawnSquad(GetWorld(), SpawnTeam, UnitType, 1.f, bEnemy ? nullptr : Player, Origin, 0.f, 1, nullptr, &Upgrades);
+		StopBalanceTest(true);
 	}
+	// The sandbox's ticked upgrades, not the ones picked in the match.
+	SpawnTestSquads(SpawnTeam, UnitType, Count, bEnemy ? nullptr : Player, Upgrades);
 }
 
 int32 AGridfallGameMode::GetTierUnlockCost(const AGridfallPlayerState* Player)
@@ -573,6 +1012,7 @@ void AGridfallGameMode::SpawnBot(EGridfallTeam Team, const FString& BotName)
 	if (Bot)
 	{
 		Bot->SetupBot(Team, BotName);
+		Bot->SetDifficulty(BotDifficulty);
 	}
 }
 
@@ -616,6 +1056,8 @@ void AGridfallGameMode::Tick(float DeltaSeconds)
 			GridfallPlayer->RefreshExpeditions();
 		}
 	}
+
+	TickBalanceTest();
 
 	// Bring destroyed neutral camps back.
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -722,6 +1164,7 @@ bool AGridfallGameMode::TryPlayCard(AGridfallPlayerState* Player, int32 HandInde
 
 	Player->SpendEnergy(Card->Cost);
 	Player->ConsumeHandCard(HandIndex);
+	Player->NoteCardPlayed();
 	return true;
 }
 
@@ -740,7 +1183,7 @@ void AGridfallGameMode::CastSpell(AGridfallPlayerState* Player, int32 CardId, co
 	}
 }
 
-bool AGridfallGameMode::FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation) const
+bool AGridfallGameMode::FindSpellTarget(EGridfallTeam Team, int32 CardId, FVector& OutLocation, int32 MinTargets) const
 {
 	const FGridfallCardSpec* Card = GridfallContent::FindCard(CardId);
 	if (!Card || !Card->IsTargetedSpell())
@@ -779,7 +1222,8 @@ bool AGridfallGameMode::FindSpellTarget(EGridfallTeam Team, int32 CardId, FVecto
 		}
 	}
 	// Worth a card only if it catches a few units.
-	return BestCount >= FMath::Max(1, FMath::RoundToInt(GridfallContent::GetRule(TEXT("BotSpellMinTargets"), 3.f)));
+	const int32 Needed = MinTargets > 0 ? MinTargets : FMath::RoundToInt(GridfallContent::GetRule(TEXT("BotSpellMinTargets"), 3.f));
+	return BestCount >= FMath::Max(1, Needed);
 }
 
 bool AGridfallGameMode::CanPlaceBuilding(AGridfallPlayerState* Player, int32 BuildingType, const FVector& Location, FString& OutReason) const
@@ -998,4 +1442,5 @@ void AGridfallGameMode::OnCoreDestroyed(EGridfallTeam LosingTeam)
 	}
 
 	MatchState->WinningTeam = GridfallTeams::GetOpponent(LosingTeam);
+	FinishMatchStats();
 }

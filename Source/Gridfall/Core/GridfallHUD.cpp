@@ -110,7 +110,9 @@ FBox2D AGridfallHUD::GetSandboxRect(int32 Element, const FVector2D& ViewportSize
 	case SandboxSpawnEnemy: return Box(Left + Width * 0.5f + 5.f, Top + 300.f, Width * 0.5f - 5.f, 42.f);
 	case SandboxClear:      return Box(Left, Top + 350.f, Width, 42.f);
 	case SandboxIdeas:      return Box(Left, Top + 410.f, Width, 42.f);
-	default:                return Box(Left - 12.f, Top - 12.f, Width + 24.f, 476.f); // SandboxPanel
+	case SandboxBalanceOne: return Box(Left, Top + 484.f, Width * 0.5f - 5.f, 42.f);
+	case SandboxBalanceAll: return Box(Left + Width * 0.5f + 5.f, Top + 484.f, Width * 0.5f - 5.f, 42.f);
+	default:                return Box(Left - 12.f, Top - 12.f, Width + 24.f, 600.f); // SandboxPanel
 	}
 }
 
@@ -233,6 +235,10 @@ void AGridfallHUD::DrawSandbox()
 	{
 		return;
 	}
+	if (MatchState->bSpectating)
+	{
+		return; // watching bots: no sandbox
+	}
 	const bool bSandbox = MatchState->IsSandbox();
 	const FVector2D Viewport(Canvas->ClipX, Canvas->ClipY);
 	UFont* Font = GEngine->GetSmallFont();
@@ -297,6 +303,26 @@ void AGridfallHUD::DrawSandbox()
 		NextIdeasCount = FPlatformTime::Seconds() + 2.0;
 	}
 	Button(SandboxIdeas, FString::Printf(TEXT("Unit ideas... (%d waiting)"), OpenIdeas), FLinearColor(0.28f, 0.22f, 0.08f, 0.95f));
+
+	// Balance simulator: equal-energy fights, results written to Saved/Gridfall.
+	{
+		const FBox2D BalanceRow = GetSandboxRect(SandboxBalanceOne, Viewport);
+		DrawText(TEXT("Balance test (equal energy)"), FLinearColor(0.85f, 0.75f, 1.f), BalanceRow.Min.X, BalanceRow.Min.Y - 22.f, Font, 1.05f);
+		const bool bTesting = !MatchState->BalanceStatus.IsEmpty();
+		const FLinearColor TestColor(0.22f, 0.14f, 0.34f, 0.95f);
+		if (bTesting)
+		{
+			Button(SandboxBalanceOne, TEXT("Stop test"), FLinearColor(0.45f, 0.18f, 0.08f, 0.92f));
+			Button(SandboxBalanceAll, TEXT("Stop test"), FLinearColor(0.45f, 0.18f, 0.08f, 0.92f));
+		}
+		else
+		{
+			Button(SandboxBalanceOne, TEXT("Your unit vs all"), TestColor);
+			Button(SandboxBalanceAll, TEXT("All vs all"), TestColor);
+		}
+		const FString Note = bTesting ? MatchState->BalanceStatus : FString(TEXT("Results: Saved/Gridfall/BalanceSummary.csv"));
+		DrawWrappedText(Note, FLinearColor(0.75f, 0.75f, 0.8f), BalanceRow.Min.X, BalanceRow.Max.Y + 8.f, Panel.GetSize().X - 24.f, Font, 1.f);
+	}
 
 	// Upgrade toggles for each side's unit.
 	const TArray<FGridfallUnitUpgradeSpec>& AllUpgrades = GridfallContent::GetUnitUpgradeSpecs();
@@ -607,6 +633,34 @@ void AGridfallHUD::DrawTopPanel()
 	UFont* Font = GEngine->GetMediumFont();
 	float Y = 30.f;
 
+	if (Me->GetTeam() == EGridfallTeam::None)
+	{
+		// Watching bots: show every bot's energy instead of your own.
+		DrawText(TEXT("Watching bots: blue team vs red team. Move the camera as usual, or click the minimap."),
+			FLinearColor(0.85f, 0.85f, 0.9f), 40.f, Y, Font, 1.2f);
+		Y += 34.f;
+		if (const AGameStateBase* Spectated = GetWorld()->GetGameState())
+		{
+			for (APlayerState* Other : Spectated->PlayerArray)
+			{
+				const AGridfallPlayerState* Bot = Cast<AGridfallPlayerState>(Other);
+				if (Bot && Bot->GetTeam() != EGridfallTeam::None)
+				{
+					const bool bBlue = Bot->GetTeam() == EGridfallTeam::A;
+					DrawText(FString::Printf(TEXT("%s: %d energy  (+%.1f/s)"), *Bot->GetPlayerName(), FMath::FloorToInt(Bot->GetEnergy()), Bot->GetEnergyIncome()),
+						bBlue ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f), 40.f, Y, Font, 1.1f);
+					Y += 26.f;
+				}
+			}
+		}
+		const FString WatchStatus = PC->GetStatusMessage();
+		if (!WatchStatus.IsEmpty())
+		{
+			DrawText(WatchStatus, FLinearColor(1.f, 0.9f, 0.4f), 40.f, Y + 6.f, Font, 1.2f);
+		}
+		return;
+	}
+
 	DrawText(FString::Printf(TEXT("Energy: %d   (+%.1f per second)"), FMath::FloorToInt(Me->GetEnergy()), Me->GetEnergyIncome()),
 		FLinearColor(0.4f, 0.95f, 1.f), 40.f, Y, Font, 1.4f);
 	Y += 34.f;
@@ -803,16 +857,60 @@ void AGridfallHUD::DrawResult()
 	}
 
 	const AGridfallPlayerState* Me = PC->GetGridfallPlayerState();
+	const bool bWatching = !Me || Me->GetTeam() == EGridfallTeam::None;
 	const bool bWon = Me && Me->GetTeam() == MatchState->WinningTeam;
-	const FString Result = bWon ? TEXT("VICTORY") : TEXT("DEFEAT");
+	FString Result = bWon ? TEXT("VICTORY") : TEXT("DEFEAT");
+	FLinearColor ResultColor = bWon ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(1.f, 0.3f, 0.2f);
+	if (bWatching)
+	{
+		const bool bBlueWon = MatchState->WinningTeam == EGridfallTeam::A;
+		Result = bBlueWon ? TEXT("BLUE TEAM WINS") : TEXT("RED TEAM WINS");
+		ResultColor = bBlueWon ? FLinearColor(0.3f, 0.9f, 1.f) : FLinearColor(1.f, 0.4f, 0.35f);
+	}
 	UFont* BigFont = GEngine->GetLargeFont();
 	const float Scale = 4.f;
 
 	float Width = 0.f;
 	float Height = 0.f;
 	GetTextSize(Result, Width, Height, BigFont, Scale);
-	DrawText(Result, bWon ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(1.f, 0.3f, 0.2f),
-		(Canvas->ClipX - Width) * 0.5f, Canvas->ClipY * 0.3f, BigFont, Scale);
+	const float ResultY = Canvas->ClipY * 0.12f;
+	DrawText(Result, ResultColor, (Canvas->ClipX - Width) * 0.5f, ResultY, BigFont, Scale);
+
+	// End-of-match stats (also saved to Saved/Gridfall/MatchStats).
+	const TArray<FString>& Lines = MatchState->ResultLines;
+	if (Lines.Num() == 0)
+	{
+		return;
+	}
+	UFont* Font = GEngine->GetSmallFont();
+	const float LineScale = 1.15f;
+	float LineHeight = 0.f;
+	float Ignored = 0.f;
+	GetTextSize(TEXT("Ag"), Ignored, LineHeight, Font, LineScale);
+	LineHeight += 4.f;
+	const float PanelWidth = FMath::Min(760.f, Canvas->ClipX - 80.f);
+	const float PanelLeft = (Canvas->ClipX - PanelWidth) * 0.5f;
+	const float PanelTop = ResultY + Height + 24.f;
+	const float MaxLines = FMath::Max(4.f, (Canvas->ClipY - PanelTop - 60.f) / LineHeight);
+	const int32 Shown = FMath::Min(Lines.Num(), FMath::FloorToInt(MaxLines));
+	DrawRect(FLinearColor(0.02f, 0.03f, 0.05f, 0.88f), PanelLeft, PanelTop, PanelWidth, Shown * LineHeight + 50.f);
+	float Y = PanelTop + 12.f;
+	for (int32 Index = 0; Index < Shown; ++Index)
+	{
+		const FString& Line = Lines[Index];
+		FLinearColor Color(0.85f, 0.87f, 0.9f);
+		if (Line.StartsWith(TEXT("Blue")))
+		{
+			Color = FLinearColor(0.3f, 0.9f, 1.f);
+		}
+		else if (Line.StartsWith(TEXT("Red")))
+		{
+			Color = FLinearColor(1.f, 0.4f, 0.35f);
+		}
+		DrawText(Line, Color, PanelLeft + 16.f, Y, Font, LineScale);
+		Y += LineHeight;
+	}
+	DrawText(TEXT("Saved to Saved/Gridfall/MatchStats. Press Esc to quit."), FLinearColor(0.55f, 0.55f, 0.6f), PanelLeft + 16.f, Y + 6.f, Font, 1.f);
 }
 
 float AGridfallHUD::DrawWrappedText(const FString& Text, const FLinearColor& Color, float X, float Y, float MaxWidth, UFont* Font, float Scale)
@@ -1177,7 +1275,7 @@ void AGridfallHUD::DrawMinimap()
 			continue;
 		}
 		const bool bFriendly = Body->GetTeam() == MyTeam;
-		if (!bFriendly && !bSandbox && Vision && !Vision->CanTeamSee(MyTeam, Body))
+		if (!bFriendly && !bSandbox && MyTeam != EGridfallTeam::None && Vision && !Vision->CanTeamSee(MyTeam, Body))
 		{
 			continue;
 		}

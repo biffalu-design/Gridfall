@@ -30,4 +30,16 @@ public:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	EGridfallTeam WinningTeam = EGridfallTeam::None;
+
+	/** End-of-match stats, one line each (filled in when the match ends). */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	TArray<FString> ResultLines;
+
+	/** Balance simulator progress shown in the sandbox panel (empty = not running). */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	FString BalanceStatus;
+
+	/** True when the human is watching bots play (both teams are bots). */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	bool bSpectating = false;
 };

@@ -149,7 +149,7 @@ and aren't drawn until you unlock their tier.
 
 Spells use EffectDuration for how long the area lasts (blank = instant, for Damage and EMP).
 Bots cast spells when a few enemy units (or their own hurt units, for heals) are inside the area:
-Combat.csv `BotSpellMinTargets` (3).
+Combat.csv `Bot<Easy|Normal|Hard>SpellMinTargets` (4 / 3 / 2).
 
 ## Combat.csv
 
@@ -159,6 +159,15 @@ unit's Accuracy and is multiplied by each rule that applies (distance,
 moving target, flying target, each obstruction, weather, high ground). A
 missed shot lands beside the target; splash damage still goes off where it
 lands.
+
+It also holds the deck sizes, the health bar mode and these:
+
+- **Bot difficulty** (picked in the deck builder): `BotEasy...`, `BotNormal...`, `BotHard...`
+  rows set how often a bot thinks, its income, how often it hesitates, how picky it is with
+  spells, how often it sends expeditions and upgrades, and whether it weighs its cards (Hard)
+  or picks at random.
+- **Balance test** (sandbox): `BalanceBudget` (energy per side; squads = budget / card cost),
+  `BalanceSpeed`, `BalanceTimeout`, `BalanceBothSides`.
 
 ## Neutrals.csv (camps in the side lanes)
 

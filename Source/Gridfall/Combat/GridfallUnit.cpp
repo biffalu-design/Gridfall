@@ -151,6 +151,10 @@ void AGridfallUnit::SpawnSquad(UWorld* World, EGridfallTeam InTeam, int32 InUnit
 			Spawned->SetLane(InLane);
 			Spawned->SetLaneOffset(SquadOffset + Across * 2.f);
 			Spawned->FinishSpawning(SpawnTransform);
+			if (AGridfallGameMode* StatsMode = World->GetAuthGameMode<AGridfallGameMode>())
+			{
+				StatsMode->RecordUnitSpawned(InTeam, InUnitType);
+			}
 			if (OutUnits)
 			{
 				OutUnits->Add(Spawned);

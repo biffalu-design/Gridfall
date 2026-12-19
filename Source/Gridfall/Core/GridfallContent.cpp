@@ -2363,3 +2363,10 @@ void GridfallContent::SaveDeck(const TArray<int32>& UnitCards, const TArray<int3
 	WriteDeck(TEXT("Support"), SupportCards);
 	FFileHelper::SaveStringToFile(Out, *SavedDeckPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
+
+int32 GridfallContent::GetUnitCardCost(int32 UnitType)
+{
+	const FGridfallUnitSpec* Spec = FindUnit(UnitType);
+	const FGridfallCardSpec* Card = Spec ? FindSpawningCard(*Spec) : nullptr;
+	return Card ? Card->Cost : -1;
+}
